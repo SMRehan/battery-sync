@@ -37,6 +37,18 @@ private class Shown(@DrawableRes val icon: Int, val outcome: String, val lead: S
 
 private fun kindOf(p: PredictionEntity): PredictionKind? = PredictionKind.entries.firstOrNull { it.name == p.kind }
 
+/** "Tue 14:00" within a week, else "12 Dec": slow drains are days to weeks away. */
+internal fun aroundDay(ms: Long, now: Long): String =
+    if (ms - now < 6 * 86_400_000L) UsualTimes.clockOnDay(ms, now)
+    else java.time.Instant.ofEpochMilli(ms).atZone(java.time.ZoneId.systemDefault()).format(java.time.format.DateTimeFormatter.ofPattern("d MMM"))
+
+/** "in 5 days" for the slow drains of Home Assistant devices; hours below two days; null when already past. */
+internal fun daysIn(ms: Long): String? {
+    if (ms < 0) return null
+    val days = ms / 86_400_000L
+    return if (days < 2) leadIn(ms) else "in $days days"
+}
+
 /** "in 3 h 20 m"; null when the moment is already past, so a stale time is never shown as a lead. */
 internal fun leadIn(ms: Long): String? {
     if (ms < 0) return null
@@ -57,6 +69,8 @@ private fun describe(p: PredictionEntity, kind: PredictionKind, now: Long): Show
         Shown(R.drawable.ic_bs_bolt, "${p.targetLevel}% left when you usually charge", "Around ${UsualTimes.clock(p.predictedAtMs)}")
     PredictionKind.EARBUDS_BEFORE_USE ->
         Shown(R.drawable.ic_bs_buds, "Charge before your usual ${UsualTimes.clock(p.predictedAtMs)} use", null)
+    PredictionKind.DEVICE_LOW ->
+        Shown(R.drawable.ic_bs_clock, "${p.targetLevel}% around ${aroundDay(p.predictedAtMs, now)}", daysIn(p.predictedAtMs - now))
     PredictionKind.HEALTH_80 -> {
         val months = ((p.predictedAtMs - now) / DAY_MS / MONTH_DAYS).coerceAtLeast(0.0)
         Shown(R.drawable.ic_bs_trend, HealthTrend.text(months), "If the trend continues")

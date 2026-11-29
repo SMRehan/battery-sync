@@ -112,6 +112,7 @@ private fun kindTitle(kind: String): String = when (runCatching { PredictionKind
     PredictionKind.TARGET_CHARGE_ALARM -> "Charge alarm"
     PredictionKind.EARBUDS_BEFORE_USE -> "Charged before use"
     PredictionKind.HEALTH_80 -> "Health reaches 80%"
+    PredictionKind.DEVICE_LOW -> "Reaches its alert level"
     null -> kind.lowercase().replace('_', ' ').replaceFirstChar { it.uppercase() }
 }
 

@@ -46,4 +46,20 @@ object DeviceStatusText {
             else -> null
         }
     }
+
+    /**
+     * The status line of a Home Assistant device, which has no link of its own, only the age of Home Assistant's
+     * reading: "Updated 1 h ago", "Charging · updated 4 min ago", "Low · updated just now", and
+     * "Unavailable in Home Assistant · 6 h ago" while Home Assistant marks the sensor unavailable.
+     */
+    fun homeAssistant(s: BatteryState, nowMs: Long, lowLevel: Int = DisplayRules.DEFAULT_LOW_LEVEL): String {
+        val age = DisplayRules.ageMs(s, nowMs)
+        if (!s.connected) return "Unavailable in Home Assistant · ${BudsRow.ago(age)}"
+        val first = when {
+            DisplayRules.displayCharging(s, nowMs) -> if (s.chargeState == ChargeState.FULL) "Full" else "Charging"
+            !s.isCharging && s.level <= lowLevel -> "Low"
+            else -> null
+        }
+        return if (first == null) "Updated ${BudsRow.ago(age)}" else "$first · ${updated(age)}"
+    }
 }

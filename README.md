@@ -7,6 +7,7 @@ mix of a battery-health app, a phone-battery watch complication and an accessory
 - Phone: level, charging state, charge and drain history, battery health estimate, time-to-full and time-to-empty predictions.
 - Accessories: earbuds (left, right and case), headphones, stylus, controllers and other Bluetooth devices that report a level.
 - Watch: the same batteries in the app and tile, and complications (phone battery, lowest accessory) for any watch face.
+- Home Assistant: batteries your Home Assistant knows about (a battery doorbell, cameras, sensors), with history and alerts.
 - Alerts when something is low or a device has been disconnected for a while.
 - Material You colours, light and dark, large text and right-to-left layouts.
 
@@ -14,7 +15,8 @@ mix of a battery-health app, a phone-battery watch complication and an accessory
 
 | | `play` | `sideload` |
 |---|---|---|
-| Network | none (no `INTERNET` permission) | checks GitHub Releases once a day for a newer build |
+| Features | everything, including Home Assistant | the same |
+| Network | only your own Home Assistant, if you set it up | your own Home Assistant, and GitHub Releases for the update check |
 | Updates | through Google Play | download from the release; "Send to watch" appears only when the watch reports an older build |
 | Application id | `com.rehansyed.batterysync` | `com.rehansyed.batterysync` |
 
@@ -84,10 +86,19 @@ off for the watch app: Android gives an app in the background no accelerometer r
 foreground service of a few seconds, which a background job may start only for an app exempt from battery optimisation.
 Android only accepts the first command once the watch runs a build that declares the permission.
 
+## Home Assistant
+
+Settings → Data source → Home Assistant: enter your Home Assistant address (local, Tailscale or Nabu Casa) and a
+long-lived access token, test the connection, then tick the battery sensors to show (for example a Reolink battery
+doorbell). They appear under Other devices, marked "From Home Assistant", with history kept at Home Assistant's own
+times, a low-battery alert and a "when to charge" prediction. battery-sync reads them every 15 minutes and when the
+app opens. Setup, what is read and how the token is kept: [`docs/home-assistant.md`](docs/home-assistant.md).
+
 ## Privacy
 
-Everything stays on your devices. The `play` build has no network access at all. The `sideload` build only asks
-GitHub Releases whether a newer version exists; it sends nothing about you or your devices. No analytics, no ads, no accounts.
+Everything stays on your devices. Both builds talk to your own Home Assistant only if you set it up; the token stays
+on the phone, encrypted with a Keystore key, and is never backed up. The `sideload` build also asks GitHub Releases
+whether a newer version exists; it sends nothing about you or your devices. No analytics, no ads, no accounts.
 
 ## Design
 

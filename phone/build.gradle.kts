@@ -93,5 +93,9 @@ dependencies {
     implementation(libs.coroutines.play.services)
     implementation(libs.shizuku.api)
     implementation(libs.shizuku.provider)
+    // Home Assistant source: REST and the WebSocket registry lists, only to the user's own Home Assistant.
+    implementation(libs.okhttp)
     testImplementation(libs.junit)
+    testImplementation(libs.okhttp.mockwebserver)
+    testImplementation(libs.coroutines.test)
 }

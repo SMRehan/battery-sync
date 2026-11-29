@@ -29,7 +29,7 @@ adb shell appops set com.rehansyed.batterysync WRITE_SETTINGS allow
 adb shell dumpsys deviceidle whitelist +com.rehansyed.batterysync
 ```
 
-The first lets the watch change its display rotation (any turn). The second, for Auto only, exempts the watch app from battery optimisation so the charging worker may start the seconds-long foreground service that reads the accelerometer. The watch reports both; the phone's Charging screen row shows only the missing ones, with a Copy button. The sideload builds declare `REQUEST_INSTALL_PACKAGES` and `INTERNET`; the Play builds declare neither and have no updater code.
+The first lets the watch change its display rotation (any turn). The second, for Auto only, exempts the watch app from battery optimisation so the charging worker may start the seconds-long foreground service that reads the accelerometer. The watch reports both; the phone's Charging screen row shows only the missing ones, with a Copy button. The sideload builds declare `REQUEST_INSTALL_PACKAGES`; the Play builds don't and have no updater code. Both phone builds declare `INTERNET` (the Home Assistant source, which both have); `ManifestTest` checks both rules.
 
 ### What happens on each device
 

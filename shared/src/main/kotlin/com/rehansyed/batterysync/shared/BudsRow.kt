@@ -76,7 +76,10 @@ enum class ReadingSource {
     BLUETOOTH,
 
     /** Read by the battery-sync Mac app and sent over Bluetooth: the Mac itself and devices only the Mac sees. */
-    MAC;
+    MAC,
+
+    /** A battery sensor the user ticked in their Home Assistant (device id `ha:<entity_id>`). */
+    HOME_ASSISTANT;
 
     companion object {
         fun of(kind: DeviceKind): ReadingSource = when (kind) {
@@ -85,7 +88,11 @@ enum class ReadingSource {
             else -> BLUETOOTH
         }
 
-        /** Like [of], but a device that only the Mac sees is [MAC] whatever its kind. */
-        fun of(state: BatteryState): ReadingSource = if (state.fromMac) MAC else of(state.kind)
+        /** Like [of(kind)], but a device only the Mac sees is [MAC] and a Home Assistant row is [HOME_ASSISTANT], whatever its kind. */
+        fun of(state: BatteryState): ReadingSource = when {
+            state.fromMac -> MAC
+            HomeAssistant.isHaDevice(state.deviceId) -> HOME_ASSISTANT
+            else -> of(state.kind)
+        }
     }
 }

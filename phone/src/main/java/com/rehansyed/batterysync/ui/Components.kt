@@ -83,7 +83,8 @@ fun StateIcon(state: BatteryState, nowMs: Long, tint: Color, surface: Color, siz
         else -> null
     }
     Box(Modifier.size(size.dp)) {
-        Icon(painterResource(iconFor(state.kind, !stale)), contentDescription = null, tint = tint, modifier = Modifier.size(size.dp))
+        val icon = if (state.kind == DeviceKind.OTHER && com.rehansyed.batterysync.shared.HomeAssistant.isHaDevice(state.deviceId)) R.drawable.ic_bs_home else iconFor(state.kind, !stale)
+        Icon(painterResource(icon), contentDescription = null, tint = tint, modifier = Modifier.size(size.dp))
         if (badge != null) {
             val b = (size * 0.58f).dp
             Box(
@@ -136,6 +137,8 @@ fun fullPhrase(s: BatteryState, nowMs: Long): String? {
 }
 
 fun statusLine(s: BatteryState, nowMs: Long): String {
+    // Home Assistant devices have no link of their own: only the age of Home Assistant's reading.
+    if (com.rehansyed.batterysync.shared.HomeAssistant.isHaDevice(s.deviceId)) return com.rehansyed.batterysync.shared.DeviceStatusText.homeAssistant(s, nowMs)
     val parts = mutableListOf<String>()
     val head = com.rehansyed.batterysync.shared.DeviceStatusText.head(s, nowMs)
     when {
