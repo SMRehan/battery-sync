@@ -16,6 +16,8 @@ data class BudsBox(
     val valueText: String,
     /** Spoken form of this box: "Left, 64%" / "Right, not seen · 2h". */
     val description: String,
+    /** The part is charging and full (100 %): flat fill with the bolt, worded "Full · on charger" ([ChargeDisplay]). */
+    val full: Boolean = false,
 )
 
 /** The earbuds row: boxes in physical order (Left, Case, Right) and one content description. */
@@ -57,10 +59,12 @@ object BudsRow {
                 else -> DisplayRules.Family.ACCESSORY
             }
             val value = level?.let { "$it%" } ?: notSeenText(s, part, nowMs)
+            val kind = BudsPartFill.display(level, flag, live)
             BudsBox(
-                part, part.label, level, charging, BudsPartFill.of(level, flag, live) == PartFill.CHARGING_STRIPES,
+                part, part.label, level, charging, ChargeDisplay.stripes(kind),
                 family == DisplayRules.Family.LOW, family, value,
-                "${part.label}, $value" + if (charging) ", charging" else "",
+                "${part.label}, $value" + ChargeDisplay.spoken(kind),
+                full = kind == ChargeDisplay.Kind.FULL_ON_CHARGER,
             )
         }
         return BudsRowModel(s.name, boxes, "${s.name}: " + boxes.joinToString("; ") { it.description })

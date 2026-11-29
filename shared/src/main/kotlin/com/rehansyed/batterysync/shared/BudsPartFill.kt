@@ -35,9 +35,19 @@ object BudsPartFill {
      */
     fun of(level: Int?, chargingFlag: Boolean?, live: Boolean, deviceCharging: Boolean = false): PartFill {
         if (level == null) return PartFill.NONE
-        val charging = chargingFlag ?: deviceCharging
-        return if (ChargingFill.shows(charging, level, live)) PartFill.CHARGING_STRIPES else PartFill.SOLID
+        return if (ChargeDisplay.stripes(display(level, chargingFlag, live, deviceCharging))) PartFill.CHARGING_STRIPES else PartFill.SOLID
     }
+
+    /**
+     * The [ChargeDisplay] decision behind [of] (fill) and every part's text: the same inputs, so the fill and the words
+     * ("Charging", "Full · on charger") cannot disagree. A part with no level is not charging.
+     */
+    fun display(level: Int?, chargingFlag: Boolean?, live: Boolean, deviceCharging: Boolean = false): ChargeDisplay.Kind =
+        ChargeDisplay.of(level, chargingFlag ?: deviceCharging, live)
+
+    /** The decision for [part] of [s] at [nowMs]. */
+    fun display(s: BatteryState, part: BudPart, nowMs: Long): ChargeDisplay.Kind =
+        display(BudsText.level(s, part), flag(s, part), !DisplayRules.isStale(s, nowMs))
 
     /** Fill for [part] of [s] at [nowMs]; the reading is live unless [DisplayRules.isStale]. */
     fun of(s: BatteryState, part: BudPart, nowMs: Long): PartFill =
@@ -55,10 +65,14 @@ object BudsPartFill {
      * when they charge alike, so it stripes when both flags are true; with both flags null it follows
      * [deviceCharging].
      */
-    fun merged(s: BatteryState, level: Int, nowMs: Long, deviceCharging: Boolean = false): PartFill {
+    fun merged(s: BatteryState, level: Int, nowMs: Long, deviceCharging: Boolean = false): PartFill =
+        if (ChargeDisplay.stripes(mergedDisplay(s, level, nowMs, deviceCharging))) PartFill.CHARGING_STRIPES else PartFill.SOLID
+
+    /** The [ChargeDisplay] decision of the merged "Earbuds" box (the rule of [merged]). */
+    fun mergedDisplay(s: BatteryState, level: Int, nowMs: Long, deviceCharging: Boolean = false): ChargeDisplay.Kind {
         val l = s.leftCharging
         val r = s.rightCharging
         val flag = if (l == null && r == null) null else l == true && r == true
-        return of(level, flag, !DisplayRules.isStale(s, nowMs), deviceCharging)
+        return display(level, flag, !DisplayRules.isStale(s, nowMs), deviceCharging)
     }
 }

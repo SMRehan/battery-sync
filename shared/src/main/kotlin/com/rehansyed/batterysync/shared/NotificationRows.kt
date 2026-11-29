@@ -6,7 +6,7 @@ data class NotifRow(
     val name: String,
     val kind: DeviceKind,
     val level: Int,
-    /** Short secondary text: "Charging", "L 64% · case 41%", "17m ago", or empty. */
+    /** Short secondary text: "Charging", "Full · on charger", "L 64% · case 41%", "17m ago", or empty. */
     val line: String,
     val charging: Boolean,
     val stale: Boolean,
@@ -19,7 +19,7 @@ data class NotifRow(
     val stripes: Boolean? = null,
 ) {
     /** Whether the row's bar draws the charging stripes. */
-    val showsStripes: Boolean get() = stripes ?: ChargingFill.shows(charging, level)
+    val showsStripes: Boolean get() = stripes ?: (ChargingFill.shows(charging, level) && !full)
 }
 
 /** Rows for the ongoing notification, from the design in HANDOVER §6. */
@@ -54,11 +54,12 @@ object NotificationRows {
         val family = DisplayRules.family(s, now)
         val age = DeviceStatusText.compact(s, now)
             ?: if (DisplayRules.showsAge(s, now)) "${DisplayRules.shortAge(DisplayRules.ageMs(s, now))} ago" else null
-        val status = age ?: if (charging) "Charging" else ""
+        val kind = ChargeDisplay.of(s, now)
+        val status = age ?: ChargeDisplay.text(kind).orEmpty()
         val l = s.leftLevel?.takeIf { it in 0..100 }
         val r = s.rightLevel?.takeIf { it in 0..100 }
         val c = s.caseLevel?.takeIf { it in 0..100 }
-        val full = charging && s.chargeState == ChargeState.FULL
+        val full = kind == ChargeDisplay.Kind.FULL_ON_CHARGER
         // [stripes] null = the device rule; for earbuds parts the part's own flag decides (device charging only when it has no flag).
         fun row(name: String, level: Int, line: String, parts: Boolean = false, stripes: PartFill? = null) =
             NotifRow(

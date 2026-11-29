@@ -49,6 +49,7 @@ import com.rehansyed.batterysync.shared.ChargeHold
 import com.rehansyed.batterysync.shared.BudsText
 import com.rehansyed.batterysync.shared.ChargingFill
 import com.rehansyed.batterysync.shared.DeviceKind
+import com.rehansyed.batterysync.shared.ChargeDisplay
 import com.rehansyed.batterysync.shared.DisplayRules
 import com.rehansyed.batterysync.ui.theme.BatteryMotion
 import com.rehansyed.batterysync.ui.theme.BatteryRoles
@@ -143,8 +144,9 @@ fun statusLine(s: BatteryState, nowMs: Long): String {
     val head = com.rehansyed.batterysync.shared.DeviceStatusText.head(s, nowMs)
     when {
         head != null -> parts += head
-        DisplayRules.displayCharging(s, nowMs) -> {
-            parts += if (s.chargeState.name == "FULL") "Full" else "Charging"
+        // One decision for this text and the fill ([ChargeDisplay]): "Full · on charger" at 100 %, "Charging" below it.
+        ChargeDisplay.of(s, nowMs) != ChargeDisplay.Kind.NOT_CHARGING -> {
+            parts += ChargeDisplay.text(ChargeDisplay.of(s, nowMs))!!
             fullPhrase(s, nowMs)?.let { parts += it }
         }
         ChargeHold.holding(s.chargeState) -> parts += ChargeHold.statusLine(s.level)

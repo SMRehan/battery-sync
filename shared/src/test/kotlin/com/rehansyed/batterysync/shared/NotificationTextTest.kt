@@ -269,7 +269,9 @@ class NotificationTextTest {
         assertEquals("64% charging · 80% at ~19:52", real)
         assertTrue(real.length <= NotificationText.MINIMIZED_TITLE_MAX)
         // Too long to fit: only the level (and state) survives.
-        assertEquals("100% charging", NotificationText.minimizedTitle(100, true, false, 28, 100, 100, null, now, { "19:52" }, learning))
+        assertEquals("97% charging", NotificationText.minimizedTitle(97, true, false, 28, 100, 100, null, now, { "19:52" }, learning))
+        // Full on the charger: the words say so, with no time to reach it.
+        assertEquals("100% full · on charger", NotificationText.minimizedTitle(100, true, false, 28, 100, 100, null, now, { "19:52" }, learning))
     }
 
     @Test fun collapsedTextCountsConnectedDevicesInsteadOfNamingTheFirst() {

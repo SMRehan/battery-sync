@@ -82,7 +82,9 @@ object WidgetRows {
                 family == DisplayRules.Family.LOW -> WidgetStatus.LOW
                 else -> WidgetStatus.NONE
             }
-            val deviceStripes = ChargingFill.shows(status == WidgetStatus.CHARGING, s.level)
+            // One decision for the text and the fill: full on the charger is flat with "Full · on charger", never stripes.
+            val full = ChargeDisplay.of(s.level, charging, true, c.state.chargeState == ChargeState.FULL) == ChargeDisplay.Kind.FULL_ON_CHARGER
+            val deviceStripes = ChargingFill.shows(status == WidgetStatus.CHARGING, s.level) && !full
             val stripes = if (c.grouped) c.partStripes else when (c.part) {
                 WidgetPart.LEFT -> BudsPartFill.of(s.level, s.leftCharging, !DisplayRules.isStale(s, nowMs), deviceStripes)
                 WidgetPart.RIGHT -> BudsPartFill.of(s.level, s.rightCharging, !DisplayRules.isStale(s, nowMs), deviceStripes)
@@ -94,7 +96,7 @@ object WidgetRows {
             WidgetRow(
                 deviceId = c.deviceId, name = c.name, kind = c.kind, part = c.part, level = s.level,
                 family = family, status = status,
-                full = charging && c.state.chargeState == ChargeState.FULL,
+                full = full,
                 ageMs = DisplayRules.ageMs(s, nowMs), showsAge = DisplayRules.showsAge(s, nowMs),
                 left = c.left, right = c.right, case = c.case, state = c.state, stripes = stripes, grouped = c.grouped,
                 // The phone's own current, on a live reading only (same freshness rule as the phone card); never 0.

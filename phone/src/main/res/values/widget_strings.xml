@@ -70,7 +70,7 @@
     <string name="widget_right">Right</string>
     <string name="widget_case">Case</string>
     <string name="widget_line_charging">Charging</string>
-    <string name="widget_line_charged">Charged · on charger</string>
+    <string name="widget_line_charged">Full · on charger</string>
     <string name="widget_line_connected">Connected</string>
     <string name="widget_line_low">Low · connected</string>
     <string name="widget_line_not_connected">Not connected · %1$s</string>
@@ -82,5 +82,5 @@
     <string name="widget_status_low">Low</string>
     <string name="widget_status_on_battery">On battery</string>
     <string name="widget_status_charging">Charging</string>
-    <string name="widget_status_charged">Charged</string>
+    <string name="widget_status_charged">Full · on charger</string>
 </resources>

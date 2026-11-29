@@ -436,7 +436,11 @@ internal object WidgetText {
     /** A split earbuds slot: "Buds: Left 64%, Case 41% charging, Right 58%". */
     fun splitDescription(ctx: Context, cell: WidgetCell.Split): String =
         cell.name + ": " + cell.parts.joinToString(", ") { r ->
-            "${typeLabelShort(ctx, r)} ${r.level}%" + if (r.status == WidgetStatus.CHARGING) " " + ctx.getString(R.string.widget_line_charging).lowercase() else ""
+            "${typeLabelShort(ctx, r)} ${r.level}%" + when {
+                r.status != WidgetStatus.CHARGING -> ""
+                r.full -> " " + ctx.getString(R.string.widget_line_charged).lowercase()
+                else -> " " + ctx.getString(R.string.widget_line_charging).lowercase()
+            }
         }
 
     private fun typeLabelShort(ctx: Context, row: WidgetRow): String = ctx.getString(

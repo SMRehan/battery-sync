@@ -50,7 +50,7 @@ internal data class TileSnapshot(
         val label = if (DisplayRules.isStale(s, now)) DisplayRules.shortAge(DisplayRules.ageMs(s, now)) else type
         val desc = buildString {
             append("${s.name} ${s.level}%")
-            if (DisplayRules.displayCharging(s, now)) append(", charging")
+            append(com.rehansyed.batterysync.shared.ChargeDisplay.spoken(com.rehansyed.batterysync.shared.ChargeDisplay.of(s, now)))
             if (DisplayRules.isStale(s, now)) append(", not connected, ${DisplayRules.shortAge(DisplayRules.ageMs(s, now))} ago")
         }
         return TileCell(s.level, stateColor(s, now), stateIconRes(s, now), label, desc)

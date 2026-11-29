@@ -89,7 +89,7 @@ internal fun buildDeviceData(c: Context, type: ComplicationType, s: BatteryState
     val stale = DisplayRules.isStale(s, now)
     val desc = text(buildString {
         append("${s.name} ${s.level}%")
-        if (DisplayRules.displayCharging(s, now)) append(", charging")
+        append(com.rehansyed.batterysync.shared.ChargeDisplay.spoken(com.rehansyed.batterysync.shared.ChargeDisplay.of(s, now)))
         if (stale) append(", not connected")
     })
     val levelText = text("${s.level}%")
