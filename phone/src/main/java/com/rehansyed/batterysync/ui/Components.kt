@@ -77,8 +77,10 @@ fun iconFor(kind: DeviceKind, connected: Boolean = true): Int = when (kind) {
 @Composable
 fun StateIcon(state: BatteryState, nowMs: Long, tint: Color, surface: Color, size: Int = 24) {
     val stale = DisplayRules.isStale(state, nowMs)
+    val charge = com.rehansyed.batterysync.shared.StateBadges.forCharge(com.rehansyed.batterysync.shared.ChargeDisplay.of(state, nowMs))
     val badge = when {
-        DisplayRules.displayCharging(state, nowMs) -> R.drawable.ic_bs_bolt
+        // Charging draws the bolt, full on the charger the plug mark (never a bolt at 100 %).
+        charge != null -> badgeRes(charge)
         !stale && state.level <= DisplayRules.DEFAULT_LOW_LEVEL -> R.drawable.ic_bs_low
         stale && state.kind != DeviceKind.PHONE && state.kind != DeviceKind.WATCH -> R.drawable.ic_bs_unlinked
         else -> null

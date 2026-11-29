@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- PROVISIONAL full variant: ic_bs_watch with the ic_bs_full badge at the bottom end (layer-list of two insets, so it scales with its bounds and tints as one). Replace with the design boards' art. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <inset android:drawable="@drawable/ic_bs_watch" android:insetRight="26%" android:insetBottom="26%" />
+    </item>
+    <item>
+        <inset android:drawable="@drawable/ic_bs_full" android:insetLeft="46%" android:insetTop="46%" />
+    </item>
+</layer-list>

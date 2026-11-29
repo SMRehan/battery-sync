@@ -504,12 +504,9 @@ object Notifications {
         rv.setInt(R.id.notif_cell_fill, "setImageLevel", cell.level.coerceIn(0, 100) * 100)
         rv.setImageViewResource(R.id.notif_icon, iconFor(cell.kind, cell.stale))
         rv.setInt(R.id.notif_icon, "setColorFilter", ink)
-        val badge = when {
-            cell.charging -> R.drawable.ic_bs_bolt
-            cell.low -> R.drawable.ic_bs_low
-            cell.stale -> R.drawable.ic_bs_unlinked
-            else -> null
-        }
+        // Charging draws the bolt, full on the charger the plug mark (never a bolt at 100 %).
+        val badge = com.rehansyed.batterysync.shared.StateBadges.of(cell.charging, cell.full, cell.low)?.let { com.rehansyed.batterysync.ui.badgeRes(it) }
+            ?: if (cell.stale) R.drawable.ic_bs_unlinked else null
         if (badge != null) {
             rv.setViewVisibility(R.id.notif_badge, View.VISIBLE)
             rv.setImageViewResource(R.id.notif_badge, badge)

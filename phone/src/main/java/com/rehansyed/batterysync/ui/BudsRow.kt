@@ -106,7 +106,7 @@ private fun BudsBoxView(box: BudsBox, modifier: Modifier) {
                 Icon(painterResource(partIcon(box.part)), null, tint = roles.content, modifier = Modifier.size(18.dp))
                 Text(box.label, style = BatteryType.bodyMedium.copy(fontSize = 13.sp), color = roles.content,
                     maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                val badge = when { box.charging -> R.drawable.ic_bs_bolt; box.low -> R.drawable.ic_bs_low; else -> null }
+                val badge = com.rehansyed.batterysync.shared.StateBadges.of(box.charging, box.full, box.low)?.let { badgeRes(it) }
                 if (badge != null) Icon(painterResource(badge), null, tint = roles.content, modifier = Modifier.size(18.dp))
             }
             if (box.level != null) Text(box.valueText, style = BatteryType.titleMedium.copy(fontSize = 20.sp), color = roles.content)

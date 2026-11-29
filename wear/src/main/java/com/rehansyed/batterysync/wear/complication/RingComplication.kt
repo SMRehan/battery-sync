@@ -18,6 +18,8 @@ import androidx.wear.watchface.complications.data.SmallImageComplicationData
 import androidx.wear.watchface.complications.data.SmallImageType
 import androidx.wear.watchface.complications.datasource.ComplicationRequest
 import androidx.wear.watchface.complications.datasource.SuspendingComplicationDataSourceService
+import com.rehansyed.batterysync.shared.ChargeDisplay
+import com.rehansyed.batterysync.shared.DeviceKind
 import com.rehansyed.batterysync.wear.R
 import com.rehansyed.batterysync.wear.tile.TileCell
 import com.rehansyed.batterysync.wear.tile.TileSnapshot
@@ -121,9 +123,9 @@ class RingComplicationService : SuspendingComplicationDataSourceService() {
         if (type != ComplicationType.SMALL_IMAGE) return null
         val m = RingModel(
             listOf(
-                RingArc(82, 0xFFB4D273.toInt(), R.drawable.ic_bs_phone),
-                RingArc(100, 0xFF82D2E8.toInt(), R.drawable.ic_bs_watch),
-                RingArc(12, 0xFFFFB4AB.toInt(), R.drawable.ic_bs_low),
+                RingArc(82, 0xFFB4D273.toInt(), ComplicationIcons.iconFor(DeviceKind.PHONE, ChargeDisplay.Kind.CHARGING, false)),
+                RingArc(100, 0xFF82D2E8.toInt(), ComplicationIcons.iconFor(DeviceKind.WATCH, ChargeDisplay.Kind.FULL_ON_CHARGER, false)),
+                RingArc(12, 0xFFFFB4AB.toInt(), ComplicationIcons.iconFor(DeviceKind.CONTROLLER, ChargeDisplay.Kind.NOT_CHARGING, true)),
                 RingArc(58, 0xFF82D2E8.toInt(), R.drawable.ic_bs_buds),
             ),
             "12", 0xFFFFB4AB.toInt(), "All devices: phone 82, watch 100, controller 12 low, buds 58",

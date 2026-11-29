@@ -268,6 +268,8 @@ internal object WidgetRenderer {
             palette.set(rv, R.id.wm_pct, "setTextColor", roles.content)
             if (row.status == WidgetStatus.CHARGING) {
                 rv.setViewVisibility(R.id.wm_bolt, View.VISIBLE)
+                // The bolt while charging, the plug mark when this part is full on the charger.
+                com.rehansyed.batterysync.shared.StateBadges.of(row)?.let { rv.setImageViewResource(R.id.wm_bolt, com.rehansyed.batterysync.ui.badgeRes(it)) }
                 palette.set(rv, R.id.wm_bolt, "setColorFilter", roles.content)
             }
             return rv
@@ -289,13 +291,8 @@ internal object WidgetRenderer {
             rv.setInt(R.id.wp_fill, "setImageLevel", row.level.coerceIn(0, 100) * 100)
             rv.setImageViewResource(R.id.wp_icon, iconRes(row))
             palette.set(rv, R.id.wp_icon, "setColorFilter", roles.content)
-            val glyph = when (row.status) {
-                WidgetStatus.CHARGING -> R.drawable.ic_bs_bolt
-                WidgetStatus.LOW -> R.drawable.ic_bs_low
-                WidgetStatus.NOT_CONNECTED, WidgetStatus.NEARBY -> R.drawable.ic_bs_unlinked
-                WidgetStatus.IN_CASE -> R.drawable.ic_bs_case
-                WidgetStatus.NONE -> null
-            }
+            // One decision (StateBadges): BOLT while charging, the plug mark when full on the charger.
+            val glyph = com.rehansyed.batterysync.shared.StateBadges.of(row)?.let { com.rehansyed.batterysync.ui.badgeRes(it) }
             if (glyph != null) {
                 rv.setViewVisibility(R.id.wp_badge, View.VISIBLE)
                 rv.setImageViewResource(R.id.wp_badge_glyph, glyph)
@@ -306,7 +303,7 @@ internal object WidgetRenderer {
             if (current != null) {
                 rv.setViewVisibility(R.id.wp_current, View.VISIBLE)
                 rv.setTextViewText(R.id.wp_cur_text, current.text)
-                rv.setImageViewResource(R.id.wp_cur_icon, if (current.charging) R.drawable.ic_bs_bolt else R.drawable.ic_bs_trend)
+                rv.setImageViewResource(R.id.wp_cur_icon, com.rehansyed.batterysync.shared.StateBadges.currentGlyph(current.charging, row.full)?.let { com.rehansyed.batterysync.ui.badgeRes(it) } ?: R.drawable.ic_bs_trend)
                 palette.set(rv, R.id.wp_cur_text, "setTextColor", roles.content)
                 palette.set(rv, R.id.wp_cur_icon, "setColorFilter", roles.content)
             }

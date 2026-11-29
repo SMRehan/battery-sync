@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- PROVISIONAL "full, on the charger" mark (a plug), drawn for battery-sync until the design boards' art replaces this one file. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp"
+    android:viewportWidth="960" android:viewportHeight="960" android:tint="?android:attr/colorControlNormal">
+    <path android:fillColor="@android:color/white" android:pathData="M300,80h90v220h-90ZM570,80h90v220h-90ZM200,300h560v180q0,140 -160,190v210h-240v-210q-160,-50 -160,-190Z"/>
+</vector>
