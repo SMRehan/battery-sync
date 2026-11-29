@@ -18,6 +18,7 @@ import com.rehansyed.batterysync.shared.WidgetCell
 import com.rehansyed.batterysync.shared.WidgetCurrent
 import com.rehansyed.batterysync.shared.WidgetCurrentRule
 import com.rehansyed.batterysync.shared.WidgetPart
+import com.rehansyed.batterysync.shared.WidgetPercentFit
 import com.rehansyed.batterysync.shared.WidgetPlaced
 import com.rehansyed.batterysync.shared.WidgetPlan
 import com.rehansyed.batterysync.shared.WidgetRow
@@ -143,6 +144,9 @@ internal object WidgetRenderer {
     /** A 2x2 card is about this wide at 2 columns; the alias is drawn only when a card is at least this wide. */
     private const val ALIAS_MIN_CARD_DP = 120
 
+    /** The 2x2's width when the provider did not report one (the emulator's 184dp grid), dp. */
+    private const val GRID_DEFAULT_WIDTH_DP = 184
+
     private class Binder(val ctx: Context, val palette: WidgetPalette, val now: Long, val units: DisplayUnits, val kind: WidgetKind, val widthDp: Int?) {
         private val fontScale = ctx.resources.configuration.fontScale
         private val bigText = fontScale >= ICON_DROP_FONT_SCALE
@@ -152,24 +156,42 @@ internal object WidgetRenderer {
         fun currentFor(row: WidgetRow) = if (currentFits) WidgetCurrent.of(row, units) else null
 
         fun cell(p: WidgetPlaced): RemoteViews = when (val c = p.cell) {
-            is WidgetCell.Single -> single(c.row)
+            is WidgetCell.Single -> single(c.row, p.span)
             is WidgetCell.Split -> split(c)
             is WidgetCell.More -> more(c)
         }
 
-        private fun single(row: WidgetRow): RemoteViews = when (kind) {
+        private fun single(row: WidgetRow, span: Int): RemoteViews = when (kind) {
             WidgetKind.ONE -> square(row, label = false, maxScale = 1f, baseDp = 16f)
             WidgetKind.PAIR -> square(row, label = false)
             WidgetKind.SMALL, WidgetKind.ROW -> stack(row)
-            WidgetKind.GRID -> if (currentFor(row) != null) twoLine(row) else card(row, showName = aliasFits())
+            WidgetKind.GRID -> if (currentFor(row) != null) twoLine(row, span) else card(row, showName = aliasFits(), span = span)
             WidgetKind.WIDE, WidgetKind.TALL, WidgetKind.HERO -> card(row, showName = true)
         }
 
         /** The 2x2 draws an alias only when a card is wide enough (about 120dp; two columns, 12dp padding, 4dp gaps). */
         private fun aliasFits(): Boolean = widthDp != null && (widthDp - 12) / 2 - 4 >= ALIAS_MIN_CARD_DP
 
+        /** Width of a 2x2 card of [span] slots, dp (12 padding, two columns, 4 gaps); a default when the width is unknown. */
+        private fun gridCardDp(span: Int): Float {
+            val w = (widthDp ?: GRID_DEFAULT_WIDTH_DP) - 12
+            return (if (span >= 2) w - 4 else w / 2 - 4).toFloat()
+        }
+
+        /**
+         * Keeps the "%" on a 2x2 card ([WidgetPercentFit]): the text shrinks, then the icon goes, so "100%" is never cut to "100".
+         * [paddingDp] and [iconDp] are the layout's own horizontal padding and icon frame.
+         */
+        private fun fitPercent(rv: RemoteViews, row: WidgetRow, span: Int, paddingDp: Float, iconDp: Float) {
+            if (kind != WidgetKind.GRID) return
+            val room = gridCardDp(span) - paddingDp - iconDp
+            val fit = WidgetPercentFit.fit(row.level, room, iconDp, fontScale)
+            if (fit.sizeSp != WidgetPercentFit.NORMAL_SP) rv.setTextViewTextSize(R.id.wp_pct, TypedValue.COMPLEX_UNIT_SP, fit.sizeSp)
+            if (fit.dropIcon) rv.setViewVisibility(R.id.wp_icon_frame, View.GONE)
+        }
+
         /** Icon · alias · percentage (alias only when [showName]); the phone's current sits under its alias. */
-        fun card(row: WidgetRow, showName: Boolean): RemoteViews {
+        fun card(row: WidgetRow, showName: Boolean, span: Int = 1): RemoteViews {
             val rv = RemoteViews(ctx.packageName, R.layout.widget_pill)
             bindCommon(rv, row)
             rv.setTextViewText(R.id.wp_pct, "${row.level}%")
@@ -178,6 +200,7 @@ internal object WidgetRenderer {
             val current = currentFor(row)
             // At the largest text size the alias goes and the percentage stays; the current is already gone by then.
             val nameShown = showName && !bigText
+            if (!nameShown) fitPercent(rv, row, span, paddingDp = 22f, iconDp = 28f)
             if (nameShown || current != null) {
                 rv.setViewVisibility(R.id.wp_text, View.VISIBLE)
                 rv.setTextViewText(R.id.wp_name, row.name)
@@ -200,9 +223,10 @@ internal object WidgetRenderer {
         }
 
         /** The phone on the 2x2: icon and percentage on top, the current underneath. */
-        fun twoLine(row: WidgetRow): RemoteViews {
+        fun twoLine(row: WidgetRow, span: Int = 1): RemoteViews {
             val rv = RemoteViews(ctx.packageName, R.layout.widget_cell_two)
             bindCommon(rv, row)
+            fitPercent(rv, row, span, paddingDp = 20f, iconDp = 26f)
             rv.setTextViewText(R.id.wp_pct, "${row.level}%")
             palette.set(rv, R.id.wp_pct, "setTextColor", palette.roles(row.family).content)
             return rv
@@ -244,12 +268,15 @@ internal object WidgetRenderer {
                 rv.setImageViewResource(R.id.wp_icon, R.drawable.ic_bs_buds)
                 palette.set(rv, R.id.wp_icon, "setColorFilter", palette.onBackground)
             }
-            c.parts.forEach { rv.addView(R.id.wp_minis, mini(it)) }
+            // The room one part has for its percentage: the slot (the full width, 8 padding) less the icon (28 + 8 margins, when shown), shared by the parts, less 2 margins and 4 padding.
+            val iconShown = !(kind == WidgetKind.ROW || kind == WidgetKind.SMALL || bigText)
+            val room = (gridCardDp(2) - 8f - (if (iconShown) 36f else 0f)) / c.parts.size.coerceAtLeast(1) - 6f
+            c.parts.forEach { rv.addView(R.id.wp_minis, mini(it, if (kind == WidgetKind.GRID || kind == WidgetKind.TALL) room else null)) }
             return rv
         }
 
         /** One part of the split slot: its own fill and charging stripes, label and bolt on top, percentage under. */
-        private fun mini(row: WidgetRow): RemoteViews {
+        private fun mini(row: WidgetRow, roomDp: Float?): RemoteViews {
             val rv = RemoteViews(ctx.packageName, R.layout.widget_mini)
             val roles = palette.roles(row.family)
             rv.setInt(R.id.wm_root, "setBackgroundResource", trackRes(row.family))
@@ -263,7 +290,9 @@ internal object WidgetRenderer {
             }))
             rv.setTextViewTextSize(R.id.wm_label, TypedValue.COMPLEX_UNIT_DIP, 11f * scale)
             rv.setTextViewText(R.id.wm_pct, "${row.level}%")
-            rv.setTextViewTextSize(R.id.wm_pct, TypedValue.COMPLEX_UNIT_DIP, 13f * scale)
+            // A narrow part (three parts on a 2x2 or a tall widget) shrinks the text so "100%" keeps its sign.
+            val pctSp = if (roomDp == null) 13f else WidgetPercentFit.fit(row.level, roomDp, 0f, scale, normalSp = 13f).sizeSp
+            rv.setTextViewTextSize(R.id.wm_pct, TypedValue.COMPLEX_UNIT_DIP, pctSp * scale)
             palette.set(rv, R.id.wm_label, "setTextColor", roles.content)
             palette.set(rv, R.id.wm_pct, "setTextColor", roles.content)
             if (row.status == WidgetStatus.CHARGING) {

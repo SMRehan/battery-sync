@@ -64,10 +64,18 @@ data class NotifLayout(
         const val FONT_130 = 1.15f
         const val FONT_200 = 1.7f
 
+        /** From this scale on the cells take one full-width column: the half-width names truncate ("Wireles…"). */
+        const val FONT_ONE_COLUMN = 1.3f
+
         /** The layout for [fontScale]: under 1.15 full (the stat line as long as it fits), 1.15 to 1.7 trimmed, from 1.7 minimal. */
         fun forFontScale(fontScale: Float): NotifLayout = when {
             fontScale >= FONT_200 -> NotifLayout(true, 1, false, StatsFacts.TWO, true, false, 3, false, true)
             // The strip and marks stay while they fit (up to about 1.55); a scale in between that does not fit drops them early.
+            // 1.3 to 1.7: one column of 30 dp cells (no stat line); as many rows as the budget holds (at least 3, never 6+ rows).
+            fontScale >= FONT_ONE_COLUMN -> {
+                val strip = NotifBudget.fits(fontScale, stat = false)
+                NotifLayout(false, 1, strip, StatsFacts.THREE, false, false, NotifBudget.maxRows(fontScale, stat = false, strip = strip), false, true)
+            }
             fontScale >= FONT_130 -> NotifLayout(false, 1, NotifBudget.fits(fontScale, stat = false), StatsFacts.THREE, false, false, NotificationCells.MAX_SLOTS, true, true)
             // Under 1.15 the stat line stays while three rows of two-line cells fit the budget (up to about 1.07); a scale
             // in between that does not fit drops it early, so the view never leaves 256dp.

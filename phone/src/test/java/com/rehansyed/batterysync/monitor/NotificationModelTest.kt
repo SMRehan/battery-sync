@@ -36,9 +36,14 @@ class NotificationModelTest {
 
     @Test fun largeTextTrimsTheStatsAndTheCells() {
         val devices = (1..5).map { dev("d$it", 10 + it * 10) }
-        val mid = model(devices, 1.3f)
+        val mid = model(devices, 1.2f)
         assertEquals("31.4 °C · −412 mA · health 87%", mid.stats)
         assertEquals(2, mid.cells.columns)
+        // From 1.3 one full-width column of three rows: two cells and "+3 more".
+        val one = model(devices, 1.3f)
+        assertEquals(1, one.cells.columns)
+        assertEquals(2, one.cells.cells.size)
+        assertEquals("+3 more", one.cells.more?.text)
         val big = model(devices, 2.0f)
         assertEquals("31.4 °C · health 87%", big.stats)
         assertEquals(1, big.cells.columns)

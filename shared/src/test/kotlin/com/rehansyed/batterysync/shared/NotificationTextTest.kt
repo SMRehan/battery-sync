@@ -165,16 +165,24 @@ class NotificationTextTest {
         val between = NotifLayout.forFontScale(1.14f)
         assertTrue(!between.cellStat && between.strip && between.stats == StatsFacts.FOUR && between.textLines == 2)
 
-        // 1.15 to 1.7: the stat line and the screen time drop; cells are one line; strip and marks stay.
+        // 1.15 to 1.3: the stat line and the screen time drop; cells are one line; strip and marks stay; still two columns.
         val mid = NotifLayout.forFontScale(1.15f)
         assertEquals(1, mid.textLines)
         assertTrue(mid.strip && !mid.cellStat && mid.twoColumns && !mid.shortTitle)
         assertEquals(6, mid.maxSlots)
         assertEquals(StatsFacts.THREE, mid.stats)
-        assertEquals(mid, NotifLayout.forFontScale(1.5f))
-        // Between about 1.55 and 1.7 the strip and marks no longer fit 256dp, so they drop early (cells stay).
+        assertEquals(mid, NotifLayout.forFontScale(1.29f))
+
+        // 1.3 to 1.7: one full-width column (half-width names truncate), 30 dp cells, as many rows as 256 dp holds (3 to 6).
+        val one = NotifLayout.forFontScale(1.3f)
+        assertTrue(!one.twoColumns && !one.cellStat && one.strip && !one.shortTitle)
+        assertEquals(3, one.maxSlots)
+        assertEquals(StatsFacts.THREE, one.stats)
+        assertEquals(one, NotifLayout.forFontScale(1.5f))
+        // Between about 1.55 and 1.7 the strip and marks no longer fit 256dp, so they drop early; the freed height buys rows.
         val late = NotifLayout.forFontScale(1.69f)
-        assertTrue(!late.strip && late.twoColumns && !late.cellStat && !late.shortTitle && late.maxSlots == 6)
+        assertTrue(!late.strip && !late.twoColumns && !late.cellStat && !late.shortTitle)
+        assertEquals(4, late.maxSlots)
 
         // 1.7 and up: no strip or marks, one column of up to three cells (2 + "+N more"), temperature and health only.
         val big = NotifLayout.forFontScale(1.7f)
@@ -182,8 +190,13 @@ class NotificationTextTest {
         assertEquals(3, big.maxSlots)
         assertEquals(StatsFacts.TWO, big.stats)
         assertEquals(96, full.blockMaxDp); assertEquals(136, big.blockMaxDp)
-        assertTrue(!full.marksFromShort && mid.marksFromShort && big.marksFromShort)
+        assertTrue(!full.marksFromShort && mid.marksFromShort && one.marksFromShort && big.marksFromShort)
         assertEquals(big, NotifLayout.forFontScale(2.0f))
+    }
+
+    @Test fun columnsPerFontScale() {
+        for (scale in listOf(0.85f, 1.0f, 1.14f, 1.15f, 1.29f)) assertTrue("scale $scale", NotifLayout.forFontScale(scale).twoColumns)
+        for (scale in listOf(1.3f, 1.5f, 1.69f, 1.7f, 2.0f)) assertTrue("scale $scale", !NotifLayout.forFontScale(scale).twoColumns)
     }
 
     @Test fun minutesTextSaysMin() {

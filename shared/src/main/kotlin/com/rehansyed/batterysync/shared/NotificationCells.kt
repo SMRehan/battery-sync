@@ -289,6 +289,18 @@ object NotifBudget {
     fun fits(fontScale: Float, stat: Boolean): Boolean =
         headDp(fontScale) + STRIP_DP + marksDp(fontScale) + cellsDp(fontScale, stat, rows = 3) <= LIMIT_DP
 
+    /**
+     * Most cell rows of one column that fit [LIMIT_DP] at [fontScale] (with the strip and marks when [strip]), at least 3
+     * (the minimum layout) and at most [NotificationCells.MAX_SLOTS]: what the one-column layout (1.3 up to 1.7) uses as its slots.
+     */
+    fun maxRows(fontScale: Float, stat: Boolean, strip: Boolean): Int {
+        val chart = if (strip) STRIP_DP + marksDp(fontScale) else 0.0
+        val free = LIMIT_DP - headDp(fontScale) - chart
+        var rows = 3
+        while (rows < NotificationCells.MAX_SLOTS && cellsDp(fontScale, stat, rows + 1) <= free) rows++
+        return rows
+    }
+
     /** The expanded view with [slots] cells (the "+N more" cell counts) at [fontScale]. */
     fun expandedDp(fontScale: Float, slots: Int): Double {
         val layout = NotifLayout.forFontScale(fontScale)

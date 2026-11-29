@@ -94,9 +94,14 @@ class NotificationCellsTest {
     }
 
     @Test fun fontScaleStepsDropColumnsAndCells() {
-        // 1.15 to 1.7: same count rule as 100%, cells one line.
-        val mid = plan(6, 1.3f)
+        // 1.15 to 1.3: same count rule as 100%, cells one line, two columns.
+        val mid = plan(6, 1.29f)
         assertEquals(2, mid.columns); assertEquals(6, mid.slots)
+        // 1.3 to 1.7: one full-width column of three rows (2 cells and "+N more") at 1.3, four rows at 1.69.
+        val one = plan(6, 1.3f)
+        assertEquals(1, one.columns); assertEquals(2, one.cells.size); assertEquals("+4 more", one.more?.text); assertEquals(3, one.rows)
+        assertEquals(1, plan(4, 1.3f).columns)
+        assertEquals(4, plan(4, 1.69f).slots); assertNull(plan(4, 1.69f).more)
         // 1.7 and up: one column of at most three, so two cells and "+N more".
         val big = plan(4, 2.0f)
         assertEquals(1, big.columns)
@@ -250,5 +255,32 @@ class NotificationCellsTest {
         // Without the steps the view would not fit: 200% text with the strip and three two-line cells.
         val without = NotifBudget.headDp(2.0f) + NotifBudget.STRIP_DP + NotifBudget.marksDp(2.0f) + NotifBudget.cellsDp(2.0f, stat = true, rows = 3)
         assertTrue(without > NotifBudget.LIMIT_DP)
+    }
+
+    @Test fun oneColumnHoldsAsManyThirtyDpCellsAsTheBudgetAllows() {
+        // The cell count at 1.3 to 1.7 is what NotifBudget computes (3 to 6), never above 256 dp, and one more row would not fit.
+        for (scale in listOf(1.3f, 1.4f, 1.5f, 1.55f, 1.6f, 1.69f)) {
+            val layout = NotifLayout.forFontScale(scale)
+            assertTrue("scale $scale", !layout.twoColumns && !layout.cellStat)
+            assertTrue("scale $scale: ${layout.maxSlots} slots", layout.maxSlots in 3..NotificationCells.MAX_SLOTS)
+            assertTrue(NotifBudget.expandedDp(scale, layout.maxSlots) <= NotifBudget.LIMIT_DP)
+            if (layout.maxSlots < NotificationCells.MAX_SLOTS) {
+                val next = NotifBudget.headDp(scale) + (if (layout.strip) NotifBudget.STRIP_DP + NotifBudget.marksDp(scale) else 0.0) +
+                    NotifBudget.cellsDp(scale, stat = false, rows = layout.maxSlots + 1)
+                assertTrue("scale $scale: one more row fits", next > NotifBudget.LIMIT_DP)
+            }
+        }
+        assertEquals(3, NotifLayout.forFontScale(1.3f).maxSlots)
+        assertEquals(4, NotifLayout.forFontScale(1.69f).maxSlots)
+    }
+
+    @Test fun sixDevicesAtLargeTextSitInOneColumnWithMoreLast() {
+        val devices = (1..6).map { dev("d$it", 10 * it) }
+        val p = NotificationCells.plan(NotificationCells.build(devices, now, clock), NotifLayout.forFontScale(1.3f))
+        assertEquals(1, p.columns)
+        assertEquals(2, p.cells.size)
+        assertEquals(4, p.more?.moreNames?.size)
+        // Below 1.3 the same devices take two columns.
+        assertEquals(2, NotificationCells.plan(NotificationCells.build(devices, now, clock), NotifLayout.forFontScale(1.29f)).columns)
     }
 }
