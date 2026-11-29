@@ -70,13 +70,14 @@ fun OtherDeviceScreen(vm: AppViewModel, deviceId: String, onBack: () -> Unit, na
     )
 }
 
-/** Picks the device screen by kind: earbuds, watch, or the other-device screen for everything else. */
+/** Picks the device screen by kind: earbuds, watch, the Mac itself, or the other-device screen for everything else. */
 @Composable
 fun DeviceRoute(vm: AppViewModel, deviceId: String, onBack: () -> Unit, nav: DeviceNav = DeviceNav()) {
     val devices by vm.devices.collectAsState()
     when (devices.firstOrNull { it.deviceId == deviceId }?.kind) {
         com.rehansyed.batterysync.shared.DeviceKind.EARBUDS -> EarbudsScreen(vm, deviceId, onBack, nav)
         com.rehansyed.batterysync.shared.DeviceKind.WATCH -> WatchScreen(vm, deviceId, onBack, nav)
-        else -> OtherDeviceScreen(vm, deviceId, onBack, nav)
+        else -> if (deviceId.startsWith(com.rehansyed.batterysync.shared.MacMerge.MAC_PREFIX)) MacDeviceScreen(vm, deviceId, onBack, nav)
+            else OtherDeviceScreen(vm, deviceId, onBack, nav)
     }
 }

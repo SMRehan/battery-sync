@@ -123,27 +123,14 @@ import Testing
         #expect(b.nextSeq(nowMs: 5) == 1_000_003)
     }
 
-    @Test func historyRingKeeps24HoursAndSurvivesRestart() {
+    @Test func historyAckAndLoginFlagPersistAndForgetResets() {
         let dir = tempDir(); defer { try? FileManager.default.removeItem(at: dir) }
-        let h = HistoryStore(directory: dir)
-        let t0: Int64 = 1_800_000_000_000
-        for i in 0..<(25 * 60) { h.append(HistoryRecord(t: t0 + Int64(i) * 60_000, level: 50 + i % 40, charging: i % 2 == 0, external: true)) }
-        #expect(h.count == 24 * 60 + 1)
-        let reloaded = HistoryStore(directory: dir)
-        #expect(reloaded.count == h.count)
-        let newest = reloaded.all.last!.t
-        #expect(reloaded.records(after: newest - 5 * 60_000, max: 500).count == 5)
-        #expect(reloaded.records(after: 0, max: 100_000).count == 500)
-        #expect(reloaded.records(after: 0, max: 3).first!.t < reloaded.records(after: 0, max: 3).last!.t)
-    }
-
-    @Test func historyChunkIsGzipJsonAndRequestParses() throws {
-        let h = HistoryStore(directory: nil)
-        h.append(HistoryRecord(t: 10, level: 80, charging: false, external: false, tempC: 30.5))
-        h.append(HistoryRecord(t: 20, level: 79, charging: false, external: false))
-        let rows = try JSONSerialization.jsonObject(with: Gzip.decompress(h.chunk(after: 10, max: 10))) as! [[String: Any]]
-        #expect(rows.count == 1 && rows[0]["t"] as? Int == 20 && rows[0]["level"] as? Int == 79)
-        #expect(HistoryStore.parseRequest(Data.bigEndian(10, width: 8) + Data.bigEndian(500, width: 2))! == (10, 500))
-        #expect(HistoryStore.parseRequest(Data([1, 2])) == nil)
+        let a = AppState(directory: dir)
+        a.recordHistoryAck(500); a.recordHistoryAck(400); a.markLoginItemSet(); a.recordSync(atMs: 9)
+        let b = AppState(directory: dir)
+        #expect(b.historyAckMs == 500 && b.loginItemSet && b.lastSyncMs == 9)
+        b.resetPhone()
+        #expect(AppState(directory: dir).historyAckMs == nil)
+        #expect(AppState.existing(directory: dir)?.macId == a.macId)
     }
 }

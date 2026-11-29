@@ -127,6 +127,10 @@ interface BatteryDao {
     @Query("SELECT * FROM reading WHERE deviceId = :deviceId AND timestampMs >= :sinceMs ORDER BY timestampMs")
     suspend fun readingsSince(deviceId: String, sinceMs: Long): List<ReadingEntity>
 
+    /** A device's rows from [fromMs] to [toMs] inclusive, oldest first (the Mac history dedupe). */
+    @Query("SELECT * FROM reading WHERE deviceId = :deviceId AND timestampMs BETWEEN :fromMs AND :toMs ORDER BY timestampMs")
+    suspend fun readingsBetween(deviceId: String, fromMs: Long, toMs: Long): List<ReadingEntity>
+
     @Query("SELECT * FROM reading WHERE deviceId = :deviceId AND timestampMs >= :sinceMs ORDER BY timestampMs")
     fun observeReadingsSince(deviceId: String, sinceMs: Long): Flow<List<ReadingEntity>>
 

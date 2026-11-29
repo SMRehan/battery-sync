@@ -1,8 +1,12 @@
 import Foundation
 
-/// Small JSON state in Application Support: the Mac's stable id, the last sequence number issued, the last sync.
+/// Small JSON state in Application Support: the Mac's stable id, the last sequence number issued, the last sync, how far the
+/// phone has acknowledged the history, and whether the app already registered itself as a login item once.
 public final class AppState: @unchecked Sendable {
-    struct Stored: Codable { var macId: String; var lastSeq: UInt64; var lastSyncMs: Int64? }
+    struct Stored: Codable {
+        var macId: String; var lastSeq: UInt64; var lastSyncMs: Int64?
+        var historyAckMs: Int64?; var loginItemSet: Bool?
+    }
 
     private let url: URL
     private let lock = NSLock()
@@ -35,6 +39,24 @@ public final class AppState: @unchecked Sendable {
 
     public func recordSync(atMs ms: Int64) { lock.withLock { stored.lastSyncMs = ms; save() } }
 
+    /// The newest history time the phone said it holds (HISTORY ack); never moves back.
+    public var historyAckMs: Int64? { lock.withLock { stored.historyAckMs } }
+    public func recordHistoryAck(_ ms: Int64) { lock.withLock { stored.historyAckMs = max(stored.historyAckMs ?? 0, ms); save() } }
+
+    /// Forgetting the phone also forgets how far it had the history (a new pairing starts over).
+    public func resetPhone() { lock.withLock { stored.historyAckMs = nil; stored.lastSyncMs = nil; save() } }
+
+    /// True once the app registered itself as a login item at first launch; later the user's choice in System Settings stands.
+    public var loginItemSet: Bool { lock.withLock { stored.loginItemSet ?? false } }
+    public func markLoginItemSet() { lock.withLock { stored.loginItemSet = true; save() } }
+
+    /// The stored state without creating any (for `--status`).
+    public static func existing(directory: URL) -> (macId: String, lastSyncMs: Int64?, historyAckMs: Int64?)? {
+        guard let data = try? Data(contentsOf: directory.appendingPathComponent("state.json")),
+              let s = try? JSONDecoder().decode(Stored.self, from: data) else { return nil }
+        return (s.macId, s.lastSyncMs, s.historyAckMs)
+    }
+
     /// Next sequence number: starts at the wall clock in ms and only grows; persisted on every issue.
     public func nextSeq(nowMs: Int64) -> UInt64 {
         lock.withLock {
@@ -47,77 +69,5 @@ public final class AppState: @unchecked Sendable {
 
     private func save() {
         if let data = try? JSONEncoder().encode(stored) { try? data.write(to: url, options: .atomic) }
-    }
-}
-
-/// One minute-by-minute sample of the Mac's battery for the HISTORY characteristic.
-public struct HistoryRecord: Codable, Equatable, Sendable {
-    public var t: Int64
-    public var level: Int
-    public var charging: Bool
-    public var external: Bool
-    public var tempC: Double?
-    public var voltageMv: Int?
-    public var currentMa: Int?
-
-    public init(t: Int64, level: Int, charging: Bool, external: Bool, tempC: Double? = nil, voltageMv: Int? = nil, currentMa: Int? = nil) {
-        self.t = t; self.level = level; self.charging = charging; self.external = external
-        self.tempC = tempC; self.voltageMv = voltageMv; self.currentMa = currentMa
-    }
-
-    public init(sampleAtMs t: Int64, from b: MacBattery) {
-        self.init(t: t, level: b.level, charging: b.charging, external: b.external, tempC: b.tempC, voltageMv: b.voltageMv, currentMa: b.currentMa)
-    }
-}
-
-/// A 24 h ring of samples, persisted so it survives restarts.
-public final class HistoryStore: @unchecked Sendable {
-    public static let window: Int64 = 24 * 60 * 60 * 1000
-    private let url: URL?
-    private let lock = NSLock()
-    private var records: [HistoryRecord] = []
-
-    public init(directory: URL? = AppState.defaultDirectory()) {
-        if let directory {
-            try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-            url = directory.appendingPathComponent("history.json")
-            if let url, let data = try? Data(contentsOf: url), let r = try? JSONDecoder().decode([HistoryRecord].self, from: data) { records = r }
-        } else {
-            url = nil
-        }
-    }
-
-    public var count: Int { lock.withLock { records.count } }
-    public var all: [HistoryRecord] { lock.withLock { records } }
-
-    public func append(_ r: HistoryRecord) {
-        lock.withLock {
-            if let last = records.last, r.t <= last.t { return }
-            records.append(r)
-            let cutoff = r.t - Self.window
-            if let first = records.firstIndex(where: { $0.t >= cutoff }), first > 0 { records.removeFirst(first) }
-            if let url, let data = try? JSONEncoder().encode(records) { try? data.write(to: url, options: .atomic) }
-        }
-    }
-
-    /// Records strictly newer than `after`, oldest first, at most `max` (capped at 500).
-    public func records(after: Int64, max: Int) -> [HistoryRecord] {
-        let limit = Swift.min(Swift.max(max, 0), MacProtocol.maxHistoryRecords)
-        return lock.withLock { Array(records.lazy.filter { $0.t > after }.prefix(limit)) }
-    }
-
-    /// The HISTORY read value: gzip of a UTF-8 JSON array of records (see docs deviation notes).
-    public func chunk(after: Int64, max: Int) throws -> Data {
-        let enc = JSONEncoder()
-        enc.outputFormatting = [.sortedKeys]
-        return try Gzip.compress(try enc.encode(records(after: after, max: max)))
-    }
-
-    /// HISTORY write value: `after(8 ms BE) | max(2 BE)`.
-    public static func parseRequest(_ d: Data) -> (after: Int64, max: Int)? {
-        guard d.count == 10 else { return nil }
-        let after = d.bigEndianValue(at: 0, width: 8)
-        guard after <= UInt64(Int64.max) else { return nil }
-        return (Int64(after), Int(d.bigEndianValue(at: 8, width: 2)))
     }
 }

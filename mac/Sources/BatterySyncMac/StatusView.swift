@@ -2,55 +2,52 @@ import AppKit
 import BatterySyncMacCore
 import SwiftUI
 
-struct PopoverView: View {
+/// The window that opens when the app is opened by hand: this Mac's battery, the paired phone and the history it holds for it,
+/// the Bluetooth devices it sends, Open at login, Forget phone and Quit. The app keeps running when it is closed.
+struct StatusView: View {
     @ObservedObject var model: AppModel
+    /// False for `--render-preview` (ImageRenderer does not draw a ScrollView's content).
+    var scrolls = true
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            header
-            if let note = model.link.bluetoothNote { notice(note) }
-            if let b = model.battery {
-                FillRow(level: b.level, charging: b.charging, family: Brand.family(level: b.level, base: Brand.own), height: 100, radius: 24) {
-                    MacBatteryContent(name: model.macName, battery: b)
-                }
-                .accessibilityElement(children: .combine)
-            } else {
-                Text("No battery found on this Mac").font(Brand.bodyMedium).foregroundStyle(Brand.onSurfaceVariant)
-            }
-            devicesSection
-            Divider().overlay(Brand.outlineVariant)
-            LinkSection(model: model)
-            if let e = model.loginError { notice(e) }
+        Group {
+            if scrolls { ScrollView { content }.frame(minHeight: 420, idealHeight: 560) } else { content }
         }
-        .padding(16)
-        .frame(width: 360)
+        .frame(width: 380)
         .background(Brand.surface)
         .foregroundStyle(Brand.onSurface)
-        .onAppear { model.refreshBattery(); model.refreshDevices(); model.refreshLaunchAtLogin() }
     }
 
-    private var header: some View {
-        HStack {
-            Text("battery-sync").font(Brand.titleLarge)
-            Spacer()
-            Menu {
-                Toggle("Launch at login", isOn: Binding(get: { model.launchAtLogin }, set: { model.setLaunchAtLogin($0) }))
-                Button("Forget phone", role: .destructive) { model.forgetPhone() }.disabled(model.link.pairedPhones == 0)
-                Divider()
-                Button("Quit battery-sync") { NSApplication.shared.terminate(nil) }
-            } label: {
-                Image(systemName: "ellipsis.circle").font(.system(size: 17))
+    private var content: some View {
+            VStack(alignment: .leading, spacing: 14) {
+                Text("battery-sync").font(Brand.titleLarge)
+                if let note = model.link.bluetoothNote { notice(note) }
+                if let b = model.battery {
+                    FillRow(level: b.level, charging: b.charging, family: Brand.family(level: b.level, base: Brand.own), height: 100, radius: 24) {
+                        MacBatteryContent(name: model.macName, battery: b)
+                    }
+                    .accessibilityElement(children: .combine)
+                } else {
+                    Text("No battery found on this Mac").font(Brand.bodyMedium).foregroundStyle(Brand.onSurfaceVariant)
+                }
+                section("Phone") { LinkSection(model: model) }
+                devicesSection
+                section("This app") { settings }
             }
-            .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
-            .accessibilityLabel("Menu")
+            .padding(20)
+    }
+
+    private func section<C: View>(_ title: String, @ViewBuilder _ content: () -> C) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title).font(Brand.labelLarge).foregroundStyle(Brand.onSurfaceVariant)
+            content()
         }
     }
 
     @ViewBuilder private var devicesSection: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text("Bluetooth devices").font(Brand.labelLarge).foregroundStyle(Brand.onSurfaceVariant)
+        section("Bluetooth devices") {
             if model.devices.isEmpty {
-                Text(model.devicesLoaded ? "No connected device reports a battery." : "Looking for devices...")
+                Text(model.devicesLoaded ? "No connected device reports a battery." : "Looking for devices…")
                     .font(Brand.bodyMedium).foregroundStyle(Brand.onSurfaceVariant).padding(.vertical, 6)
             } else {
                 ForEach(model.devices.indices, id: \.self) { i in
@@ -65,10 +62,81 @@ struct PopoverView: View {
         }
     }
 
+    @ViewBuilder private var settings: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Toggle(isOn: Binding(get: { model.login == .on || model.login == .needsApproval }, set: { model.setLogin($0) })) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Open at login").font(Brand.bodyMedium)
+                    Text(loginNote).font(Brand.labelMedium).foregroundStyle(Brand.onSurfaceVariant)
+                }
+            }
+            .toggleStyle(.switch)
+            .disabled({ if case .unavailable = model.login { return true } else { return false } }())
+            if model.login == .needsApproval {
+                Button("Open Login Items settings") { LoginItem.openSettings() }.buttonStyle(SecondaryButton())
+            }
+            if let e = model.loginError { notice(e) }
+            HStack {
+                Button("Forget phone") { confirmForget() }.buttonStyle(SecondaryButton()).disabled(model.link.pairedPhones == 0)
+                Spacer()
+                Button("Quit battery-sync") { NSApplication.shared.terminate(nil) }.buttonStyle(SecondaryButton())
+            }
+        }
+    }
+
+    private func confirmForget() {
+        let alert = NSAlert()
+        alert.messageText = "Forget your phone?"
+        alert.informativeText = "The phone stops getting this Mac's batteries until you add the Mac again on it. The history stays on this Mac."
+        alert.addButton(withTitle: "Forget phone").hasDestructiveAction = true
+        alert.addButton(withTitle: "Cancel")
+        if alert.runModal() == .alertFirstButtonReturn { model.forgetPhone() }
+    }
+
+    private var loginNote: String {
+        switch model.login {
+        case .on: return "Runs in the background, with no menu bar icon."
+        case .off: return "Starts only when you open it."
+        case .needsApproval: return "Allow battery-sync in System Settings > General > Login Items."
+        case .unavailable(let why): return why
+        }
+    }
+
     private func notice(_ text: String) -> some View {
         Text(text).font(Brand.bodyMedium).foregroundStyle(Brand.onErrorContainer)
             .padding(10).frame(maxWidth: .infinity, alignment: .leading)
             .background(Brand.errorContainer, in: RoundedRectangle(cornerRadius: 12))
+    }
+}
+
+/// The floating panel a pairing request opens: the code to compare, Allow and Deny.
+struct PairingView: View {
+    @ObservedObject var model: AppModel
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            switch model.link.pairing {
+            case .awaitingUser(let code):
+                Text("Pair with your phone?").font(Brand.titleMedium)
+                Text(Format.code(code)).font(Brand.numeralMedium).accessibilityLabel("Code \(code.map(String.init).joined(separator: " "))")
+                Text("Allow only if your phone shows the same code.").font(Brand.bodyMedium).foregroundStyle(Brand.onSurfaceVariant)
+                HStack {
+                    Button("Deny") { model.cancelPairing() }.buttonStyle(SecondaryButton()).keyboardShortcut(.cancelAction)
+                    Spacer()
+                    Button("Allow") { model.confirmPairing() }.buttonStyle(PrimaryButton()).keyboardShortcut(.defaultAction)
+                }
+            case .awaitingPhone(let code):
+                Text("Code \(Format.code(code)) allowed").font(Brand.titleMedium)
+                Text("Waiting for your phone to confirm.").font(Brand.bodyMedium).foregroundStyle(Brand.onSurfaceVariant)
+                HStack { Spacer(); Button("Cancel") { model.cancelPairing() }.buttonStyle(SecondaryButton()) }
+            case .idle:
+                Text("No pairing request").font(Brand.titleMedium)
+            }
+        }
+        .padding(20)
+        .frame(width: 340, alignment: .leading)
+        .background(Brand.surface)
+        .foregroundStyle(Brand.onSurface)
     }
 }
 
@@ -190,43 +258,39 @@ struct DeviceContent: View {
     }
 }
 
+/// The phone part of the status window: paired or not, connected now or the last sync, and how much history it has.
 struct LinkSection: View {
     @ObservedObject var model: AppModel
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 4) {
             switch model.link.pairing {
             case .awaitingUser(let code):
-                Text("Pair with your phone?").font(Brand.titleMedium)
-                Text(Format.code(code)).font(Brand.numeralMedium)
-                Text("Check that your phone shows the same code, then confirm here.").font(Brand.bodyMedium).foregroundStyle(Brand.onSurfaceVariant)
+                Text("Pairing request · code \(Format.code(code))").font(Brand.titleMedium)
                 HStack {
-                    Button("Confirm") { model.confirmPairing() }.buttonStyle(PrimaryButton())
-                    Button("Cancel") { model.cancelPairing() }.buttonStyle(SecondaryButton())
+                    Button("Deny") { model.cancelPairing() }.buttonStyle(SecondaryButton())
+                    Button("Allow") { model.confirmPairing() }.buttonStyle(PrimaryButton())
                 }
             case .awaitingPhone(let code):
-                Text("Code \(Format.code(code)) confirmed here").font(Brand.titleMedium)
-                Text("Waiting for your phone to confirm.").font(Brand.bodyMedium).foregroundStyle(Brand.onSurfaceVariant)
-                Button("Cancel") { model.cancelPairing() }.buttonStyle(SecondaryButton())
+                Text("Code \(Format.code(code)) allowed · waiting for your phone").font(Brand.titleMedium)
             case .idle:
-                idleLine
+                TimelineView(.periodic(from: .now, by: 30)) { _ in VStack(alignment: .leading, spacing: 4) { idle } }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    @ViewBuilder private var idleLine: some View {
-        TimelineView(.periodic(from: .now, by: 30)) { _ in
-            if model.link.pairedPhones == 0 {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("No phone paired").font(Brand.titleMedium)
-                    Text("Pair a phone: open battery-sync on it, then Add Mac.").font(Brand.bodyMedium).foregroundStyle(Brand.onSurfaceVariant)
-                }
-            } else {
-                let sync = model.link.lastSyncMs.map { "last sync \(Format.ago(from: $0))" } ?? "not synced yet"
-                Text("\(model.link.phoneConnected ? "Phone connected" : "Phone paired") · \(sync)").font(Brand.titleMedium)
-            }
+    @ViewBuilder private var idle: some View {
+        if model.link.pairedPhones == 0 {
+            Text("No phone paired").font(Brand.titleMedium)
+            Text("On your phone open battery-sync, then Settings > Add Mac. This Mac asks you to allow it.")
+                .font(Brand.bodyMedium).foregroundStyle(Brand.onSurfaceVariant).fixedSize(horizontal: false, vertical: true)
+        } else {
+            let sync = model.link.lastSyncMs.map { "last sync \(Format.ago(from: $0))" } ?? "not synced yet"
+            Text(model.link.phoneConnected ? "Phone connected · \(sync)" : "Phone paired · \(sync)").font(Brand.titleMedium)
         }
+        Text(Format.history(count: model.historyCount, oldestMs: model.historyOldestMs, waiting: model.historyWaiting, paired: model.link.pairedPhones > 0))
+            .font(Brand.bodyMedium).foregroundStyle(Brand.onSurfaceVariant).fixedSize(horizontal: false, vertical: true)
     }
 }
 

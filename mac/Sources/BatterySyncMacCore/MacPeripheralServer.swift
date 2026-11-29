@@ -42,7 +42,7 @@ public final class MacPeripheralServer: NSObject, CBPeripheralManagerDelegate, @
     private let keyStore: PhoneKeyStore
     private let machine: PairingMachine
     private let snapshots: SnapshotService
-    private let history: HistoryStore
+    private let history: HistoryLog
     private let state: AppState
 
     private var manager: CBPeripheralManager?
@@ -61,7 +61,10 @@ public final class MacPeripheralServer: NSObject, CBPeripheralManagerDelegate, @
     /// Called on an arbitrary queue whenever the status changes.
     public var onStatus: (@Sendable (LinkStatus) -> Void)?
 
-    public init(keyStore: PhoneKeyStore, snapshots: SnapshotService, history: HistoryStore, state: AppState) {
+    /// Called on an arbitrary queue when a phone acknowledged history up to the given time.
+    public var onHistoryAck: (@Sendable (Int64) -> Void)?
+
+    public init(keyStore: PhoneKeyStore, snapshots: SnapshotService, history: HistoryLog, state: AppState) {
         self.keyStore = keyStore; self.snapshots = snapshots; self.history = history; self.state = state
         machine = PairingMachine(keyStore: keyStore)
         super.init()
@@ -101,6 +104,7 @@ public final class MacPeripheralServer: NSObject, CBPeripheralManagerDelegate, @
     public func forgetPhones() {
         queue.async {
             self.keyStore.removeAll()
+            self.state.resetPhone()
             for id in self.centrals.keys { self.centrals[id]?.key = nil; self.centrals[id]?.authedAt = nil; self.centrals[id]?.phoneId = nil }
             self.publishStatus()
         }
@@ -210,11 +214,11 @@ public final class MacPeripheralServer: NSObject, CBPeripheralManagerDelegate, @
             answer(frame)
             publishStatus()
         } else if uuid == historyChar.uuid {
-            guard isAuthed(c) else { peripheral.respond(to: request, withResult: .insufficientAuthorization); return }
+            guard isAuthed(c), let key = c.key else { peripheral.respond(to: request, withResult: .insufficientAuthorization); return }
             if request.offset == 0 {
                 let req = c.historyRequest ?? (after: 0, max: MacProtocol.maxHistoryRecords)
-                guard let chunk = try? history.chunk(after: req.after, max: req.max) else { peripheral.respond(to: request, withResult: .unlikelyError); return }
-                c.readHistory = chunk
+                guard let page = try? history.page(after: req.after, max: req.max, key: key) else { peripheral.respond(to: request, withResult: .unlikelyError); return }
+                c.readHistory = page
             }
             guard let chunk = c.readHistory else { peripheral.respond(to: request, withResult: .invalidOffset); return }
             answer(chunk)
@@ -249,7 +253,11 @@ public final class MacPeripheralServer: NSObject, CBPeripheralManagerDelegate, @
                 c.challenge = nil  // one attempt per challenge
             } else if uuid == historyChar.uuid {
                 guard isAuthed(c) else { result = .insufficientAuthorization; centrals[id] = c; continue }
-                if let req = HistoryStore.parseRequest(value) { c.historyRequest = req; c.readHistory = nil } else { result = .invalidAttributeValueLength }
+                switch MacProtocol.parseHistoryWrite(value) {
+                case .request(let after, let max)?: c.historyRequest = (after, max); c.readHistory = nil
+                case .ack(let through)?: state.recordHistoryAck(through); onHistoryAck?(through)
+                case nil: result = .invalidAttributeValueLength
+                }
             } else {
                 result = .attributeNotFound
             }

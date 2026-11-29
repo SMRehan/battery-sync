@@ -1,6 +1,7 @@
-import BatterySyncMacCore
 import AppKit
+import BatterySyncMacCore
 import Foundation
+import ServiceManagement
 import SwiftUI
 
 /// `--dump-snapshot`: print the current snapshot JSON (Mac battery + connected devices; no BLE, no pairing) and exit.
@@ -19,22 +20,71 @@ func dumpSnapshot() -> Never {
     }
 }
 
-/// `--render-preview <out.png> [dark] [pair]`: dev aid, renders the popover with sample devices to a PNG and exits.
-@MainActor func renderPreview(path: String, dark: Bool, pair: Bool) -> Never {
+/// `--status`: what the status window shows, as text, read without starting Bluetooth or changing any state.
+func printStatus() -> Never {
+    let dir = AppState.defaultDirectory()
+    let stored = AppState.existing(directory: dir)
+    let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "dev"
+    var lines = ["battery-sync for Mac \(version)"]
+    lines.append("Running: " + (InstanceLock.isHeld(directory: dir) ? "yes" : "no"))
+    if let b = MacBatteryReader.read() {
+        var facts = ["\(b.level)%", b.charging ? "charging" : (b.external ? "plugged in" : "on battery")]
+        if let h = b.healthPct { facts.append(String(format: "health %.0f%%", h)) }
+        if let c = b.cycles { facts.append("\(c) cycles") }
+        if let f = b.fullMah, let d = b.designMah { facts.append("\(f) of \(d) mAh") }
+        if let cond = b.condition { facts.append(cond) }
+        if let t = b.tempC { facts.append(String(format: "%.1f °C", t)) }
+        lines.append("Mac battery: " + facts.joined(separator: " · "))
+    } else {
+        lines.append("Mac battery: none found")
+    }
+    let phones = KeychainKeyStore().allPhoneIds().count
+    lines.append("Paired phones: \(phones)")
+    lines.append("Last sync: " + (stored?.lastSyncMs.map { "\(Format.stamp($0)) (\(Format.ago(from: $0)))" } ?? "never"))
+    let h = HistorySummary.read(directory: dir, ackMs: stored?.historyAckMs)
+    var hist = "History: \(h.count) readings"
+    if let o = h.oldestMs, let n = h.newestMs { hist += " from \(Format.stamp(o)) to \(Format.stamp(n))" }
+    if let a = stored?.historyAckMs { hist += "; the phone has them through \(Format.stamp(a)), \(h.newerThanAck) waiting" }
+    else if phones > 0 { hist += "; the phone has not fetched any yet" }
+    lines.append(hist)
+    lines.append("Open at login: " + {
+        switch LoginItem.state {
+        case .on: return "on"
+        case .off: return "off"
+        case .needsApproval: return "waiting for approval in System Settings > General > Login Items"
+        case .unavailable(let why): return "unavailable (\(why))"
+        }
+    }())
+    print(lines.joined(separator: "\n"))
+    exit(0)
+}
+
+/// `--render-preview <out.png> [dark] [pair|waiting|unpaired]`: dev aid, renders the status window (or with `pair`/`waiting` the
+/// pairing panel) with sample devices to a PNG and exits. Touches no Bluetooth and records nothing.
+@MainActor func renderPreview(path: String, dark: Bool, mode: String?) -> Never {
     NSApplication.shared.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
-    let model = AppModel()
-    RunLoop.current.run(until: Date().addingTimeInterval(1.5))
+    let model = AppModel(live: false)
     let now = Int64(Date().timeIntervalSince1970 * 1000)
+    model.battery = MacBattery(level: 81, charging: false, external: false, minutesToEmpty: 256, designMah: 6249, fullMah: 5872,
+                               healthPct: 94.0, cycles: 212, tempC: 31.2, condition: "Normal")
     model.devices = [
         BtDevice(addr: "02:00:5E:10:00:01", name: "Pixel Buds Pro 2", kind: .earbuds, level: 85, left: 100, right: 98, caseLevel: 85, readingAtMs: now, src: "profiler", minorType: "Headset"),
-        BtDevice(addr: "AA:BB:CC:DD:EE:01", name: "MX Master 3", kind: .other, level: 12, readingAtMs: now, src: "profiler", minorType: "Mouse"),
-        BtDevice(addr: "AA:BB:CC:DD:EE:04", name: "Magic Keyboard", kind: .other, level: 73, readingAtMs: now, src: "ioreg", minorType: "Keyboard"),
+        BtDevice(addr: "02:00:5E:10:00:02", name: "MX Master 3", kind: .other, level: 12, readingAtMs: now, src: "profiler", minorType: "Mouse"),
+        BtDevice(addr: "02:00:5E:10:00:03", name: "Magic Keyboard", kind: .other, level: 73, readingAtMs: now, src: "ioreg", minorType: "Keyboard"),
     ]
-    model.link.pairedPhones = pair ? 0 : 1
+    model.devicesLoaded = true
+    model.link.bluetoothNote = nil
+    model.link.pairedPhones = mode == "unpaired" ? 0 : 1
     model.link.phoneConnected = true
     model.link.lastSyncMs = now - 120_000
-    if pair { model.link.pairing = .awaitingUser(code: "482913") }
-    let renderer = ImageRenderer(content: PopoverView(model: model).environment(\.colorScheme, dark ? .dark : .light))
+    model.historyCount = 4213
+    model.historyOldestMs = now - 29 * 86_400_000
+    model.historyWaiting = mode == "unpaired" ? 4213 : 0
+    model.login = .on
+    if mode == "pair" { model.link.pairing = .awaitingUser(code: "482913") }
+    if mode == "waiting" { model.link.pairing = .awaitingPhone(code: "482913") }
+    let view: AnyView = (mode == "pair" || mode == "waiting") ? AnyView(PairingView(model: model)) : AnyView(StatusView(model: model, scrolls: false).fixedSize(horizontal: false, vertical: true))
+    let renderer = ImageRenderer(content: view.environment(\.colorScheme, dark ? .dark : .light))
     renderer.scale = 2
     if let cg = renderer.cgImage, let png = NSBitmapImageRep(cgImage: cg).representation(using: .png, properties: [:]) {
         try? png.write(to: URL(fileURLWithPath: path))
@@ -43,9 +93,25 @@ func dumpSnapshot() -> Never {
     exit(1)
 }
 
-if CommandLine.arguments.contains("--dump-snapshot") { dumpSnapshot() }
-if let i = CommandLine.arguments.firstIndex(of: "--render-preview"), i + 1 < CommandLine.arguments.count {
-    let args = CommandLine.arguments
-    MainActor.assumeIsolated { renderPreview(path: args[i + 1], dark: args.contains("dark"), pair: args.contains("pair")) }
+let args = CommandLine.arguments
+if args.contains("--dump-snapshot") { dumpSnapshot() }
+if args.contains("--status") { printStatus() }
+if let i = args.firstIndex(of: "--render-preview"), i + 1 < args.count {
+    let mode = ["pair", "waiting", "unpaired"].first { args.contains($0) }
+    MainActor.assumeIsolated { renderPreview(path: args[i + 1], dark: args.contains("dark"), mode: mode) }
 }
-BatterySyncApp.main()
+
+let background = args.contains("--background")
+guard let instance = InstanceLock.acquire() else {
+    // Already running (the login agent, or a copy opened earlier): opened by hand, ask it to show its window; either way, leave.
+    if !background {
+        DistributedNotificationCenter.default().postNotificationName(InstanceLock.showStatusNotification, object: nil, userInfo: nil, deliverImmediately: true)
+    }
+    exit(0)
+}
+MainActor.assumeIsolated {
+    let app = NSApplication.shared
+    let delegate = AppDelegate(background: background, instance: instance)
+    app.delegate = delegate
+    withExtendedLifetime(delegate) { app.run() }
+}

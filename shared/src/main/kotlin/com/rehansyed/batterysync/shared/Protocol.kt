@@ -284,6 +284,14 @@ data class BatteryState(
      * see [DeviceNaming.mergeNames]. Null when unknown; older builds ignore the key.
      */
     val aliasFromBluetooth: Boolean? = null,
+    /**
+     * Mac only ([MacMerge.macState]): the battery's charge cycles, design and full charge capacity in mAh and the condition macOS
+     * reports ("Normal", "Service Recommended"), as the Mac read them from IOKit. Null when unknown; older builds ignore the keys.
+     */
+    val cycleCount: Int? = null,
+    val designCapacityMah: Int? = null,
+    val fullCapacityMah: Int? = null,
+    val batteryCondition: String? = null,
 ) {
     val isCharging: Boolean get() = chargeState == ChargeState.CHARGING || chargeState == ChargeState.FULL
 }

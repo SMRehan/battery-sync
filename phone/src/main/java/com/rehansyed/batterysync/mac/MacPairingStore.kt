@@ -32,7 +32,7 @@ class MacPairingStore(context: Context) {
         require(key.size == MacProtocol.MAC_LEN)
         prefs.edit()
             .putString(KEY_KEY, MacProtocol.hex(key)).putString(KEY_NAME, macName).putString(KEY_MAC_ID, macId)
-            .putLong(KEY_PAIRED_AT, nowMs).putLong(KEY_LAST_SEQ, 0L)
+            .putLong(KEY_PAIRED_AT, nowMs).putLong(KEY_LAST_SEQ, 0L).putLong(KEY_HISTORY_CURSOR, 0L)
             .apply()
     }
 
@@ -45,9 +45,21 @@ class MacPairingStore(context: Context) {
         }.apply()
     }
 
-    /** Forgets the Mac (the key, name, id and seq). The phoneId stays: it identifies this install to any Mac. */
+    /** Forgets the Mac (the key, name, id, seq and history cursor). The phoneId stays: it identifies this install to any Mac. */
     fun clear() {
-        prefs.edit().remove(KEY_KEY).remove(KEY_NAME).remove(KEY_MAC_ID).remove(KEY_PAIRED_AT).remove(KEY_LAST_SEQ).apply()
+        prefs.edit().remove(KEY_KEY).remove(KEY_NAME).remove(KEY_MAC_ID).remove(KEY_PAIRED_AT).remove(KEY_LAST_SEQ).remove(KEY_HISTORY_CURSOR).apply()
+    }
+
+    /**
+     * The newest Mac history time stored with nothing missing before it (docs/mac-companion.md section 4b); 0 before the first page,
+     * and again after a new pairing (the phone then fetches the Mac's 30 days, and rows it already has are skipped).
+     */
+    fun historyCursor(): Long = prefs.getLong(KEY_HISTORY_CURSOR, 0L)
+
+    /** Moves the cursor forward only. */
+    @Synchronized
+    fun setHistoryCursor(ms: Long) {
+        if (ms > historyCursor()) prefs.edit().putLong(KEY_HISTORY_CURSOR, ms).apply()
     }
 
     /** The seq of the last accepted snapshot frame; 0 when none yet. */
@@ -77,5 +89,6 @@ class MacPairingStore(context: Context) {
         const val KEY_PAIRED_AT = "pairedAtMs"
         const val KEY_LAST_SEQ = "lastSeq"
         const val KEY_PHONE_ID = "phoneId"
+        const val KEY_HISTORY_CURSOR = "historyCursor"
     }
 }

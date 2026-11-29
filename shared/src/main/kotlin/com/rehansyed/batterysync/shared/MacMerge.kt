@@ -115,10 +115,16 @@ object MacMerge {
             // The model id the Mac reports ("Mac14,9") is the secondary line under the computer name.
             model = info.name?.takeIf { it.isNotBlank() }?.let { n -> DeviceNaming.modelLine(n, info.model) }, kind = DeviceKind.LAPTOP,
             level = level, chargeState = charge, currentMa = b.currentMa, temperatureC = b.tempC, voltageMv = b.voltageMv,
-            healthPct = b.healthPct, minutesToTarget = minutes, connected = true, timestampMs = minOf(sentAtMs, nowMs),
+            healthPct = b.healthPct ?: healthOf(b.fullMah, b.designMah), minutesToTarget = minutes, connected = true, timestampMs = minOf(sentAtMs, nowMs),
             valueSources = mapOf("level" to SRC_MAC), fromMac = true,
+            cycleCount = b.cycles?.takeIf { it >= 0 }, designCapacityMah = b.designMah?.takeIf { it > 0 },
+            fullCapacityMah = b.fullMah?.takeIf { it > 0 }, batteryCondition = b.condition?.trim()?.takeIf { it.isNotEmpty() },
         )
     }
+
+    /** Full charge capacity as a percentage of design, when the Mac sent both but no percentage. */
+    private fun healthOf(full: Int?, design: Int?): Float? =
+        if (full == null || design == null || design <= 0 || full <= 0) null else full * 100f / design
 
     private class Pick<T>(val value: T?, val src: String?)
 
