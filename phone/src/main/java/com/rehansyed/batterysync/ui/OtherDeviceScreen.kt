@@ -34,11 +34,21 @@ fun OtherDeviceScreen(vm: AppViewModel, deviceId: String, onBack: () -> Unit, na
     LazyColumn(contentPadding = deviceScreenPadding, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item { DeviceHero(s, now) }
         item { DeviceSourceNotes(s) }
+        val fromHa = com.rehansyed.batterysync.shared.HomeAssistant.isHaDevice(deviceId)
         item {
             val age = if (DisplayRules.showsAge(s, now)) ", ${DisplayRules.shortAge(DisplayRules.ageMs(s, now))} ago" else ", now"
             Text("Last level ${s.level}%$age", style = BatteryType.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         item { DeviceHistoryCard(deviceId, s.name) { nav.onHistory(deviceId) } }
+        if (fromHa) {
+            item { DeviceSection("When to charge") }
+            item {
+                PhonePredictions(deviceId, now) {
+                    Text("Learning: needs a few days of falling levels before it can say when this reaches its alert level.",
+                        style = BatteryType.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
         item { DeviceSection("Health") }
         item { AccessoryHealthCard(points, entity?.ratedHours, entity?.designCapacityMah) { sheet = true } }
         item { CycleChart(remember(points) { com.rehansyed.batterysync.shared.AccessoryHealth().cycles(points) }, entity?.ratedHours, "Use time per full charge") }

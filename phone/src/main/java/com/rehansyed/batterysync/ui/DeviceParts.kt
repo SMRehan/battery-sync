@@ -261,6 +261,7 @@ internal fun kindLabel(kind: DeviceKind): String = when (kind) {
 
 internal fun sourceLabel(source: String?): String = when (source) {
     Source.BLUETOOTH.name -> "Bluetooth battery level"
+    Source.HOME_ASSISTANT.name -> "Home Assistant"
     Source.AUTOMATE.name -> "Automate (privileged)"
     Source.SHIZUKU.name -> "Shizuku (privileged)"
     Source.WATCH.name -> "The watch app"
@@ -325,7 +326,9 @@ internal fun DeviceSettingsGroup(
             scope.launch { settings.setShowOnWidgets(deviceId, it) }
         }
         if (showTypeAndSource) {
-            InfoRow("Device type", if (source == Source.MAC.name) kindLabel(kind) else "${kindLabel(kind)} · from its Bluetooth class and name")
+            val haEntity = com.rehansyed.batterysync.shared.HomeAssistant.entityOf(deviceId)
+            if (haEntity != null) InfoRow("Home Assistant entity", haEntity)
+            else InfoRow("Device type", if (source == Source.MAC.name) kindLabel(kind) else "${kindLabel(kind)} · from its Bluetooth class and name")
             InfoRow("Battery level source", sourceLabel(source))
         }
         OutlinedButton(onClick = { scope.launch { settings.setHidden(deviceId, true); onHidden() } }) { Text("Hide this device") }

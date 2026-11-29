@@ -35,6 +35,12 @@ enum class PredictionKind(
 
     /** Months until battery health reaches 80 %. Takes months to score, so it never expires. */
     HEALTH_80(false, 30 * 24 * 60L, null),
+
+    /**
+     * A slowly draining device (a Home Assistant battery camera or sensor): its level reaches its own alert level.
+     * Drains take days to weeks, so it moves only by more than 6 h and is dropped after 30 days.
+     */
+    DEVICE_LOW(true, 6 * 60L, 30 * 24 * HOUR_MS),
 }
 
 private const val HOUR_MS = 3_600_000L
@@ -99,7 +105,7 @@ object PredictionRules {
         obs: Observation,
     ): PredictionStatus {
         val resolved = when (kind) {
-            PredictionKind.CHARGE_AGAIN, PredictionKind.EMPTY_10 ->
+            PredictionKind.CHARGE_AGAIN, PredictionKind.EMPTY_10, PredictionKind.DEVICE_LOW ->
                 !obs.charging && targetLevel != null && obs.level <= targetLevel
             PredictionKind.TARGET_CHARGE_ALARM ->
                 obs.charging && targetLevel != null && obs.level >= targetLevel
@@ -110,7 +116,7 @@ object PredictionRules {
         }
         if (resolved) return PredictionStatus.RESOLVED
         val expired = when (kind) {
-            PredictionKind.CHARGE_AGAIN, PredictionKind.EMPTY_10 -> obs.charging
+            PredictionKind.CHARGE_AGAIN, PredictionKind.EMPTY_10, PredictionKind.DEVICE_LOW -> obs.charging
             PredictionKind.TARGET_CHARGE_ALARM -> !obs.charging
             PredictionKind.EARBUDS_BEFORE_USE -> obs.nowMs > predictedAtMs + LATE_USE_WINDOW_MS
             else -> false

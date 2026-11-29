@@ -175,8 +175,9 @@ jobs:
             echo "::warning::No KEYSTORE_BASE64 secret: building with the debug key."
           fi
 
+      # Shared logic, plus the phone's JVM tests (Home Assistant client against a fake server, manifest rules) in both flavours.
       - name: Tests
-        run: ./gradlew :shared:test --no-daemon
+        run: ./gradlew :shared:test :phone:testSideloadDebugUnitTest :phone:testPlayDebugUnitTest --no-daemon
 
       - name: Phone and watch APKs (sideload)
         env:

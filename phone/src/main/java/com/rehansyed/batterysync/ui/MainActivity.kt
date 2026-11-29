@@ -44,6 +44,7 @@ private sealed interface Screen {
     data object Phone : Screen
     data object Health : Screen
     data object DataSource : Screen
+    data object HomeAssistant : Screen
     data object DataSettings : Screen
     data object StatusCheck : Screen
     data object Apps : Screen
@@ -154,6 +155,7 @@ private fun App(vm: AppViewModel) {
         Screen.Phone -> "Phone"
         Screen.Health -> "Battery health"
         Screen.DataSource -> "Data source"
+        Screen.HomeAssistant -> "Home Assistant"
         Screen.DataSettings -> "Data, units and charts"
         Screen.StatusCheck -> "Status check"
         Screen.Apps -> "Apps"
@@ -226,7 +228,8 @@ private fun App(vm: AppViewModel) {
                 Screen.AddMac -> AddMacScreen(onDone = { stack = stack.dropLast(1) })
                 is Screen.Session -> SessionScreen(screen.id)
                 Screen.Health -> HealthScreen(vm)
-                Screen.DataSource -> DataSourceScreen(vm)
+                Screen.DataSource -> DataSourceScreen(vm, onHomeAssistant = { push(Screen.HomeAssistant) })
+                Screen.HomeAssistant -> HomeAssistantScreen()
                 Screen.StatusCheck -> StatusCheckScreen(
                     vm,
                     onDataSource = { push(Screen.DataSource) },

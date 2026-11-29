@@ -134,7 +134,7 @@ MS_NAME = {
     "history": "history", "bell": "notifications", "refresh": "refresh", "info": "info", "check": "check", "copy": "content_copy",
     "close": "close", "plus": "add", "more": "more_vert", "tip": "lightbulb", "trend": "trending_down", "alarm": "alarm",
     "apps": "apps", "lock": "lock", "offline": "public_off", "chart": "bar_chart", "edit": "edit", "external": "open_in_new",
-    "sync": "sync", "nearby": "nearby",
+    "sync": "sync", "nearby": "nearby", "home": "home",
 }
 
 

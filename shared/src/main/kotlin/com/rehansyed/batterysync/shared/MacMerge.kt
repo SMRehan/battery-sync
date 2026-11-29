@@ -11,6 +11,8 @@ object MacMerge {
     const val TOLERANCE_MS = 30_000L
     const val SRC_PHONE = "phone"
     const val SRC_MAC = "mac"
+    /** Values Home Assistant supplied to a device the phone keeps itself ([HomeAssistant]); same rule, own label. */
+    const val SRC_HOME_ASSISTANT = "ha"
 
     /** Device id of the Mac itself: `mac:<id>`. */
     const val MAC_PREFIX = "mac:"
@@ -124,19 +126,23 @@ object MacMerge {
      * [existing] (the phone's stored row for the device) merged with the Mac's reading [d] taken at [macAtMs].
      * A value the stored row took from the Mac earlier counts as the Mac's, not the phone's: the new Mac reading replaces it,
      * and one the Mac no longer reports is dropped.
+     *
+     * [source] labels the other side: [SRC_MAC], or [SRC_HOME_ASSISTANT] for a Home Assistant reading of a Bluetooth device
+     * the phone shows (same rule; a value another source supplied earlier keeps that source's label and counts as the stored one).
      */
-    fun merge(existing: BatteryState, d: MacDevice, macAtMs: Long): BatteryState {
+    fun merge(existing: BatteryState, d: MacDevice, macAtMs: Long, source: String = SRC_MAC): BatteryState {
         val prev = existing.valueSources.orEmpty()
         val levelAt = DisplayRules.readingMs(existing)
         fun partAt(seen: Long?): Long = seen ?: existing.partsAtMs ?: levelAt
 
         fun <T : Any> pick(key: String, phoneValue: T?, phoneAt: Long, macValue: T?): Pick<T> {
-            val own = if (prev[key] == SRC_MAC) null else phoneValue
+            val own = if (prev[key] == source) null else phoneValue
+            val ownSrc = prev[key]?.takeIf { it != source } ?: SRC_PHONE
             return when {
-                macValue == null -> Pick(own, own?.let { SRC_PHONE })
-                own == null -> Pick(macValue, SRC_MAC)
-                macAtMs - phoneAt > TOLERANCE_MS -> Pick(macValue, SRC_MAC)
-                else -> Pick(own, SRC_PHONE)
+                macValue == null -> Pick(own, own?.let { ownSrc })
+                own == null -> Pick(macValue, source)
+                macAtMs - phoneAt > TOLERANCE_MS -> Pick(macValue, source)
+                else -> Pick(own, ownSrc)
             }
         }
 
@@ -152,26 +158,27 @@ object MacMerge {
 
         val lvl = pick("level", existing.level, levelAt, d.level?.coerceIn(0, 100))
         var level = lvl.value ?: existing.level
-        var levelSrc = lvl.src ?: if (prev["level"] == SRC_MAC) SRC_MAC else SRC_PHONE
+        var levelSrc = lvl.src ?: prev["level"] ?: SRC_PHONE
         // Earbuds' level is the lower bud (BudsMerge): when the Mac filled a bud but gave no level of its own, follow the buds.
-        val budsFromMac = (left.src == SRC_MAC && left.value != null) || (right.src == SRC_MAC && right.value != null)
+        val budsFromMac = (left.src == source && left.value != null) || (right.src == source && right.value != null)
         if (d.level == null && existing.kind == DeviceKind.EARBUDS && budsFromMac) {
-            listOfNotNull(left.value, right.value).minOrNull()?.let { level = it; levelSrc = SRC_MAC }
+            listOfNotNull(left.value, right.value).minOrNull()?.let { level = it; levelSrc = source }
         }
 
         val picks = listOf(left, right, case, leftC, rightC, caseC)
-        val anyMac = levelSrc == SRC_MAC || picks.any { it?.src == SRC_MAC }
-        val sources = if (!anyMac) null else buildMap<String, String> {
+        val anyMac = levelSrc == source || picks.any { it?.src == source }
+        val anyOther = levelSrc != SRC_PHONE || picks.any { it?.src != null && it.src != SRC_PHONE }
+        val sources = if (!anyOther) null else buildMap<String, String> {
             put("level", levelSrc)
             left.src?.let { put("left", it) }; right.src?.let { put("right", it) }; case.src?.let { put("case", it) }
             leftC?.src?.let { put("leftCharging", it) }; rightC?.src?.let { put("rightCharging", it) }; caseC?.src?.let { put("caseCharging", it) }
         }
         fun macSeen(p: Pick<Int>, last: Int?, seen: Long?) =
-            if (p.src == SRC_MAC) p.value to maxOf(seen ?: 0L, macAtMs) else last to seen
+            if (p.src == source) p.value to maxOf(seen ?: 0L, macAtMs) else last to seen
         val (lastL, seenL) = macSeen(left, existing.lastLeftLevel, existing.leftSeenMs)
         val (lastR, seenR) = macSeen(right, existing.lastRightLevel, existing.rightSeenMs)
         val (lastC, seenC) = macSeen(case, existing.lastCaseLevel, existing.caseSeenMs)
-        val partFromMac = listOf(left, right, case).any { it.src == SRC_MAC }
+        val partFromMac = listOf(left, right, case).any { it.src == source }
         val macKind = kindOf(d)
 
         return existing.copy(
@@ -190,9 +197,9 @@ object MacMerge {
      * The source note under a device's hero when the Mac took part: (bold first sentence, rest), or null when every value is the phone's.
      * A device only the Mac sees is "From your Mac."; a merged one names the values the Mac supplied.
      */
-    fun sourceNote(s: BatteryState): Pair<String, String>? {
-        if (s.fromMac) return "From your Mac." to "Read by the battery-sync Mac app and sent over Bluetooth."
-        val keys = s.valueSources.orEmpty().filterValues { it == SRC_MAC }.keys
+    fun sourceNote(s: BatteryState, source: String = SRC_MAC): Pair<String, String>? {
+        if (source == SRC_MAC && s.fromMac) return "From your Mac." to "Read by the battery-sync Mac app and sent over Bluetooth."
+        val keys = s.valueSources.orEmpty().filterValues { it == source }.keys
         if (keys.isEmpty()) return null
         val names = buildList {
             if ("level" in keys) add("level")
@@ -202,7 +209,8 @@ object MacMerge {
             if (keys.any { it.endsWith("Charging") }) add("charging state")
         }
         val list = if (names.size <= 1) names.joinToString() else names.dropLast(1).joinToString(", ") + " and " + names.last()
-        return "Partly from your Mac." to "The Mac read the $list more recently than this phone."
+        return if (source == SRC_HOME_ASSISTANT) "Partly from Home Assistant." to "Home Assistant reported the $list more recently than this phone."
+        else "Partly from your Mac." to "The Mac read the $list more recently than this phone."
     }
 
     /** Whether any shown value (level, a part level, a charging flag) differs: what decides a history row for a merged device. */

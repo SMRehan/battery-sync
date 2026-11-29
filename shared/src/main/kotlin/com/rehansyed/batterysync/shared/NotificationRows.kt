@@ -30,10 +30,12 @@ object NotificationRows {
     /**
      * Every connected device plus any that left in the last [RECENT_MS], ordered by
      * [DisplayRules.order]. Earbuds merge into one row by the buds rule, otherwise Left and Right
-     * rows; the case always shows here.
+     * rows; the case always shows here. Home Assistant devices are not with the user (a doorbell, a sensor) and
+     * would always count as connected, so they are left out; their low alerts still come as heads-up notices.
      */
     fun build(others: List<BatteryState>, nowMs: Long): List<NotifRow> {
         val shown = others.filter { it.kind != DeviceKind.PHONE || it.deviceId != "phone" }
+            .filter { !HomeAssistant.isHaDevice(it.deviceId) }
             .filter { it.connected || DisplayRules.ageMs(it, nowMs) <= RECENT_MS }
         return DisplayRules.order(shown, nowMs).flatMap { rowsFor(it, nowMs) }
     }
