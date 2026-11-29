@@ -31,4 +31,26 @@ class ManifestTest {
         assertTrue(nsc.contains("""<certificates src="system" />"""))
         assertFalse(nsc.contains("""overridePins"""))
     }
+
+    /**
+     * The demo seeder and the other debug receivers live in src/sideloadDebug only: no shipped variant (release, play) may
+     * declare them, and the seeder must be guarded by the permission only the adb shell holds.
+     */
+    @Test fun debugReceiversStayInSideloadDebug() {
+        val shipped = listOf(main, sideload, File("src/play/AndroidManifest.xml").takeIf { it.exists() }?.readText().orEmpty())
+        shipped.forEach {
+            assertFalse(it.contains("DemoSeedReceiver"))
+            assertFalse(it.contains("DebugSendReceiver"))
+            assertFalse(it.contains("debug.SEED"))
+        }
+        val debug = File("src/sideloadDebug/AndroidManifest.xml").readText()
+        val seeder = Regex("""<receiver[^>]*DemoSeedReceiver[^>]*>""", RegexOption.DOT_MATCHES_ALL).find(debug)?.value.orEmpty()
+        assertTrue(seeder.contains("""android:permission="android.permission.DUMP""""))
+        assertTrue(debug.contains("com.rehansyed.batterysync.debug.SEED"))
+        // Nothing in the shipped source sets mentions the seeder either.
+        listOf("src/main", "src/play", "src/sideload", "src/debug").forEach { dir ->
+            File(dir).walkTopDown().filter { it.isFile && (it.extension == "kt" || it.extension == "xml") }
+                .forEach { assertFalse(it.path, it.readText().contains("DemoSeed")) }
+        }
+    }
 }
