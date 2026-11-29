@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Expanded view, about 246dp: head 52 + chart 64 + marks 18 + table 104 + stats 28 (budget 256). -->
+<!-- Expanded view, budget 256dp. Order: head, chart, marks, phone stats, device table.
+     Worst case (4 rows, one stats line): head 52 + chart 2+60 + marks 2+16 + stats 2+16 + table 4+4x24 = 250. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent" android:layout_height="wrap_content"
     android:orientation="vertical">
@@ -7,7 +8,7 @@
     <ImageView
         android:id="@+id/notif_strip"
         android:layout_width="match_parent" android:layout_height="60dp"
-        android:layout_marginTop="4dp"
+        android:layout_marginTop="2dp"
         android:importantForAccessibility="no" android:scaleType="fitXY" />
     <LinearLayout
         android:id="@+id/notif_marks"
@@ -26,20 +27,20 @@
             android:fontFamily="sans-serif" android:textSize="12sp" android:lineSpacingMultiplier="1.34" android:fontFeatureSettings="tnum"
             android:textAppearance="@android:style/TextAppearance.Material.Notification.Info" />
     </LinearLayout>
+    <TextView
+        android:id="@+id/notif_stats"
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:layout_marginTop="2dp" android:maxLines="1" android:ellipsize="end"
+        android:fontFamily="sans-serif" android:textSize="12sp" android:lineSpacingMultiplier="1.34" android:fontFeatureSettings="tnum"
+        android:textAppearance="@android:style/TextAppearance.Material.Notification.Info" />
     <LinearLayout
         android:id="@+id/notif_table"
         android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:layout_marginTop="6dp" android:orientation="vertical" />
+        android:layout_marginTop="4dp" android:orientation="vertical" />
     <TextView
         android:id="@+id/notif_more"
         android:layout_width="match_parent" android:layout_height="wrap_content"
         android:paddingTop="2dp" android:maxLines="2" android:ellipsize="end" android:visibility="gone"
         android:fontFamily="sans-serif" android:textSize="12sp" android:lineSpacingMultiplier="1.34"
-        android:textAppearance="@android:style/TextAppearance.Material.Notification.Info" />
-    <TextView
-        android:id="@+id/notif_stats"
-        android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:layout_marginTop="6dp" android:maxLines="2" android:ellipsize="end"
-        android:fontFamily="sans-serif" android:textSize="12sp" android:lineSpacingMultiplier="1.34" android:fontFeatureSettings="tnum"
         android:textAppearance="@android:style/TextAppearance.Material.Notification.Info" />
 </LinearLayout>

@@ -54,8 +54,10 @@ data class NotifModel(
     val title: String,
     /** Other devices that fit [NotifLayout.textLines] lines, "+N" for the rest; stale ones carry their age. */
     val text: String,
-    /** The same for the collapsed view, which has room for one line. */
+    /** The collapsed view's line: the number of connected devices ("2 devices"), not a device name. */
     val collapsedText: String,
+    /** The expanded view's head text: empty while the device table lists the devices, else [text]. */
+    val expandedText: String,
     /** The block at the end of the head row; null before the first reading. */
     val block: HeadBlock?,
     /** Other devices: connected plus those that left in the last 6 h, ordered, buds merged, case shown. */
@@ -212,7 +214,8 @@ object Notifications {
                 if (layout.shortTitle) NotificationText.shortTitle(name ?: "battery-sync", phone?.level, charging, phone?.temperatureC, low)
                 else NotificationText.title(name ?: "battery-sync", phone?.level, charging, phone?.temperatureC, low)
             },
-            text = headText(layout.textLines), collapsedText = headText(1),
+            text = headText(layout.textLines), collapsedText = NotificationText.connectedText(rows),
+            expandedText = NotificationText.expandedHeadText(rows, measure?.headMeasure, headWidth, layout.textLines),
             block = block, rows = rows, table = NotificationText.table(rows, layout.maxRows),
             markStart = start, markEnd = end, stats = stats, minutesToTarget = minutes, targetLevel = target, nowMs = nowMs, layout = layout,
             minimizedTitle = NotificationText.minimizedTitle(phone?.level, charging, low, minutes, target, alarm, fullEtaMs, nowMs, markClock, certainty, fullApprox),
@@ -277,7 +280,7 @@ object Notifications {
             if (m.charging) charging(context, b, m) else standard(context, b, m)
         } else {
             // The standard fields are set in every state: the one-line (minimized) form, TalkBack and the lock screen use them.
-            b.setContentTitle(m.minimizedTitle).setContentText(m.text).setSubText(m.subText)
+            b.setContentTitle(m.minimizedTitle).setContentText(m.collapsedText).setSubText(m.subText)
                 .setStyle(Notification.DecoratedCustomViewStyle())
                 .setCustomContentView(collapsedView(context, m))
                 .setCustomBigContentView(expandedView(context, m, history))
@@ -399,8 +402,11 @@ object Notifications {
     private fun head(context: Context, rv: RemoteViews, m: NotifModel, collapsed: Boolean = false, compactHead: Boolean = false) {
         rv.setTextViewText(R.id.notif_title, m.title)
         // The collapsed view has room for one text line; the expanded one keeps the layout's lines.
-        rv.setTextViewText(R.id.notif_text, if (collapsed) m.collapsedText else m.text)
+        val text = if (collapsed) m.collapsedText else m.expandedText
+        rv.setTextViewText(R.id.notif_text, text)
         rv.setInt(R.id.notif_text, "setMaxLines", if (collapsed) 1 else m.layout.textLines)
+        // The expanded view drops the line while its table lists the devices.
+        if (text.isEmpty()) rv.setViewVisibility(R.id.notif_text, View.GONE)
         val block = m.block
         if (block == null) {
             rv.setViewVisibility(R.id.notif_block, View.GONE)

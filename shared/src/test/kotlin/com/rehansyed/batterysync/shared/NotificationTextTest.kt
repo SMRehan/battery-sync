@@ -288,6 +288,31 @@ class NotificationTextTest {
         assertEquals("100% charging", NotificationText.minimizedTitle(100, true, false, 28, 100, 100, null, now, { "19:52" }, learning))
     }
 
+    @Test fun collapsedTextCountsConnectedDevicesInsteadOfNamingTheFirst() {
+        val away = row("Away", 40, "3h ago", stale = true, family = DisplayRules.Family.STALE)
+        assertEquals("No other devices yet", NotificationText.connectedText(emptyList()))
+        assertEquals("1 device", NotificationText.connectedText(listOf(row("Pixel Watch 2", 70))))
+        assertEquals("2 devices", NotificationText.connectedText(listOf(row("Pixel Watch 2", 70), row("Pixel Buds Pro 2", 100))))
+        assertEquals("7 devices", NotificationText.connectedText((1..7).map { row("d$it", 50) }))
+        // Devices that left are not connected; with none left the line says so.
+        assertEquals("1 device", NotificationText.connectedText(listOf(row("Pixel Watch 2", 70), away)))
+        assertEquals("No devices connected", NotificationText.connectedText(listOf(away)))
+        // Earbuds shown as left, right and case rows count once.
+        val buds = listOf("left", "right", "case").map { NotifRow("buds", "Buds $it", DeviceKind.EARBUDS, 80, "", false, false, DisplayRules.Family.ACCESSORY) }
+        assertEquals("2 devices", NotificationText.connectedText(buds + row("Pixel Watch 2", 70)))
+        assertEquals(2, NotificationText.connectedCount(buds + row("Pixel Watch 2", 70)))
+        // No device name leaks into the collapsed line.
+        assertTrue(!NotificationText.connectedText(listOf(row("Pixel Watch 2", 70))).contains("Pixel"))
+    }
+
+    @Test fun expandedHeadTextIsDroppedWhileTheTableListsTheDevices() {
+        val rows = listOf(row("Pixel Watch 2", 70), row("Pixel Buds Pro 2", 100))
+        assertEquals("", NotificationText.expandedHeadText(rows))
+        // The text line is still there where there is no table (no rows) and for the standard forms.
+        assertEquals("No other devices yet", NotificationText.expandedHeadText(emptyList()))
+        assertTrue(NotificationText.headText(rows).contains("Pixel"))
+    }
+
     @Test fun minimizedSubTextPicksTheDeviceThatNeedsAttention() {
         val low = row("Wireless controller", 12, family = DisplayRules.Family.LOW)
         val lower = row("Stylus", 5, family = DisplayRules.Family.LOW)
