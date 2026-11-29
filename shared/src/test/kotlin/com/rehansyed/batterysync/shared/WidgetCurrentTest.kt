@@ -75,12 +75,40 @@ class WidgetCurrentTest {
             assertFalse(k.name, s.shows(k, 1.0f))
         }
         // The roomier sizes draw it at the default size ...
-        for (k in listOf(WidgetSizeClass.GRID, WidgetSizeClass.TALL, WidgetSizeClass.HERO)) assertTrue(k.name, s.shows(k, 1.0f))
+        for (k in listOf(WidgetSizeClass.GRID, WidgetSizeClass.TALL, WidgetSizeClass.HERO, WidgetSizeClass.WIDE)) assertTrue(k.name, s.shows(k, 1.0f))
         // ... and give it up in order as the text grows: grid, then tall, then hero, all before the labels go.
         assertFalse(s.shows(WidgetSizeClass.GRID, 1.15f)); assertTrue(s.shows(WidgetSizeClass.TALL, 1.15f)); assertTrue(s.shows(WidgetSizeClass.HERO, 1.15f))
         assertFalse(s.shows(WidgetSizeClass.TALL, 1.3f)); assertTrue(s.shows(WidgetSizeClass.HERO, 1.3f))
         assertFalse(s.shows(WidgetSizeClass.HERO, 1.5f))
         assertTrue(s.dropsFromFontScale(WidgetSizeClass.HERO) < WidgetCurrentRule.LABELS_DROP_FONT_SCALE)
+    }
+
+    @Test fun placementAndTypePerSize() {
+        val r = WidgetCurrentRule
+        for (k in listOf(WidgetSizeClass.ONE, WidgetSizeClass.SMALL, WidgetSizeClass.PAIR, WidgetSizeClass.ROW)) {
+            assertEquals(k.name, CurrentPlacement.NONE, r.placement(k))
+        }
+        assertEquals(CurrentPlacement.TWO_LINE, r.placement(WidgetSizeClass.GRID))
+        for (k in listOf(WidgetSizeClass.WIDE, WidgetSizeClass.TALL, WidgetSizeClass.HERO)) assertEquals(k.name, CurrentPlacement.UNDER_NAME, r.placement(k))
+        // Every size that places a current also shows it at normal text; every size without one never shows it.
+        for (k in WidgetSizeClass.entries) assertEquals(k.name, r.placement(k) != CurrentPlacement.NONE, r.shows(k, 1.0f))
+        assertEquals(12, r.textSp(WidgetSizeClass.HERO))
+        assertEquals(11, r.textSp(WidgetSizeClass.WIDE))
+        assertEquals(11, r.textSp(WidgetSizeClass.GRID))
+    }
+
+    @Test fun theCurrentNeverCostsADeviceItsSlot() {
+        // Dropping the current is free: the allocator gives the same cells whether the size draws it or not.
+        val s = listOf(phone(-400)) + (1..5).map {
+            BatteryState(deviceId = "d$it", name = "d$it", kind = DeviceKind.CONTROLLER, level = 20 + it * 10, chargeState = ChargeState.DISCHARGING, timestampMs = now)
+        }
+        val wide = WidgetSlots.plan(s, now, 15, WidgetSizeClass.WIDE)
+        val tall = WidgetSlots.plan(s, now, 15, WidgetSizeClass.TALL)
+        assertEquals(wide.cells.size, tall.cells.size)
+        // 4x1 (no current) still shows icon and level for the phone when it fits.
+        val row = WidgetSlots.plan(s.take(3), now, 15, WidgetSizeClass.ROW)
+        assertTrue(row.phoneShown)
+        assertNull(WidgetCurrent.of((row.cells.first() as WidgetCell.Single).row.copy(currentMa = null), ma))
     }
 
     // --- refresh cap ---

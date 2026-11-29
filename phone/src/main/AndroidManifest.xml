@@ -155,7 +155,7 @@
             </intent-filter>
         </service>
 
-        <!-- Widget settings (earbuds: combined or Left, Case, Right). Started by the launcher at placing and from the widget's long-press menu. -->
+        <!-- Widget settings (earbuds, phone, devices; with a live preview). Started by the launcher at placing and from the widget's long-press menu. -->
         <activity
             android:name=".widget.WidgetConfigActivity"
             android:exported="true"
@@ -232,6 +232,17 @@
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/widget_hero_info" />
+        </receiver>
+        <receiver
+            android:name=".widget.WideWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_label_wide">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_wide_info" />
         </receiver>
         <receiver
             android:name=".widget.TallWidgetProvider"

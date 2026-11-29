@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The neutral "+N" in the last slot when devices still do not fit. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/wp_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_cell_neutral"
+    android:clipToOutline="true">
+
+    <TextView
+        android:id="@+id/wp_more"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:fontFamily="@font/widget_archivo_semibold"
+        android:fontFeatureSettings="tnum"
+        android:gravity="center"
+        android:importantForAccessibility="noHideDescendants"
+        android:includeFontPadding="false"
+        android:maxLines="1"
+        android:textSize="14sp" />
+</FrameLayout>

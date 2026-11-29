@@ -26,23 +26,26 @@ abstract class BaseWidgetProvider : AppWidgetProvider() {
     }
 }
 
-/** 1x1: the phone as a filled square. */
+/** 1x1: the most important other device as a filled square (the phone when it is the only one, or when set to Always). */
 class OneWidgetProvider : BaseWidgetProvider()
 
-/** 2x1: the phone as a pill. */
+/** 2x1: the two most important other devices (icon over percentage). */
 class SmallWidgetProvider : BaseWidgetProvider()
 
 /** 2x1: phone and watch as two squares. */
 class PairWidgetProvider : BaseWidgetProvider()
 
-/** 4x1: one pill per 110dp. */
+/** 4x1: up to five cards, icon over percentage. */
 class RowWidgetProvider : BaseWidgetProvider()
 
-/** 2x2: phone plus the three lowest as squares. */
+/** 2x2: up to six cards in two columns. */
 class GridWidgetProvider : BaseWidgetProvider()
 
 /** 4x2: phone hero tile plus three accessory pills. */
 class HeroWidgetProvider : BaseWidgetProvider()
 
-/** 2x3: up to four pills with names and status lines. */
+/** 4x2: up to six devices in two columns (Round 4); the hero above keeps the big phone tile. */
+class WideWidgetProvider : BaseWidgetProvider()
+
+/** 2x3: up to six cards in one column, with names. */
 class TallWidgetProvider : BaseWidgetProvider()

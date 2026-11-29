@@ -59,6 +59,7 @@ object WidgetUpdater {
         WidgetKind.ROW to RowWidgetProvider::class.java,
         WidgetKind.GRID to GridWidgetProvider::class.java,
         WidgetKind.HERO to HeroWidgetProvider::class.java,
+        WidgetKind.WIDE to WideWidgetProvider::class.java,
         WidgetKind.TALL to TallWidgetProvider::class.java,
     )
 
@@ -135,7 +136,7 @@ object WidgetUpdater {
         for ((kind, _, ids) in targets) {
             for (id in ids) {
                 val width = manager.getAppWidgetOptions(id).getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0).takeIf { it > 0 }
-                val rv = runCatching { WidgetRenderer.render(ctx, kind, states, low, config.earbudsMode(id), width, now, units = units) }
+                val rv = runCatching { WidgetRenderer.render(ctx, kind, states, low, config.settings(id), width, now, units = units) }
                     .onFailure { Log.w(TAG, "render $kind failed", it) }.getOrNull() ?: continue
                 manager.updateAppWidget(id, rv)
             }
