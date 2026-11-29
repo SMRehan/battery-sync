@@ -1,5 +1,6 @@
 import AppKit
 import BatterySyncMacCore
+import BatterySyncWidgetData
 import ServiceManagement
 import SwiftUI
 
@@ -55,6 +56,8 @@ final class AppModel: ObservableObject {
     private var deviceRefreshRunning = false
     /// HID battery reader and low-battery notifications (HIDBatteryHooks.swift).
     private(set) var deviceExtras: MacDeviceExtras?
+    /// The desktop / Notification Center widgets' snapshot (App Group) and their reloads.
+    let widgets = WidgetPublisher()
 
     /// `live: false` builds a model with no Bluetooth, timers or recording (the `--render-preview` boards).
     init(live: Bool = true) {
@@ -126,6 +129,7 @@ final class AppModel: ObservableObject {
             if stored || health { refreshHistoryStats() }
         }
         server?.snapshotChanged()
+        publishWidgets()
     }
 
     func refreshDevices() {
@@ -147,6 +151,13 @@ final class AppModel: ObservableObject {
         if history.recordDevices(merged, atMs: Self.nowMs()) > 0 { refreshHistoryStats() }
         deviceExtras?.devicesUpdated(merged)
         server?.snapshotChanged()
+        publishWidgets()
+    }
+
+    /// Hands the widgets what this Mac read plus the phone's devices (`widgets.setPhoneItems`), then reloads them if due.
+    func publishWidgets() {
+        guard devicesLoaded else { return }  // the first battery read comes before the first device read; wait for both
+        widgets.publish(battery: battery, devices: devices, phonePaired: link.pairedPhones > 0, macName: macName, nowMs: Self.nowMs())
     }
 
     private func deviceChangeNotified() {

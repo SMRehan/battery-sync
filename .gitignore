@@ -26,6 +26,9 @@ signing.properties
 
 # Mac companion (SwiftPM)
 mac/.build/
+# Mac widget extension (Xcode)
+xcuserdata/
+*.xcodeproj/project.xcworkspace/
 .build/
 
 # Claude Code worktrees

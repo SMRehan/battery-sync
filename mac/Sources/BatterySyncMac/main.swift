@@ -1,8 +1,10 @@
 import AppKit
 import BatterySyncMacCore
+import BatterySyncWidgetData
 import Foundation
 import ServiceManagement
 import SwiftUI
+import WidgetKit
 
 /// `--dump-snapshot`: print the current snapshot JSON (Mac battery + connected devices; no BLE, no pairing) and exit.
 func dumpSnapshot() -> Never {
@@ -124,7 +126,26 @@ func printStatus() -> Never {
     exit(1)
 }
 
+/// `--widget-sample`: writes made-up devices to the widgets' snapshot and reloads them (dev aid for the widget gallery and
+/// screenshots; the running app overwrites it with real data at its next reading). `--widget-dump` prints the stored snapshot.
+func widgetSample(dump: Bool) -> Never {
+    if dump {
+        guard let (snap, url) = WidgetStore.read(), let data = try? snap.jsonData() else { print("No widget snapshot yet"); exit(1) }
+        print(url.path)
+        print(String(decoding: data, as: UTF8.self))
+        exit(0)
+    }
+    let written = WidgetStore.write(WidgetSamples.snapshot())
+    WidgetCenter.shared.reloadAllTimelines()
+    print(written.isEmpty ? "Could not write the widget snapshot" : "Wrote " + written.map(\.path).joined(separator: ", "))
+    // Give WidgetKit's XPC a moment before exiting.
+    RunLoop.main.run(until: Date().addingTimeInterval(1))
+    exit(written.isEmpty ? 1 : 0)
+}
+
 let args = CommandLine.arguments
+if args.contains("--widget-sample") { widgetSample(dump: false) }
+if args.contains("--widget-dump") { widgetSample(dump: true) }
 if args.contains("--dump-snapshot") { dumpSnapshot() }
 if args.contains("--status") { printStatus() }
 if args.contains("--hid-battery") { hidBatteryWatch(arguments: args) }
