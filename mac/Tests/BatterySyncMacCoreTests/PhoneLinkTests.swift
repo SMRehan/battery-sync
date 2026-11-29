@@ -27,6 +27,17 @@ import Testing
         #expect(MacProtocol.phoneDocument(body: try Gzip.compress(body)) == doc)
     }
 
+    @Test func relayedDeviceAndPowerFieldsMatchTheVectors() throws {
+        let d = try JSONDecoder().decode(PhoneDevice.self, from: Data(v.str("phoneSnapshotRelayedDeviceUtf8").utf8))
+        #expect(d.src == "mac" && d.macId == "mini" && d.via == "Mac mini" && d.level == 41 && !d.isMac)
+        let b = try JSONDecoder().decode(MacBattery.self, from: Data(v.str("macBatteryPowerUtf8").utf8))
+        #expect(b.instantCurrentMa == 2626 && b.powerW == 31.1 && b.adapterW == 65 && b.systemW == 34.7 && b.adapterName == "67W USB-C Power Adapter")
+        // The Mac writes the same keys.
+        let enc = JSONEncoder(); enc.outputFormatting = [.sortedKeys]
+        let keys = try JSONSerialization.jsonObject(with: enc.encode(b)) as! [String: Any]
+        #expect(Set(keys.keys) == ["level", "charging", "external", "currentMa", "voltageMv", "instantCurrentMa", "powerW", "adapterW", "adapterName", "systemW"])
+    }
+
     @Test func framesNeverCrossDirections() {
         #expect(MacProtocol.parsePhoneFrame(v.hex("snapshotFrameUncompressedBody"), key: v.hex("key")) == nil)
         #expect(MacProtocol.parseFrame(v.hex("phoneSnapshotFrameUncompressedBody"), key: v.hex("key")) == nil)
@@ -142,5 +153,28 @@ import Testing
                                            BtDevice(name: "Mouse", level: 30, readingAtMs: 1, src: "b")])
         let all = DeviceReaders.readAll([a, b])
         #expect(all.count == 2 && all.first { $0.name == "Buds" }?.level == 80 && all.first { $0.name == "Buds" }?.caseLevel == 50)
+    }
+}
+
+@Suite struct OtherMacTests {
+    let now: Int64 = 1_795_950_060_000
+
+    @Test func otherMacsAndTheirDevicesAreRelayedAndThisMacIsDropped() {
+        let doc = PhoneSnapshotDocument(phone: nil, devices: [
+            PhoneDevice(id: "mac:mini", name: "Mac mini", kind: "LAPTOP", level: 100, state: "FULL", readingAtMs: now, src: "mac", macId: "mini", via: "Mac mini"),
+            PhoneDevice(id: "mac:me", name: "This Mac", kind: "LAPTOP", level: 50, readingAtMs: now, src: "mac", macId: "me", via: "This Mac"),
+            PhoneDevice(id: "02:00:5E:10:00:05", addr: "02:00:5E:10:00:05", name: "Trackpad", kind: "OTHER", level: 41, readingAtMs: now, src: "mac", macId: "mini", via: "Mac mini"),
+            PhoneDevice(id: "02:00:5E:10:00:01", addr: "02:00:5E:10:00:01", name: "Buds", kind: "EARBUDS", level: 30, readingAtMs: now, src: "mac", macId: "mini", via: "Mac mini"),
+            PhoneDevice(id: "02:00:5E:10:00:06", addr: "02:00:5E:10:00:06", name: "Mine", kind: "OTHER", level: 10, readingAtMs: now, src: "mac", macId: "me", via: "This Mac"),
+        ])
+        let mine = BtDevice(addr: "02:00:5E:10:00:01", name: "Buds", kind: .earbuds, level: 70, readingAtMs: now - 120_000, src: "profiler")
+        let r = PhoneMerge.merge(mac: [mine], phone: doc, receivedAtMs: now, ownMacId: "me")
+        #expect(r.otherMacs.map(\.device.name) == ["Mac mini"] && r.otherMacs[0].device.kind == .laptop)
+        #expect(r.phoneOnly.map(\.device.name) == ["Trackpad"])
+        // A device both Macs see: the fresher Mac mini reading wins, and it says where it came from.
+        #expect(r.merged[0].device.level == 30 && r.merged[0].via == "Mac mini")
+        #expect(StatusText.deviceLine(r.merged[0], nowMs: now) == "partly via Mac mini · now")
+        #expect(StatusText.deviceLine(r.phoneOnly[0], nowMs: now) == "via Mac mini · now")
+        #expect(StatusText.deviceLine(r.otherMacs[0], nowMs: now) == "Full · on charger · now")
     }
 }

@@ -92,12 +92,15 @@ func printStatus() -> Never {
                 PhoneDevice(id: "02:00:5E:10:00:01", addr: "02:00:5E:10:00:01", name: "Pixel Buds Pro 2", kind: "EARBUDS", level: 80, left: 80, right: 96, caseLevel: 85, readingAtMs: now - 30_000, src: "phone"),
                 PhoneDevice(id: "watch", name: "Pixel Watch 3", kind: "WATCH", level: 18, state: "DISCHARGING", connected: true, readingAtMs: now - 240_000, src: "watch"),
                 PhoneDevice(id: "ha:sensor.door_battery", name: "Front door sensor", kind: "OTHER", level: 55, readingAtMs: now - 3 * 3_600_000, src: "ha"),
+                PhoneDevice(id: "mac:mini", name: "Mac mini", kind: "LAPTOP", level: 100, state: "FULL", connected: true, readingAtMs: now - 120_000, src: "mac", macId: "mini", via: "Mac mini"),
+                PhoneDevice(id: "02:00:5E:10:00:05", addr: "02:00:5E:10:00:05", name: "Magic Trackpad", kind: "OTHER", level: 41, readingAtMs: now - 120_000, src: "mac", macId: "mini", via: "Mac mini"),
             ])
         model.phone = doc.phone
         model.phoneReceivedAtMs = now - 60_000
         let r = PhoneMerge.merge(mac: model.devices, phone: doc, receivedAtMs: now - 60_000)
         model.shown = r.merged
         model.phoneOnly = r.phoneOnly
+        model.otherMacs = r.otherMacs
     } else {
         model.shown = PhoneMerge.merge(mac: model.devices, phone: nil, receivedAtMs: nil).merged
     }

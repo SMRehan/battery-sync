@@ -50,7 +50,8 @@ JSON v1:
 ```json
 {"v":1,"mac":{"id":"<stable uuid>","name":"MacBook Pro","model":"Mac15,6",
   "battery":{"level":81,"charging":false,"external":true,"minutesToFull":null,"minutesToEmpty":null,
-    "designMah":6249,"fullMah":5872,"healthPct":94.0,"cycles":212,"tempC":31.2,"voltageMv":12850,"currentMa":-640,"condition":"Normal"}},
+    "designMah":6249,"fullMah":5872,"healthPct":94.0,"cycles":212,"tempC":31.2,"voltageMv":12850,"currentMa":-640,"condition":"Normal",
+    "instantCurrentMa":-652,"powerW":-8.4,"systemW":9.8}},
  "devices":[{"addr":"02:00:5E:10:00:01","name":"Pixel Buds Pro 2","kind":"EARBUDS","level":85,
    "left":100,"right":null,"case":85,"leftCharging":false,"rightCharging":null,"caseCharging":false,
    "readingAtMs":1795950000000,"src":"profiler"}]}
@@ -58,13 +59,15 @@ JSON v1:
 
 Fields are optional and absent means unknown. `v` is bumped only for breaking changes; the phone ignores unknown fields.
 
+Power (0.1.7, additive): `currentMa` is the averaged `Amperage`, `instantCurrentMa` is `InstantAmperage` (mA, + into the battery), `powerW` = voltage × instant current (+ charging, − on battery), `adapterW` and `adapterName` come from `AdapterDetails` while plugged in (`Watts`, `Name`; its serial number is never read out), `systemW` is `PowerTelemetryData.SystemLoad` (what the whole Mac draws). The phone shows battery W, current, adapter W and system draw on the Mac's page (`BatteryState.adapterWatts`, `systemPowerW`). History `mac` records carry `currentMa` and `voltageMv` too. For the Mac's Bluetooth devices the Mac sends readings with their times (snapshots and history `dev` records); rates such as %/h are the phone's to estimate. Vector: `macBatteryPowerUtf8`.
+
 ## 4b. History
 
 The Mac keeps its own readings in `~/Library/Application Support/battery-sync for Mac/history.jsonl` (one JSON record per line, appended; rewritten only to drop old lines) whether or not a phone is in reach, for **30 days** and at most 60 000 records, oldest dropped first. Times strictly increase across the whole log (a record that would share a time gets the next millisecond), so "everything after t" is an exact cursor. The 24 h ring of 0.1.6 (`history.json`) is imported once and deleted.
 
 | `k` | When | Fields |
 |---|---|---|
-| `mac` | level, charging or power source changed, else every 15 min | `level`, `charging`, `external`, `tempC` |
+| `mac` | level, charging or power source changed, else every 15 min | `level`, `charging`, `external`, `tempC`, `currentMa`, `voltageMv` |
 | `dev` | one of a device's levels changed, else every 15 min while connected | `addr`, `name` (64 chars at most), `kind`, `level`, `left`, `right`, `case` |
 | `health` | once per local day, or when cycles or full capacity change | `cycles`, `designMah`, `fullMah`, `healthPct`, `condition` |
 
@@ -99,7 +102,9 @@ After each sync (once the snapshot and history are done) and after each notify-d
   {"id":"watch","name":"Pixel Watch 3","kind":"WATCH","level":45,"state":"DISCHARGING","connected":true,"readingAtMs":1795949900000,"src":"watch"}]}
 ```
 
-`state` is a ChargeState name (CHARGING, FULL on the charger at 100 %, NOT_CHARGING plugged in and holding, DISCHARGING, UNKNOWN). `src` says where the phone got the device: `phone` (its own Bluetooth), `watch` (the watch and devices it reports) or `ha` (Home Assistant). The phone leaves out the Mac itself and devices only the Mac sees: the Mac has those. Absent fields are unknown; both sides ignore fields they do not know.
+`state` is a ChargeState name (CHARGING, FULL on the charger at 100 %, NOT_CHARGING plugged in and holding, DISCHARGING, UNKNOWN). `src` says where the phone got the device: `phone` (its own Bluetooth), `watch` (the watch and devices it reports), `ha` (Home Assistant) or `mac` (relayed from another paired Mac, with `macId` and `via` = that Mac's name; a `LAPTOP` device with id `mac:<id>` is that Mac itself).
+
+**Several Macs.** Each Mac pairs with the phone on its own (its own key). The phone builds one document per recipient (`PhoneSnapshot.build(..., recipientMacId, macOf)`): it relays every other Mac and the devices only another Mac sees, and never sends a Mac its own rows back; with the recipient unknown it sends no Mac data at all. The Mac drops anything with its own id, lists the other Macs under "Your other Macs", and merges a device both Macs see by address with the same freshest-value rule, labelled "via Mac mini". Which Mac supplied a row is the phone's N-Mac bookkeeping (`macOf`). A direct Mac-to-Mac Bluetooth link (without the phone) is not built yet. Vector: `phoneSnapshotRelayedDeviceUtf8`. Absent fields are unknown; both sides ignore fields they do not know.
 
 **On the Mac.** The last snapshot is kept in `phone.json` (the window has it after a restart) and logged with the same rules as the Mac's own history in `phone-history.jsonl` for 30 days (kinds `phone` and `dev`); that log is the Mac's record and is never sent back over HISTORY. The Mac sends the phone only what it read itself, never the phone's values back.
 

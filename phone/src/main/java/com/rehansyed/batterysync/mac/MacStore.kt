@@ -107,7 +107,10 @@ class MacStore(private val dao: BatteryDao) {
                 val level = r.level ?: continue
                 val cs = MacHistory.chargeStateName(r)
                 if (near.any { MacHistory.sameReading(r.t, level, cs, it.timestampMs, it.level, it.chargeState) }) continue
-                rows += ReadingEntity(deviceId = macId2, timestampMs = r.t, level = level, chargeState = cs, temperatureC = r.tempC, source = Source.MAC.name)
+                rows += ReadingEntity(
+                    deviceId = macId2, timestampMs = r.t, level = level, chargeState = cs, temperatureC = r.tempC,
+                    currentMa = r.currentMa, voltageMv = r.voltageMv, source = Source.MAC.name,
+                )
             }
         }
         val macRows = rows.size

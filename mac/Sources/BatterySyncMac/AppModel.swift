@@ -29,6 +29,8 @@ final class AppModel: ObservableObject {
     /// The Mac's devices with fresher phone values filled in, and the devices only the phone knows.
     @Published var shown: [ShownDevice] = []
     @Published var phoneOnly: [ShownDevice] = []
+    /// Other Macs paired to the same phone, relayed by it.
+    @Published var otherMacs: [ShownDevice] = []
     @Published var lowAlerts = false
     @Published var lowAlertLevel = 20
 
@@ -161,9 +163,10 @@ final class AppModel: ObservableObject {
 
     /// Rebuilds the shown lists and checks low levels.
     func remerge() {
-        let r = PhoneMerge.merge(mac: devices, phone: phones.document, receivedAtMs: phones.receivedAtMs)
+        let r = PhoneMerge.merge(mac: devices, phone: phones.document, receivedAtMs: phones.receivedAtMs, ownMacId: state.macId)
         shown = r.merged
         phoneOnly = r.phoneOnly
+        otherMacs = r.otherMacs
         checkLow()
     }
 
@@ -174,7 +177,7 @@ final class AppModel: ObservableObject {
             items.append(.init(key: "phone", name: p.name ?? "Your phone", level: level, charging: p.state == "CHARGING" || p.state == "FULL",
                                readingAtMs: PhoneMerge.clamp(p.readingAtMs, phoneReceivedAtMs)))
         }
-        for d in shown + phoneOnly {
+        for d in shown + phoneOnly + otherMacs {
             guard let level = d.device.level else { continue }
             let charging = d.state == "CHARGING" || d.state == "FULL" || d.device.leftCharging == true || d.device.rightCharging == true
             items.append(.init(key: d.device.addr ?? "\(d.device.name)|\(d.device.kind.rawValue)", name: d.device.name, level: level, charging: charging, readingAtMs: d.readingAtMs))

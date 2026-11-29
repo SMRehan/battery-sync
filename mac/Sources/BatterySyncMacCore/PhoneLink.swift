@@ -40,21 +40,28 @@ public struct PhoneDevice: Codable, Equatable, Sendable {
     public var caseCharging: Bool?
     public var connected: Bool?
     public var readingAtMs: Int64?
-    /// phone (the phone's own Bluetooth), watch or ha (Home Assistant).
+    /// phone (the phone's own Bluetooth), watch, ha (Home Assistant) or mac (relayed from another paired Mac).
     public var src: String?
+    /// With src mac: the other Mac's id and name (a LAPTOP device is that Mac itself).
+    public var macId: String?
+    public var via: String?
 
     public init(id: String, addr: String? = nil, name: String? = nil, kind: String? = nil, level: Int? = nil, state: String? = nil,
                 left: Int? = nil, right: Int? = nil, caseLevel: Int? = nil, leftCharging: Bool? = nil, rightCharging: Bool? = nil,
-                caseCharging: Bool? = nil, connected: Bool? = nil, readingAtMs: Int64? = nil, src: String? = nil) {
+                caseCharging: Bool? = nil, connected: Bool? = nil, readingAtMs: Int64? = nil, src: String? = nil, macId: String? = nil, via: String? = nil) {
         self.id = id; self.addr = addr; self.name = name; self.kind = kind; self.level = level; self.state = state
         self.left = left; self.right = right; self.caseLevel = caseLevel; self.leftCharging = leftCharging
         self.rightCharging = rightCharging; self.caseCharging = caseCharging; self.connected = connected; self.readingAtMs = readingAtMs; self.src = src
+        self.macId = macId; self.via = via
     }
+
+    /// Another Mac itself (not one of its devices).
+    public var isMac: Bool { kind == DeviceKind.laptop.rawValue || id.hasPrefix("mac:") }
 
     enum CodingKeys: String, CodingKey {
         case id, addr, name, kind, level, state, left, right
         case caseLevel = "case"
-        case leftCharging, rightCharging, caseCharging, connected, readingAtMs, src
+        case leftCharging, rightCharging, caseCharging, connected, readingAtMs, src, macId, via
     }
 }
 
@@ -202,9 +209,11 @@ public struct ShownDevice: Equatable, Sendable {
     public var readingAtMs: Int64
     /// Values the phone supplied: level, left, right, case, leftCharging, rightCharging, caseCharging.
     public var fromPhone: Set<String>
-    /// Where the phone had it (phone, watch, ha) for a device only the phone knows; nil for one the Mac reads.
+    /// Where the phone had it (phone, watch, ha, mac) for a device only the phone knows; nil for one the Mac reads.
     public var phoneSource: String?
     public var connected: Bool
+    /// The other Mac's name when the values were relayed from it ("Mac mini").
+    public var via: String? = nil
 }
 
 public enum PhoneMerge {
@@ -213,8 +222,18 @@ public enum PhoneMerge {
 
     /// The Mac's devices with fresher phone values filled in, and the phone's devices the Mac does not see.
     /// Phone times are clamped to when the snapshot arrived (a fast phone clock must not win forever).
-    public static func merge(mac: [BtDevice], phone: PhoneSnapshotDocument?, receivedAtMs: Int64?) -> (merged: [ShownDevice], phoneOnly: [ShownDevice]) {
-        let phoneDevices = phone?.devices ?? []
+    /// `otherMacs` are the other paired Macs the phone relays (section 4c); `ownMacId` drops anything about this Mac itself.
+    public static func merge(mac: [BtDevice], phone: PhoneSnapshotDocument?, receivedAtMs: Int64?, ownMacId: String? = nil)
+        -> (merged: [ShownDevice], phoneOnly: [ShownDevice], otherMacs: [ShownDevice]) {
+        let all = (phone?.devices ?? []).filter { d in ownMacId == nil || (d.macId != ownMacId && d.id != "mac:\(ownMacId!)") }
+        let otherMacs = all.filter(\.isMac).compactMap { p -> ShownDevice? in
+            guard var d = p.asBtDevice else { return nil }
+            d.kind = .laptop
+            let at = clamp(p.readingAtMs, receivedAtMs)
+            d.readingAtMs = at
+            return ShownDevice(device: d, state: p.state, readingAtMs: at, fromPhone: ["level"], phoneSource: "mac", connected: p.connected ?? true, via: p.name)
+        }
+        let phoneDevices = all.filter { !$0.isMac }
         var used = Set<Int>()
         var merged: [ShownDevice] = []
         for d in mac {
@@ -231,9 +250,9 @@ public enum PhoneMerge {
             let at = clamp(p.readingAtMs, receivedAtMs)
             var dev = d; dev.readingAtMs = at
             return ShownDevice(device: dev, state: p.state, readingAtMs: at, fromPhone: ["level", "left", "right", "case"],
-                               phoneSource: p.src ?? "phone", connected: p.connected ?? true)
+                               phoneSource: p.src ?? "phone", connected: p.connected ?? true, via: p.via)
         }
-        return (merged, only)
+        return (merged, only, otherMacs)
     }
 
     public static func clamp(_ at: Int64?, _ received: Int64?) -> Int64 {
@@ -266,7 +285,8 @@ public enum PhoneMerge {
         out.rightCharging = pick("rightCharging", d.rightCharging, p.rightCharging)
         out.caseCharging = pick("caseCharging", d.caseCharging, p.caseCharging)
         let at = from.isEmpty ? d.readingAtMs : max(d.readingAtMs, phoneAt)
-        return ShownDevice(device: out, state: from.contains("level") ? p.state : nil, readingAtMs: at, fromPhone: from, phoneSource: nil, connected: true)
+        return ShownDevice(device: out, state: from.contains("level") ? p.state : nil, readingAtMs: at, fromPhone: from, phoneSource: nil, connected: true,
+                           via: from.isEmpty ? nil : p.via)
     }
 }
 

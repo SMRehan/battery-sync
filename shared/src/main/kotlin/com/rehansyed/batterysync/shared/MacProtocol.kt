@@ -386,6 +386,15 @@ data class MacBattery(
     val voltageMv: Int? = null,
     val currentMa: Int? = null,
     val condition: String? = null,
+    /** Current right now (InstantAmperage, mA, + into the battery); [currentMa] is the averaged Amperage. */
+    val instantCurrentMa: Int? = null,
+    /** Battery power in W, + while charging, − on battery. */
+    val powerW: Float? = null,
+    /** The adapter's rating in W and its generic name ("67W USB-C Power Adapter"); absent on battery. */
+    val adapterW: Int? = null,
+    val adapterName: String? = null,
+    /** What the whole Mac draws in W, when macOS reports it. */
+    val systemW: Float? = null,
 )
 
 @Serializable

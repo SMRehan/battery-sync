@@ -58,7 +58,8 @@ class MacSync private constructor(private val app: Context) {
     /** The phone and its devices for the Mac's status window (section 4c): due at most once a minute, or when unchanged every 15 min. */
     private val phoneSource = PhoneSnapshotSource { key ->
         val now = System.currentTimeMillis()
-        val doc = PhoneSnapshot.build(Repository.get(app).devices.first(), now)
+        // One Mac today: other Macs' rows are relayed once the phone knows which Mac supplied a row (macOf, N-Mac work).
+        val doc = PhoneSnapshot.build(Repository.get(app).devices.first(), now, recipientMacId = pairingStore.get()?.macId)
         val fp = PhoneSnapshot.fingerprint(doc)
         if (doc.phone == null || !PhoneSnapshot.shouldSend(prefs.getLong(KEY_PHONE_SENT, 0L), prefs.getString(KEY_PHONE_FP, null), fp, now)) return@PhoneSnapshotSource null
         val frame = PhoneSnapshot.frame(key, pairingStore.nextPhoneSeq(now), now, doc).first

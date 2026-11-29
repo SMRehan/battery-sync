@@ -157,6 +157,15 @@ class MacHistoryTest {
         assertNull(MacHealth.trend(listOf(pts[0], pts[0].copy(atMs = 3 * day))))
     }
 
+    @Test fun macPowerFigures() {
+        val s = MacMerge.macState(MacInfo(id = "u", battery = MacBattery(level = 50, charging = true, external = true, currentMa = 2600, instantCurrentMa = 2626,
+            voltageMv = 11836, powerW = 31.1f, adapterW = 65, adapterName = "67W USB-C Power Adapter", systemW = 34.7f)), 0, 0)!!
+        assertEquals(2626, s.currentMa); assertEquals(65, s.adapterWatts); assertEquals(34.7f, s.systemPowerW)
+        assertEquals(31.1f, MacHealth.batteryWatts(s.voltageMv, s.currentMa)!!, 0.001f)
+        assertEquals("+31.1 W", MacHealth.watts(31.1f)); assertEquals("\u22127.7 W", MacHealth.watts(-7.7f))
+        assertNull(MacMerge.macState(MacInfo(id = "u", battery = MacBattery(level = 50, external = false, adapterW = 65)), 0, 0)!!.adapterWatts)
+    }
+
     @Test fun macStateCarriesHealthFigures() {
         val s = MacMerge.macState(MacInfo(id = "u", battery = MacBattery(level = 50, designMah = 6249, fullMah = 5872, cycles = 212, condition = " Normal ")), 0, 0)!!
         assertEquals(212, s.cycleCount); assertEquals(6249, s.designCapacityMah); assertEquals(5872, s.fullCapacityMah); assertEquals("Normal", s.batteryCondition)

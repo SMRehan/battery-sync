@@ -32,14 +32,24 @@ object PhoneSnapshot {
     const val SRC_PHONE = "phone"
     const val SRC_WATCH = "watch"
     const val SRC_HOME_ASSISTANT = "ha"
+    /** Relayed from another paired Mac ([PhoneDevice.macId], [PhoneDevice.via]). */
+    const val SRC_MAC = "mac"
+
+    /** A paired Mac as the phone knows it. */
+    data class MacRef(val id: String, val name: String)
 
     // ---- building ----
 
     /**
-     * The document for [states] (the phone's visible device list): the phone itself (`deviceId == phoneId`) and every other
-     * device except the Mac and devices only the Mac sees (the Mac has those itself). Devices are newest reading first.
+     * The document for [states] (the phone's visible device list) as sent to the Mac [recipientMacId]: the phone itself
+     * (`deviceId == phoneId`), every device the phone has from its own sources, and, relayed with `src = mac`, every other paired
+     * Mac (`mac:<id>` rows) and the devices only another Mac sees. [macOf] says which Mac supplied a device only a Mac sees (null:
+     * unknown, the device is left out). The recipient's own rows never go back to it; with [recipientMacId] null no Mac data goes. Devices are newest reading first.
      */
-    fun build(states: List<BatteryState>, nowMs: Long, phoneId: String = "phone"): PhoneSnapshotDoc {
+    fun build(
+        states: List<BatteryState>, nowMs: Long, phoneId: String = "phone",
+        recipientMacId: String? = null, macOf: (BatteryState) -> MacRef? = { null },
+    ): PhoneSnapshotDoc {
         val phone = states.firstOrNull { it.deviceId == phoneId }?.let { s ->
             val charging = s.chargeState == ChargeState.CHARGING
             PhoneInfo(
@@ -51,13 +61,22 @@ object PhoneSnapshot {
             )
         }
         val devices = states.asSequence()
-            .filter { it.deviceId != phoneId && !it.fromMac && it.kind != DeviceKind.LAPTOP && !it.deviceId.startsWith(MacMerge.MAC_PREFIX) }
-            .map { s ->
+            .filter { it.deviceId != phoneId }
+            .mapNotNull { s ->
+                val isMac = s.deviceId.startsWith(MacMerge.MAC_PREFIX)
+                val mac: MacRef? = when {
+                    isMac -> MacRef(s.deviceId.removePrefix(MacMerge.MAC_PREFIX), s.name)
+                    s.fromMac || s.kind == DeviceKind.LAPTOP -> macOf(s) ?: return@mapNotNull null
+                    else -> null
+                }
+                // Unknown recipient: no Mac data at all (it could be the recipient's own).
+                if (mac != null && (recipientMacId == null || mac.id == recipientMacId)) return@mapNotNull null
                 PhoneDevice(
                     id = s.deviceId, addr = MacMerge.normalizeAddress(s.deviceId), name = s.name, kind = s.kind.name, level = s.level,
                     state = s.chargeState.name, left = s.leftLevel, right = s.rightLevel, case = s.caseLevel,
                     leftCharging = s.leftCharging, rightCharging = s.rightCharging, caseCharging = s.caseCharging,
-                    connected = s.connected, readingAtMs = DisplayRules.readingMs(s), src = sourceOf(s),
+                    connected = s.connected, readingAtMs = DisplayRules.readingMs(s),
+                    src = if (mac != null) SRC_MAC else sourceOf(s), macId = mac?.id, via = mac?.name,
                 )
             }
             .sortedByDescending { it.readingAtMs ?: 0L }
@@ -179,6 +198,9 @@ data class PhoneDevice(
     val caseCharging: Boolean? = null,
     val connected: Boolean? = null,
     val readingAtMs: Long? = null,
-    /** [PhoneSnapshot.SRC_PHONE], [PhoneSnapshot.SRC_WATCH] or [PhoneSnapshot.SRC_HOME_ASSISTANT]. */
+    /** [PhoneSnapshot.SRC_PHONE], [PhoneSnapshot.SRC_WATCH], [PhoneSnapshot.SRC_HOME_ASSISTANT] or [PhoneSnapshot.SRC_MAC]. */
     val src: String? = null,
+    /** With src `mac`: the id and name of the other Mac that read it (a `mac:<id>` row is that Mac itself). */
+    val macId: String? = null,
+    val via: String? = null,
 )

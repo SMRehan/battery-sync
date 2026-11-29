@@ -167,6 +167,8 @@ data class MacHistoryRecord(
     val charging: Boolean? = null,
     val external: Boolean? = null,
     val tempC: Float? = null,
+    val currentMa: Int? = null,
+    val voltageMv: Int? = null,
     // dev: one Bluetooth device (level above, plus these)
     val addr: String? = null,
     val name: String? = null,
@@ -236,6 +238,13 @@ object MacHealth {
     fun cycles(n: Int): String = if (n == 1) "1 cycle" else "$n cycles"
 
     /** "5,872 of 6,249 mAh" (full charge capacity of design capacity); null unless both are known. */
+    /** Battery power in W from voltage and current, + charging, − on battery; null unless both are known. */
+    fun batteryWatts(voltageMv: Int?, currentMa: Int?): Float? =
+        if (voltageMv == null || currentMa == null) null else Math.round(voltageMv.toLong() * currentMa / 100_000.0) / 10f
+
+    /** "+31.1 W" / "−7.7 W". */
+    fun watts(w: Float): String = (if (w < 0) "\u2212" else if (w > 0) "+" else "") + "%.1f W".format(java.util.Locale.ENGLISH, kotlin.math.abs(w))
+
     fun capacityLine(full: Int?, design: Int?): String? =
         if (full == null || design == null || design <= 0) null else "%,d of %,d mAh".format(java.util.Locale.ENGLISH, full, design)
 

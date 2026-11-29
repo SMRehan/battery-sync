@@ -49,10 +49,11 @@ public enum StatusText {
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 
-    public static func sourceName(_ src: String?) -> String {
+    public static func sourceName(_ src: String?, via: String? = nil) -> String {
         switch src {
         case "watch": return "via your watch"
         case "ha": return "via Home Assistant"
+        case "mac": return "via \(via ?? "your other Mac")"
         default: return "via your phone"
         }
     }
@@ -67,14 +68,14 @@ public enum StatusText {
             if let r = dev.right { p.append("R \(r)%" + (dev.rightCharging == true ? " charging" : "")) }
             if let c = dev.caseLevel { p.append("Case \(c)%") }
             parts.append(p.joined(separator: " · "))
-        } else if let c = charge(d.state, level: dev.level), d.state != "DISCHARGING" {
+        } else if let c = charge(d.state, level: dev.level), d.state != "DISCHARGING" || dev.kind == .laptop {
             parts.append(c)
         }
         if let src = d.phoneSource {
-            parts.append(sourceName(src))
+            if src != "mac" || d.device.kind != .laptop { parts.append(sourceName(src, via: d.via)) }
             parts.append(d.connected ? age(d.readingAtMs, nowMs: nowMs) : "not connected · \(age(d.readingAtMs, nowMs: nowMs))")
         } else if !d.fromPhone.isEmpty {
-            parts.append("partly via your phone · \(age(d.readingAtMs, nowMs: nowMs))")
+            parts.append("partly \(d.via.map { "via \($0)" } ?? "via your phone") · \(age(d.readingAtMs, nowMs: nowMs))")
         } else if parts.isEmpty {
             parts.append("Connected")
         }

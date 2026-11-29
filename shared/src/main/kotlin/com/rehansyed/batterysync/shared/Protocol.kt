@@ -292,6 +292,9 @@ data class BatteryState(
     val designCapacityMah: Int? = null,
     val fullCapacityMah: Int? = null,
     val batteryCondition: String? = null,
+    /** Mac only: the connected adapter's rating in W and what the whole Mac draws in W; null when unknown or on battery. */
+    val adapterWatts: Int? = null,
+    val systemPowerW: Float? = null,
 ) {
     val isCharging: Boolean get() = chargeState == ChargeState.CHARGING || chargeState == ChargeState.FULL
 }

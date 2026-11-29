@@ -34,6 +34,14 @@ struct StatusView: View {
                     LinkSection(model: model)
                     phoneRows
                 }
+                if !model.otherMacs.isEmpty {
+                    section("Your other Macs") {
+                        TimelineView(.periodic(from: .now, by: 30)) { ctx in
+                            let now = Int64(ctx.date.timeIntervalSince1970 * 1000)
+                            VStack(spacing: 8) { ForEach(model.otherMacs.indices, id: \.self) { i in shownRow(model.otherMacs[i], now: now) } }
+                        }
+                    }
+                }
                 devicesSection
                 section("This app") { settings }
             }
@@ -283,6 +291,7 @@ struct DeviceContent: View {
         case (.headphones, _): return "headphones"
         case (.speaker, _): return "hifispeaker"
         case (.controller, _): return "gamecontroller"
+        case (.laptop, _): return "laptopcomputer"
         case (.watch, _): return "applewatch"
         case (.phone, _): return "iphone"
         case (.car, _): return "car"

@@ -114,11 +114,12 @@ object MacMerge {
             deviceId = macDeviceId(id), name = info.name?.takeIf { it.isNotBlank() } ?: info.model ?: "Mac",
             // The model id the Mac reports ("Mac14,9") is the secondary line under the computer name.
             model = info.name?.takeIf { it.isNotBlank() }?.let { n -> DeviceNaming.modelLine(n, info.model) }, kind = DeviceKind.LAPTOP,
-            level = level, chargeState = charge, currentMa = b.currentMa, temperatureC = b.tempC, voltageMv = b.voltageMv,
+            level = level, chargeState = charge, currentMa = b.instantCurrentMa ?: b.currentMa, temperatureC = b.tempC, voltageMv = b.voltageMv,
             healthPct = b.healthPct ?: healthOf(b.fullMah, b.designMah), minutesToTarget = minutes, connected = true, timestampMs = minOf(sentAtMs, nowMs),
             valueSources = mapOf("level" to SRC_MAC), fromMac = true,
             cycleCount = b.cycles?.takeIf { it >= 0 }, designCapacityMah = b.designMah?.takeIf { it > 0 },
             fullCapacityMah = b.fullMah?.takeIf { it > 0 }, batteryCondition = b.condition?.trim()?.takeIf { it.isNotEmpty() },
+            adapterWatts = b.adapterW?.takeIf { it > 0 && b.external != false }, systemPowerW = b.systemW?.takeIf { it > 0f },
         )
     }
 

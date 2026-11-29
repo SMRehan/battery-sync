@@ -5,6 +5,8 @@ import Foundation
 public enum DeviceKind: String, Codable, Sendable {
     case phone = "PHONE", watch = "WATCH", earbuds = "EARBUDS", headphones = "HEADPHONES"
     case speaker = "SPEAKER", car = "CAR", controller = "CONTROLLER", stylus = "STYLUS", other = "OTHER"
+    /// Another Mac, relayed by the phone (section 4c); never read on this Mac.
+    case laptop = "LAPTOP"
 }
 
 /// The Mac's own battery (section 1 and the `mac.battery` JSON object).

@@ -69,6 +69,31 @@ class PhoneSnapshotTest {
         assertEquals(doc, back)
     }
 
+    @Test fun otherMacsAreRelayedButNeverBackToTheirOwnMac() {
+        val studio = mac.copy(deviceId = "mac:studio", name = "Mac Studio")
+        val mouse = macOnly.copy(deviceId = "02:00:5E:10:00:04", name = "Mouse")
+        val refs = mapOf(macOnly.deviceId to PhoneSnapshot.MacRef("u", "MacBook Pro"), mouse.deviceId to PhoneSnapshot.MacRef("studio", "Mac Studio"))
+        val all = listOf(phone, buds, mac, studio, macOnly, mouse)
+        val toBook = PhoneSnapshot.build(all, now, recipientMacId = "u") { refs[it.deviceId] }
+        assertEquals(setOf("02:00:5E:10:00:01", "mac:studio", "02:00:5E:10:00:04"), toBook.devices.map { it.id }.toSet())
+        val relayed = toBook.devices.first { it.id == "02:00:5E:10:00:04" }
+        assertEquals("mac", relayed.src); assertEquals("studio", relayed.macId); assertEquals("Mac Studio", relayed.via)
+        assertEquals("LAPTOP", toBook.devices.first { it.id == "mac:studio" }.kind)
+        val toStudio = PhoneSnapshot.build(all, now, recipientMacId = "studio") { refs[it.deviceId] }
+        assertEquals(setOf("02:00:5E:10:00:01", "mac:u", "02:00:5E:10:00:02"), toStudio.devices.map { it.id }.toSet())
+        // Without attribution a device only a Mac sees stays out (one Mac: it has it already).
+        assertTrue(PhoneSnapshot.build(all, now, recipientMacId = "u").devices.none { it.id == "02:00:5E:10:00:04" })
+    }
+
+    @Test fun relayedDeviceAndMacPowerMatchTheVectors() {
+        val relayed = PhoneDevice(id = "02:00:5E:10:00:05", addr = "02:00:5E:10:00:05", name = "Magic Trackpad", kind = "OTHER", level = 41, state = "UNKNOWN",
+            connected = true, readingAtMs = 1_795_949_880_000L, src = "mac", macId = "mini", via = "Mac mini")
+        assertEquals(v.getValue("phoneSnapshotRelayedDeviceUtf8").jsonPrimitive.content, PhoneSnapshot.json.encodeToString(PhoneDevice.serializer(), relayed))
+        val b = MacProtocol.json.decodeFromString(MacBattery.serializer(), v.getValue("macBatteryPowerUtf8").jsonPrimitive.content)
+        assertEquals(2626, b.instantCurrentMa); assertEquals(31.1f, b.powerW); assertEquals(65, b.adapterW); assertEquals(34.7f, b.systemW)
+        assertEquals("67W USB-C Power Adapter", b.adapterName)
+    }
+
     @Test fun sources() {
         assertEquals("watch", PhoneSnapshot.sourceOf(watch))
         assertEquals("watch", PhoneSnapshot.sourceOf(buds.copy(deviceId = "watchbt:02:00:5E:10:00:03")))

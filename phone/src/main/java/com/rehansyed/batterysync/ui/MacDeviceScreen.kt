@@ -40,6 +40,8 @@ fun MacDeviceScreen(vm: AppViewModel, deviceId: String, onBack: () -> Unit, nav:
         item { DeviceHero(s, now) }
         item { DeviceSourceNotes(s) }
         item { DeviceHistoryCard(deviceId, s.name) { nav.onHistory(deviceId) } }
+        item { DeviceSection("Power") }
+        item { MacPowerTiles(s) }
         item { DeviceSection("Health") }
         item { MacHealthTiles(s) }
         item { MacHealthHistory(daily) }
@@ -63,6 +65,18 @@ private fun MacHealthTiles(s: BatteryState) {
         StatTile("Full charge", s.fullCapacityMah?.let { "%,d".format(java.util.Locale.ENGLISH, it) } ?: "–", "mAh",
             s.designCapacityMah?.let { "Design %,d mAh".format(java.util.Locale.ENGLISH, it) }, Modifier.weight(1f))
         StatTile("Temperature", s.temperatureC?.let { units.tempValue(it) } ?: "–", units.tempLabel, null, Modifier.weight(1f))
+    }
+}
+
+/** Battery power (+ charging, − on battery), the adapter's rating and what the whole Mac draws. */
+@Composable
+private fun MacPowerTiles(s: BatteryState) {
+    val battery = MacHealth.batteryWatts(s.voltageMv, s.currentMa)
+    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        StatTile("Battery", battery?.let { MacHealth.watts(it).removeSuffix(" W") } ?: "–", "W",
+            s.currentMa?.let { "%,d mA".format(java.util.Locale.ENGLISH, it) }, Modifier.weight(1f))
+        StatTile("This Mac draws", s.systemPowerW?.let { "%.1f".format(java.util.Locale.ENGLISH, it) } ?: "–", "W",
+            s.adapterWatts?.let { "Adapter $it W" } ?: "On battery", Modifier.weight(1f))
     }
 }
 
