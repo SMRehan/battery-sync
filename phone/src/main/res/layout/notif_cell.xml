@@ -4,7 +4,7 @@
      under the name. Radius 12 comes from the track drawable, padding 10/4. Min height 38dp. Weight 1 so a row of one or two cells shares its width. -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/notif_cell"
-    android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
+    android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
     android:minHeight="38dp" android:background="@drawable/notif_cell_track_acc" android:clipToOutline="true">
     <ImageView
         android:id="@+id/notif_cell_fill"

@@ -291,19 +291,21 @@ class NotificationTextTest {
         assertTrue(!NotificationText.connectedText(listOf(row("Pixel Watch 2", 70))).contains("Pixel"))
     }
 
-    @Test fun minimizedSubTextPicksTheDeviceThatNeedsAttention() {
+    @Test fun headerSubTextIsTheConnectedCountNeverADeviceName() {
         val low = row("Wireless controller", 12, family = DisplayRules.Family.LOW)
         val lower = row("Stylus", 5, family = DisplayRules.Family.LOW)
         val ok = row("Pixel Watch 2", 100)
-        assertEquals("Stylus 5%", NotificationText.minimizedSubText(listOf(ok, low, lower)))
+        assertEquals("3 devices", NotificationText.minimizedSubText(listOf(ok, low, lower)))
         assertEquals("4 devices", NotificationText.minimizedSubText((1..4).map { row("d$it", 50) }))
         assertEquals("1 device", NotificationText.minimizedSubText(listOf(ok)))
         assertEquals("no other devices", NotificationText.minimizedSubText(emptyList()))
         val away1 = row("A", 40, "3h ago", stale = true, family = DisplayRules.Family.STALE)
         val away2 = row("B", 40, "1h ago", stale = true, family = DisplayRules.Family.STALE)
-        assertEquals("2 away · 1 h ago", NotificationText.minimizedSubText(listOf(ok, away1, away2)))
-        // A low accessory wins over away devices.
-        assertEquals("Wireless controller 12%", NotificationText.minimizedSubText(listOf(away1, low)))
+        // Away devices are not connected: they are not counted.
+        assertEquals("1 device", NotificationText.minimizedSubText(listOf(ok, away1, away2)))
+        assertEquals("no devices connected", NotificationText.minimizedSubText(listOf(away1, away2)))
+        // A low accessory no longer puts its name in the header.
+        assertEquals("1 device", NotificationText.minimizedSubText(listOf(away1, low)))
     }
 
     @Test fun shortCriticalTextOnlyWhileCharging() {

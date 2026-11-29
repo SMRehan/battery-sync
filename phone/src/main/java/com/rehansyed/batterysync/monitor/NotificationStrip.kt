@@ -50,7 +50,8 @@ object NotificationStrip {
         // Room under the plot for the strips: offset 4 + 5 + (gap 4 + 5) + 1.
         bottomDp = if (screenStrip) 23f else 14f,
         axisSp = 9f, stripSp = 9f, stripDp = 5f, stripGapDp = 4f, stripOffsetDp = 4f,
-        gridLabels = true, xTicks = false, valueLabels = false,
+        // The plot is ~13 dp tall: three y labels (100 / 50 / 0) would overlap, the grid lines carry the scale.
+        gridLabels = false, xTicks = false, valueLabels = false,
     )
 
     /**

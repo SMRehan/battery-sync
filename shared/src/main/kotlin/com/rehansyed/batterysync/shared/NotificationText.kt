@@ -467,20 +467,16 @@ object NotificationText {
             .joinToString(" \u00B7 ")
 
     /**
-     * Sub text for the one-line form: the lowest low accessory ("Wireless controller 12%"), else when
-     * devices are away "2 away · 1 h ago" (count and newest age), else "4 devices" / "no other devices".
+     * Sub text of the header and of the one-line form (Round 4): the number of connected devices, never a device name:
+     * "4 devices", "1 device", "no other devices" (nothing known) or "no devices connected" (all away).
      */
     fun minimizedSubText(rows: List<NotifRow>): String {
-        rows.filter { !it.stale && it.family == DisplayRules.Family.LOW }.minByOrNull { it.level }
-            ?.let { return "${shortName(it.name)} ${it.level}%" }
-        val devices = rows.distinctBy { it.deviceId }
-        if (devices.isEmpty()) return "no other devices"
-        val away = devices.filter { it.stale }
-        if (away.isNotEmpty()) {
-            val newest = away.minByOrNull { ageMinutes(it.line) }!!
-            return "${away.size} away · ${ago(newest.line)}"
+        if (rows.isEmpty()) return "no other devices"
+        return when (val n = connectedCount(rows)) {
+            0 -> "no devices connected"
+            1 -> "1 device"
+            else -> "$n devices"
         }
-        return "${devices.size} ${if (devices.size == 1) "device" else "devices"}"
     }
 
     /** Minutes in an age line such as "3h ago", "17m ago", "2d ago"; "now ago" and anything unreadable count as 0 / very old. */
