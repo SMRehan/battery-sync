@@ -53,6 +53,8 @@ final class AppModel: ObservableObject {
     private var pruneTimer: Timer?
     private var debounce: Task<Void, Never>?
     private var deviceRefreshRunning = false
+    /// HID battery reader and low-battery notifications (HIDBatteryHooks.swift).
+    private(set) var deviceExtras: MacDeviceExtras?
 
     /// `live: false` builds a model with no Bluetooth, timers or recording (the `--render-preview` boards).
     init(live: Bool = true) {
@@ -86,6 +88,7 @@ final class AppModel: ObservableObject {
             Task { @MainActor in self?.deviceChangeNotified() }
         }
         watcher?.start()
+        deviceExtras = MacDeviceExtras { [weak self] in self?.refreshDevices() }
 
         refreshBattery()
         refreshDevices()
@@ -142,6 +145,7 @@ final class AppModel: ObservableObject {
         remerge()
         deviceRefreshRunning = false
         if history.recordDevices(merged, atMs: Self.nowMs()) > 0 { refreshHistoryStats() }
+        deviceExtras?.devicesUpdated(merged)
         server?.snapshotChanged()
     }
 
@@ -179,6 +183,8 @@ final class AppModel: ObservableObject {
         }
         for d in shown + phoneOnly + otherMacs {
             guard let level = d.device.level else { continue }
+            // Mac-read keyboards, mice and trackpads have their own default-on alerts (HIDBatteryHooks.swift): never twice.
+            if d.phoneSource == nil, d.fromPhone.isEmpty, LowBatteryAlerts.alertsByDefault(d.device) { continue }
             let charging = d.state == "CHARGING" || d.state == "FULL" || d.device.leftCharging == true || d.device.rightCharging == true
             items.append(.init(key: d.device.addr ?? "\(d.device.name)|\(d.device.kind.rawValue)", name: d.device.name, level: level, charging: charging, readingAtMs: d.readingAtMs))
         }

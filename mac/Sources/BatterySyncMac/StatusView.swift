@@ -22,6 +22,7 @@ struct StatusView: View {
             VStack(alignment: .leading, spacing: 14) {
                 Text("battery-sync").font(Brand.titleLarge)
                 if let note = model.link.bluetoothNote { notice(note) }
+                if let extras = model.deviceExtras { HIDPermissionNote(extras: extras) }
                 if let b = model.battery {
                     FillRow(level: b.level, charging: b.charging, family: Brand.family(level: b.level, base: Brand.own), height: 100, radius: 24) {
                         MacBatteryContent(name: model.macName, battery: b)

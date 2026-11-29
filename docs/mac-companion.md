@@ -9,6 +9,7 @@ A background app on the Mac (no menu bar item, no Dock icon) that sends the Mac'
   1. `system_profiler SPBluetoothDataType -json` (every 60 s and on connect/disconnect notifications): per device `device_address`, `device_connected`, `device_minorType`, `device_batteryLevelMain`, `device_batteryLevelLeft`, `device_batteryLevelRight`, `device_batteryLevelCase`. This is where macOS exposes AirPods-style per-part levels.
   2. IORegistry (`BatteryPercent`, `BatteryPercentLeft/Right/Case`, `BatteryPercentSingle`, charging flags) for HID devices that publish them there.
   3. CoreBluetooth Battery Service (0x180F) for BLE devices macOS does not list. Optional; skipped when the system already gave a level.
+  4. HID Battery Strength (`HIDBatteryReader.swift`) for Bluetooth keyboards and mice whose battery macOS shows nowhere (Keychron K-series over Bluetooth Classic is the known case). A device matches when its transport is Bluetooth (Classic or LE) and its HID report descriptor, read from the IORegistry, declares a variable input (else feature) field with Usage Page 0x06 Generic Device Controls, Usage 0x20 Battery Strength and a usable logical range. Vendor and product IDs are never used: the Keychron K6 reports Apple's (0x05AC / 0x024F). The app opens such a device without seizing it, asks for the battery report (`GET_REPORT`, the element value as fallback) when it connects and every 5 minutes, and listens for the value when the device sends it by itself (input value matching on that one usage, so no other input reaches the app). The level is scaled by the logical range to 0–100. These devices join the registry list with `src: "hid"`, kind `OTHER` and minor type Keyboard / Mouse (from the name, the primary usage, then the descriptor's application collections), so the phone shows them under Other devices "From your Mac" with no phone change. Opening a keyboard needs **Input Monitoring**: the first battery device found triggers the system prompt once; while it is not allowed the status window names the device and offers a button to System Settings › Privacy & Security › Input Monitoring. The build signs with the local certificate, so the grant survives rebuilds. `BatterySyncMac --hid-battery [seconds]` logs every reading with a timestamp (also in the system log, category `hid-battery`) to observe how often a device updates.
   Each device: name, address (normalised `AA:BB:CC:DD:EE:FF`, or absent), kind, `level`, `left`/`right`/`case` (absent when unknown), charging flags where known, `readingAtMs`.
 
 ## 2. Transport
@@ -143,6 +144,21 @@ So a Mac that sees the case while the phone only sees left and right fills in th
 - **Pairing.** A pairing request shows a notification (Allow and Deny actions; the app asks for notification permission at first launch) and a floating panel at the top right of the screen with the code, Allow and Deny. Closing the panel denies. "Phone paired" is notified when it worked.
 - **Command line.** `--status` prints the same as the window (running or not, battery, health and cycles, paired phones, last sync, history and ack, the phone and its devices, login item, low notifications) without starting Bluetooth or changing state. `--dump-snapshot` prints the snapshot JSON. `--render-preview <png> [dark] [pair|waiting|unpaired]` renders the window or the panel with sample data (development aid).
 
-## 7. Build order
+## 7. Low-battery notifications on the Mac
+
+The Mac raises a notification ("<name> at <level>%", "Charge it soon.") for the devices it reads, with the phone's accessory rule (`AccessoryLow`): at or under 15 %, once per discharge, re-armed 10 points above the threshold or on charge. On by default for keyboards, mice and trackpads only, since the phone already alerts for the accessories it sees itself. `defaults write com.rehansyed.batterysync.mac lowBatteryAlerts -bool false` turns them off.
+
+The status window's "Notify when a device is low" (section 4c, off by default, its own level) covers everything else: the phone, the devices the phone reports, other Macs, and Mac-read devices that are not keyboards, mice or trackpads. Those three kinds stay with the rule above, so no device is notified twice.
+
+## 8. Later: desktop and Control Center widgets
+
+Not built yet: a WidgetKit extension needs an `.appex` target, which needs full Xcode (this Mac has only the Command Line Tools, and SwiftPM cannot build app extensions). Plan:
+1. Xcode project wrapping the existing SwiftPM package: the app target keeps `BatterySyncMac`, plus a Widget Extension target that links `BatterySyncMacCore`.
+2. Shared data through an App Group container (`group.com.rehansyed.batterysync`): the app writes the latest `SnapshotDocument` JSON there after every refresh and calls `WidgetCenter.shared.reloadTimelines(ofKind:)` when a level changes by a point or more (WidgetKit budgets reloads).
+3. Widgets: small (Mac battery plus the lowest device), medium (Mac plus up to four devices, filled rows per DESIGN.md), and a Control Center control (macOS 26 `ControlWidget`) that shows the lowest device and opens the status window.
+4. Signing: App Groups need a provisioning profile, so the extension cannot use the local self-signed certificate; it needs a free or paid Apple Developer team. Decide that first.
+5. Timeline: one entry per refresh with `.after(15 min)`; the widget never reads IOKit or Bluetooth itself.
+
+## 9. Build order
 
 1. This note and the vectors. 2. `mac/` (SwiftPM, background app with a status window). 3. Shared protocol, merge rule and tests, then the phone's BLE client, **Add Mac** screen and device integration. 4. Optional later: a CI job for the Mac build.

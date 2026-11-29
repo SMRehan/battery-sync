@@ -127,6 +127,7 @@ func printStatus() -> Never {
 let args = CommandLine.arguments
 if args.contains("--dump-snapshot") { dumpSnapshot() }
 if args.contains("--status") { printStatus() }
+if args.contains("--hid-battery") { hidBatteryWatch(arguments: args) }
 if let i = args.firstIndex(of: "--render-preview"), i + 1 < args.count {
     let mode = ["pair", "waiting", "unpaired"].first { args.contains($0) }
     MainActor.assumeIsolated { renderPreview(path: args[i + 1], dark: args.contains("dark"), mode: mode) }
