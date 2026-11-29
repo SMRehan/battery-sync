@@ -41,6 +41,8 @@ data class NotifCell(
     val statWide: String,
     /** Spoken form: "Wireless controller, 12%, low, about 1 h 45 min left". */
     val description: String,
+    /** Its place in [DevicePriority]'s order (just full, low, draining fast, charging, connected, not connected); null derives it from the flags above. */
+    val rank: DevicePriority.Rank? = null,
 ) {
     val low: Boolean get() = !stale && family == DisplayRules.Family.LOW
 
@@ -99,7 +101,8 @@ object NotificationCells {
 
     /**
      * Every listed device ([NotificationRows.listed]) as a cell when it has a level, in the order of
-     * [prioritise]; the others only by name. [clock] formats a time of day ("19:55").
+     * [prioritise]; the others only by name. [clock] formats a time of day ("19:55"). [signals] say when each device reached
+     * 100 % on its charger and its own drain baseline ([DevicePriority]); without them no device is "just full".
      */
     fun build(
         others: List<BatteryState>,
@@ -107,18 +110,19 @@ object NotificationCells {
         clock: (Long) -> String,
         units: DisplayUnits = DisplayUnits(),
         extras: Map<String, CellExtra> = emptyMap(),
+        signals: DevicePriority.Signals = DevicePriority.Signals.NONE,
     ): CellSet {
         val cells = mutableListOf<NotifCell>()
         val noLevel = mutableListOf<String>()
         for (s in NotificationRows.listed(others, nowMs)) {
-            val cell = cellOf(s, nowMs, clock, units, extras[s.deviceId])
+            val cell = cellOf(s, nowMs, clock, units, extras[s.deviceId], signals)
             if (cell != null) cells += cell else noLevel += s.name
         }
         return CellSet(prioritise(cells), noLevel.sorted())
     }
 
     /** A device with no valid level has no cell. */
-    private fun cellOf(s: BatteryState, now: Long, clock: (Long) -> String, units: DisplayUnits, extra: CellExtra?): NotifCell? {
+    private fun cellOf(s: BatteryState, now: Long, clock: (Long) -> String, units: DisplayUnits, extra: CellExtra?, signals: DevicePriority.Signals): NotifCell? {
         val row = NotificationRows.deviceRow(s, now)
         val level = row.level.takeIf { it in 0..100 } ?: return null
         val left = leftMinutes(s, row, now, extra)
@@ -126,9 +130,17 @@ object NotificationCells {
         val wide = statFor(s, row, left, now, clock, units, wide = true)
         val spoken = listOf(s.name, "$level%", wide).filter { it.isNotEmpty() }.joinToString(", ")
             .replace("~", "about ").replace(" · ", ", ")
+        val rank = DevicePriority.rankOf(
+            DevicePriority.Candidate(
+                deviceId = s.deviceId, name = s.name, level = level,
+                low = !row.stale && row.family == DisplayRules.Family.LOW, charging = row.charging && !row.full, stale = row.stale,
+                justFull = DevicePriority.justReachedFull(row.full, signals.fullSinceMs[s.deviceId], now),
+                fastDrain = !row.stale && DevicePriority.isFastDrain(s, now, signals.baselinePctPerHour[s.deviceId]),
+            ),
+        )
         return NotifCell(
             s.deviceId, s.name, s.kind, level, row.family, row.charging, row.stale, row.full, row.showsStripes,
-            DisplayRules.readingMs(s), stat, wide, spoken,
+            DisplayRules.readingMs(s), stat, wide, spoken, rank,
         )
     }
 
@@ -187,26 +199,25 @@ object NotificationCells {
         return ChargeEta.fullText(at, now, approx = false, clock = clock, capital = false)
     }
 
-    /** Group of the priority order: 0 charging or low, 1 the watch, 2 other connected, 3 not connected. */
-    internal fun group(c: NotifCell): Int = when {
-        c.stale -> 3
-        c.needsAttention -> 0
-        c.kind == DeviceKind.WATCH -> 1
-        else -> 2
+    /** The cell as [DevicePriority] sees it; without a stored [NotifCell.rank] the rank follows from the cell's flags. */
+    private fun candidate(c: NotifCell): DevicePriority.Candidate {
+        val r = c.rank
+        return DevicePriority.Candidate(
+            deviceId = c.deviceId, name = c.name, level = c.level,
+            low = r == DevicePriority.Rank.LOW || (r == null && c.low),
+            charging = r == DevicePriority.Rank.CHARGING || (r == null && c.charging && !c.full),
+            stale = r == DevicePriority.Rank.NOT_CONNECTED || (r == null && c.stale),
+            justFull = r == DevicePriority.Rank.JUST_FULL, fastDrain = r == DevicePriority.Rank.DRAINING_FAST,
+            seenMs = c.seenMs,
+        )
     }
 
     /**
-     * The priority order (HANDOVER §6): charging or low first, then the watch, then other connected devices,
-     * each group lowest level first; then the devices not connected, newest first. Ties keep name order. Overflow
-     * drops from the end.
+     * The priority order, the same [DevicePriority] the widgets use: just full on the charger, low, draining fast, charging, other
+     * connected devices (each rank lowest level first), then the devices not connected, newest first. Ties keep name order.
+     * Overflow drops from the end.
      */
-    fun prioritise(cells: List<NotifCell>): List<NotifCell> =
-        cells.sortedWith(
-            compareBy<NotifCell> { group(it) }
-                .thenBy { if (it.stale) 0 else it.level }
-                .thenByDescending { if (it.stale) it.seenMs else 0L }
-                .thenBy { it.name },
-        )
+    fun prioritise(cells: List<NotifCell>): List<NotifCell> = DevicePriority.order(cells, ::candidate)
 
     /**
      * How many cells fit: up to [NotifLayout.maxSlots] slots. A device with no level adds a neutral cell

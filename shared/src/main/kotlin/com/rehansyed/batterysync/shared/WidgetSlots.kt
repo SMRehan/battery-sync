@@ -59,8 +59,10 @@ object WidgetDevices {
  * The slot allocator (HANDOVER.md section 7, "Round 4 density"). Slots per size: 4x1 row 5 (icon over %), 4x2 wide 6 in two
  * columns, 2x3 tall 6 in one column, 2x2 grid 6 in two columns, 2x1 small 2, 1x1 1, pair 2, hero 4 (tile + 3 pills).
  *
- * Order: the phone first while everything fits, then charging or low, the watch, connected devices lowest first, devices
- * not connected last. What gives way when space is short, in order: the phone's current (the sizes without room for it never
+ * Order: [DevicePriority] (just full on the charger, low, draining fast, charging, other connected lowest first, not connected),
+ * the same list the notification uses. The host phone has the lowest priority of all ([DevicePriority.comparator] puts it last): with
+ * [PhonePolicy.WHEN_ROOM] it is drawn (first, as the widgets always did, and the hero's tile) only while everything fits and is the first
+ * thing dropped when slots are short; [PhonePolicy.ALWAYS] keeps it. What gives way when space is short, in order: the phone's current (the sizes without room for it never
  * draw it, see [WidgetCurrentRule]), the phone (its level is in the status bar), split earbuds fall back to combined in
  * that widget, the last slot becomes "+N". A split earbuds group is never cut to fewer parts. Small widgets (1x1, 2x1) show
  * other devices rather than the phone whenever another device exists and have no "+N". [PhonePolicy.ALWAYS] keeps the phone
@@ -102,19 +104,20 @@ object WidgetSlots {
         size: WidgetSizeClass,
         settings: WidgetSettings = WidgetSettings(),
         rowSlots: Int = MAX_ROW_SLOTS,
+        signals: DevicePriority.Signals = DevicePriority.Signals.NONE,
     ): WidgetPlan {
         val geo = geometry(size, rowSlots)
         val chosen = WidgetDevices.filter(states, settings.devices)
         // The 2x1 pair is "phone and watch" by definition: the phone keeps its square unless the widget says Never.
         val policy = if (size == WidgetSizeClass.PAIR && settings.phone == PhonePolicy.WHEN_ROOM) PhonePolicy.ALWAYS else settings.phone
-        val combined = items(WidgetRows.build(chosen, nowMs, lowLevel, EarbudsMode.COMBINED), geo, size)
+        val combined = items(WidgetRows.build(chosen, nowMs, lowLevel, EarbudsMode.COMBINED), geo, size, nowMs, signals)
         val phone = combined.first?.takeUnless { policy == PhonePolicy.NEVER }
         val smallRule = (size == WidgetSizeClass.ONE || size == WidgetSizeClass.SMALL) && policy == PhonePolicy.WHEN_ROOM
         val noMore = size == WidgetSizeClass.ONE || size == WidgetSizeClass.SMALL || size == WidgetSizeClass.PAIR
 
         var fellBack = false
         if (settings.earbuds == EarbudsMode.SPLIT && geo.splits) {
-            val split = items(WidgetRows.build(chosen, nowMs, lowLevel, EarbudsMode.SPLIT), geo, size).second
+            val split = items(WidgetRows.build(chosen, nowMs, lowLevel, EarbudsMode.SPLIT), geo, size, nowMs, signals).second
             if (split.any { it.cell is WidgetCell.Split }) {
                 // Phone and split earbuds, then the phone dropped; ALWAYS never drops it.
                 val placed = (if (phone != null && !smallRule) place(listOf(phone) + split, geo) else null)
@@ -130,37 +133,43 @@ object WidgetSlots {
 
     // ---- internals ---------------------------------------------------------------------------------------------------
 
-    private class Item(val cell: WidgetCell, val span: Int, val rank: Int, val level: Int)
+    private class Item(val cell: WidgetCell, val span: Int, val candidate: DevicePriority.Candidate?)
 
     private val PART_ORDER = listOf(WidgetPart.LEFT, WidgetPart.CASE, WidgetPart.RIGHT)
 
-    /** The phone's item (or null) and the other items in priority order. */
-    private fun items(rows: List<WidgetRow>, geo: WidgetGeometry, size: WidgetSizeClass): Pair<Item?, List<Item>> {
+    /** The phone's item (or null) and the other items in [DevicePriority] order. */
+    private fun items(rows: List<WidgetRow>, geo: WidgetGeometry, size: WidgetSizeClass, nowMs: Long, signals: DevicePriority.Signals): Pair<Item?, List<Item>> {
         val phoneRow = rows.firstOrNull { it.kind == DeviceKind.PHONE && it.part == WidgetPart.WHOLE }
         val rest = rows.filter { it !== phoneRow }
         val out = ArrayList<Item>()
         val done = HashSet<String>()
         for (r in rest) {
-            if (!r.grouped) { out += single(r); continue }
+            if (!r.grouped) { out += single(r, nowMs, signals); continue }
             if (!done.add(r.deviceId)) continue
             val parts = rest.filter { it.grouped && it.deviceId == r.deviceId }.sortedBy { PART_ORDER.indexOf(it.part) }
-            out += if (parts.size >= 2) Item(WidgetCell.Split(r.deviceId, r.name, parts), geo.splitSpan, rank(parts), parts.minOf { it.level }) else single(parts.single())
+            out += if (parts.size >= 2) Item(WidgetCell.Split(r.deviceId, r.name, parts), geo.splitSpan, candidate(parts, nowMs, signals)) else single(parts.single(), nowMs, signals)
         }
-        // Stable: ties keep the display order of WidgetRows.
-        var sorted = out.sortedWith(compareBy({ it.rank }, { it.level }))
+        var sorted = DevicePriority.order(out) { it.candidate!! }
         // The 2x1 pair is phone and watch: the watch before anything else.
         if (size == WidgetSizeClass.PAIR) sorted = sorted.sortedBy { if ((it.cell as? WidgetCell.Single)?.row?.kind == DeviceKind.WATCH) 0 else 1 }
-        return phoneRow?.let(::single) to sorted
+        return phoneRow?.let { single(it, nowMs, signals) } to sorted
     }
 
-    private fun single(r: WidgetRow) = Item(WidgetCell.Single(r), 1, rank(listOf(r)), r.level)
+    private fun single(r: WidgetRow, nowMs: Long, signals: DevicePriority.Signals) = Item(WidgetCell.Single(r), 1, candidate(listOf(r), nowMs, signals))
 
-    /** 0 charging or low, 1 the watch, 2 connected, 3 not connected (earbuds in their case, nearby): the notification's order. */
-    private fun rank(rows: List<WidgetRow>): Int = when {
-        rows.any { it.status == WidgetStatus.CHARGING || it.status == WidgetStatus.LOW || it.family == DisplayRules.Family.LOW } -> 0
-        rows.first().kind == DeviceKind.WATCH -> 1
-        rows.all { it.status == WidgetStatus.NOT_CONNECTED || it.status == WidgetStatus.IN_CASE || it.status == WidgetStatus.NEARBY } -> 3
-        else -> 2
+    /** How [DevicePriority] sees the rows of one device (one row, or the parts of a split earbuds group). */
+    private fun candidate(rows: List<WidgetRow>, nowMs: Long, signals: DevicePriority.Signals): DevicePriority.Candidate {
+        val first = rows.first()
+        val away = rows.all { it.status == WidgetStatus.NOT_CONNECTED || it.status == WidgetStatus.IN_CASE || it.status == WidgetStatus.NEARBY }
+        return DevicePriority.Candidate(
+            deviceId = first.deviceId, name = first.name, level = rows.minOf { it.level },
+            low = rows.any { it.status == WidgetStatus.LOW || it.family == DisplayRules.Family.LOW },
+            charging = rows.any { it.status == WidgetStatus.CHARGING && !it.full },
+            stale = away, host = first.kind == DeviceKind.PHONE && first.deviceId == "phone",
+            justFull = DevicePriority.justReachedFull(rows.any { it.full }, signals.fullSinceMs[first.deviceId], nowMs),
+            fastDrain = !away && DevicePriority.isFastDrain(first.state, nowMs, signals.baselinePctPerHour[first.deviceId]),
+            seenMs = DisplayRules.readingMs(first.state),
+        )
     }
 
     /** The items a widget shows once split earbuds are off the table (all one slot each), with "+N" when they still do not fit. */
@@ -176,7 +185,7 @@ object WidgetSlots {
         if (items.size <= cap) return items
         if (noMore || cap < 2) return items.take(cap)
         val hidden = items.drop(cap - 1).mapNotNull { (it.cell as? WidgetCell.Single)?.row }
-        return items.take(cap - 1) + Item(WidgetCell.More(hidden), 1, 4, 0)
+        return items.take(cap - 1) + Item(WidgetCell.More(hidden), 1, null)
     }
 
     /**

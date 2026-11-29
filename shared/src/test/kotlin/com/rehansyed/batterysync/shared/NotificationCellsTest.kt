@@ -117,7 +117,7 @@ class NotificationCellsTest {
 
     // ---- priority ----
 
-    @Test fun priorityIsChargingOrLowThenWatchThenConnectedLowestFirstThenNotConnectedNewestFirst() {
+    @Test fun priorityIsLowThenChargingThenConnectedLowestFirstThenNotConnectedNewestFirst() {
         val order = set(
             dev("stale3h", 47, connected = false, ageMs = 3 * hour),
             dev("o90", 90),
@@ -127,13 +127,29 @@ class NotificationCellsTest {
             dev("chg50", 50, charge = ChargeState.CHARGING),
             dev("low12", 12),
         ).cells.map { it.deviceId }
-        assertEquals(listOf("low12", "chg50", "watch", "o30", "o90", "stale1h", "stale3h"), order)
+        assertEquals(listOf("low12", "chg50", "o30", "watch", "o90", "stale1h", "stale3h"), order)
     }
 
-    @Test fun aFullDeviceOnItsChargerDoesNotJumpTheQueue() {
-        val order = set(dev("watch", 100, DeviceKind.WATCH, charge = ChargeState.FULL), dev("o30", 30), dev("o10", 10, charge = ChargeState.CHARGING))
-            .cells.map { it.deviceId }
-        assertEquals(listOf("o10", "watch", "o30"), order)
+    @Test fun aFullDeviceOnItsChargerDoesNotJumpTheQueueUnlessItJustGotThere() {
+        val full = dev("watch", 100, DeviceKind.WATCH, charge = ChargeState.FULL)
+        val order = set(full, dev("o30", 30), dev("o10", 10, charge = ChargeState.CHARGING)).cells.map { it.deviceId }
+        assertEquals(listOf("o10", "o30", "watch"), order)
+        // The same list with the watch known to have hit 100 % ten minutes ago: the unplug nudge puts it first.
+        val signals = DevicePriority.Signals(fullSinceMs = mapOf("watch" to now - 10 * 60_000L))
+        val nudged = NotificationCells.build(listOf(full, dev("o30", 30), dev("o10", 10, charge = ChargeState.CHARGING)), now, clock, signals = signals)
+        assertEquals(listOf("watch", "o10", "o30"), nudged.cells.map { it.deviceId })
+        assertEquals(DevicePriority.Rank.JUST_FULL, nudged.cells.first().rank)
+    }
+
+    @Test fun theNotificationAndTheWidgetsShareOneOrderFunction() {
+        val a = dev("a", 40)
+        val low = dev("low", 9)
+        val fast = dev("fast", 60).copy(drainPctPerHour = -20.0, rateAtMs = now)
+        val chg = dev("chg", 30, charge = ChargeState.CHARGING)
+        val states = listOf(a, low, fast, chg)
+        val cells = set(*states.toTypedArray()).cells.map { it.deviceId }
+        assertEquals(DevicePriority.orderStates(states, now).map { it.deviceId }, cells)
+        assertEquals(listOf("low", "fast", "chg", "a"), cells)
     }
 
     @Test fun aChargingWatchIsInTheFirstGroupAndALowStaleDeviceIsNot() {

@@ -10,7 +10,9 @@ import android.view.View
 import android.widget.RemoteViews
 import com.rehansyed.batterysync.R
 import com.rehansyed.batterysync.shared.BatteryState
+import com.rehansyed.batterysync.shared.ConnectionSource
 import com.rehansyed.batterysync.shared.DeviceKind
+import com.rehansyed.batterysync.shared.DevicePriority
 import com.rehansyed.batterysync.shared.DisplayRules
 import com.rehansyed.batterysync.shared.DisplayRules.Family
 import com.rehansyed.batterysync.shared.DisplayUnits
@@ -22,6 +24,7 @@ import com.rehansyed.batterysync.shared.WidgetPercentFit
 import com.rehansyed.batterysync.shared.WidgetPlaced
 import com.rehansyed.batterysync.shared.WidgetPlan
 import com.rehansyed.batterysync.shared.WidgetRow
+import com.rehansyed.batterysync.shared.WidgetSourceFit
 import com.rehansyed.batterysync.shared.WidgetSettings
 import com.rehansyed.batterysync.shared.WidgetSizeClass
 import com.rehansyed.batterysync.shared.WidgetSlots
@@ -71,9 +74,10 @@ internal object WidgetRenderer {
         ctx: Context, kind: WidgetKind, states: List<BatteryState>, lowLevel: Int = DisplayRules.DEFAULT_LOW_LEVEL,
         settings: WidgetSettings = WidgetSettings(), widthDp: Int? = null, now: Long = System.currentTimeMillis(),
         forceRowPills: Int? = null, units: DisplayUnits = DisplayUnits(),
+        signals: DevicePriority.Signals = DevicePriority.Signals.NONE,
     ): RemoteViews {
         val b = Binder(ctx, WidgetPalette(ctx), now, units, kind, widthDp)
-        fun plan(rowSlots: Int = WidgetSlots.MAX_ROW_SLOTS) = WidgetSlots.plan(states, now, lowLevel, kind.sizeClass, settings, rowSlots)
+        fun plan(rowSlots: Int = WidgetSlots.MAX_ROW_SLOTS) = WidgetSlots.plan(states, now, lowLevel, kind.sizeClass, settings, rowSlots, signals)
         if (kind == WidgetKind.ROW) return rowWidget(ctx, b, ::plan, widthDp, forceRowPills)
         val plan = plan()
         if (plan.isEmpty) return empty(ctx)
@@ -201,6 +205,7 @@ internal object WidgetRenderer {
             // At the largest text size the alias goes and the percentage stays; the current is already gone by then.
             val nameShown = showName && !bigText
             if (!nameShown) fitPercent(rv, row, span, paddingDp = 22f, iconDp = 28f)
+            sourceGlyph(rv, row, cardRoomDp(span, paddingDp = 22f, iconDp = 28f))
             if (nameShown || current != null) {
                 rv.setViewVisibility(R.id.wp_text, View.VISIBLE)
                 rv.setTextViewText(R.id.wp_name, row.name)
@@ -227,6 +232,7 @@ internal object WidgetRenderer {
             val rv = RemoteViews(ctx.packageName, R.layout.widget_cell_two)
             bindCommon(rv, row)
             fitPercent(rv, row, span, paddingDp = 20f, iconDp = 26f)
+            sourceGlyph(rv, row, cardRoomDp(span, paddingDp = 20f, iconDp = 26f))
             rv.setTextViewText(R.id.wp_pct, "${row.level}%")
             palette.set(rv, R.id.wp_pct, "setTextColor", palette.roles(row.family).content)
             return rv
@@ -244,6 +250,8 @@ internal object WidgetRenderer {
                 rv.setTextViewText(R.id.wp_name, WidgetText.typeLabel(ctx, row))
                 palette.set(rv, R.id.wp_name, "setTextColor", palette.roles(row.family).content)
             } else rv.setViewVisibility(R.id.wp_name, View.GONE)
+            // The top row has room beside the icon unless the text is at its largest.
+            sourceGlyph(rv, row, if (bigText) -1f else null)
             return rv
         }
 
@@ -255,6 +263,7 @@ internal object WidgetRenderer {
             rv.setTextViewText(R.id.wp_pct, "${row.level}%")
             rv.setTextViewText(R.id.wp_name, row.name)
             rv.setTextViewText(R.id.wp_line, WidgetText.status(ctx, row, now))
+            sourceGlyph(rv, row, null)
             palette.set(rv, R.id.wp_pct, "setTextColor", c)
             palette.set(rv, R.id.wp_name, "setTextColor", c)
             palette.set(rv, R.id.wp_line, "setTextColor", c)
@@ -312,6 +321,29 @@ internal object WidgetRenderer {
             return rv
         }
 
+        /**
+         * The room [WidgetSourceFit] measures for a card of [span] slots on this widget: its width less padding and icon (what is left for the text),
+         * or null when the card is wide and measured by nothing (the glyph is then drawn).
+         */
+        private fun cardRoomDp(span: Int, paddingDp: Float, iconDp: Float): Float? = when (kind) {
+            WidgetKind.GRID, WidgetKind.WIDE -> gridCardDp(span) - paddingDp - iconDp
+            WidgetKind.TALL -> (widthDp ?: 0).takeIf { it > 0 }?.let { it - 12f - paddingDp - iconDp }
+            else -> null
+        }
+
+        /**
+         * The connection-source glyph ([ConnectionSource]), a 10dp mark that [WidgetSourceFit] drops before the percentage shrinks
+         * or the icon goes. [roomDp] is the room for the text (null: not measured, drawn; negative: never drawn).
+         */
+        private fun sourceGlyph(rv: RemoteViews, row: WidgetRow, roomDp: Float?) {
+            if (roomDp != null && roomDp < 0f) return
+            if (!WidgetSourceFit.shows(row.source, row.level, roomDp, fontScale)) return
+            val glyph = row.source.glyph ?: return
+            rv.setViewVisibility(R.id.wp_source, View.VISIBLE)
+            rv.setImageViewResource(R.id.wp_source, sourceRes(glyph))
+            palette.set(rv, R.id.wp_source, "setColorFilter", palette.roles(row.family).content)
+        }
+
         /** Fill, track, icon, badge and the phone's current (on sizes that draw it). No tap target and no description here: the widget has one of each. */
         private fun bindCommon(rv: RemoteViews, row: WidgetRow) {
             val roles = palette.roles(row.family)
@@ -352,6 +384,13 @@ internal object WidgetRenderer {
         Family.ACCESSORY -> if (charging) R.drawable.widget_fill_accessory_chg else R.drawable.widget_fill_accessory
         Family.LOW -> if (charging) R.drawable.widget_fill_low_chg else R.drawable.widget_fill_low
         Family.STALE -> if (charging) R.drawable.widget_fill_stale_chg else R.drawable.widget_fill_stale
+    }
+
+    private fun sourceRes(g: ConnectionSource.Glyph): Int = when (g) {
+        ConnectionSource.Glyph.BLUETOOTH -> R.drawable.ic_src_bluetooth
+        ConnectionSource.Glyph.WATCH -> R.drawable.ic_src_watch
+        ConnectionSource.Glyph.LAPTOP -> R.drawable.ic_src_laptop
+        ConnectionSource.Glyph.HOME -> R.drawable.ic_src_home
     }
 
     private fun iconRes(row: WidgetRow): Int = when {
@@ -457,11 +496,12 @@ internal object WidgetText {
     }
 
     /** One description per card: "Pixel Buds, 58%, Left 64% · Right 58% · Case 41%". */
-    fun description(ctx: Context, row: WidgetRow, now: Long): String = "${row.name}, ${row.level}%, ${line(ctx, row, now)}"
+    fun description(ctx: Context, row: WidgetRow, now: Long): String =
+        "${row.name}, ${row.level}%, ${line(ctx, row, now)}" + (row.source.label?.let { ", $it" } ?: "")
 
     /** A split earbuds slot: "Buds: Left 64%, Case 41% charging, Right 58%". */
     fun splitDescription(ctx: Context, cell: WidgetCell.Split): String =
-        cell.name + ": " + cell.parts.joinToString(", ") { r ->
+        cell.name + (cell.parts.firstOrNull()?.source?.label?.let { " ($it)" } ?: "") + ": " + cell.parts.joinToString(", ") { r ->
             "${typeLabelShort(ctx, r)} ${r.level}%" + when {
                 r.status != WidgetStatus.CHARGING -> ""
                 r.full -> " " + ctx.getString(R.string.widget_line_charged).lowercase()

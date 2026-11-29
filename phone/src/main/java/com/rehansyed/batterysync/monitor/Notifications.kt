@@ -19,6 +19,7 @@ import com.rehansyed.batterysync.R
 import com.rehansyed.batterysync.shared.BatteryState
 import com.rehansyed.batterysync.shared.CellExtra
 import com.rehansyed.batterysync.shared.CellPlan
+import com.rehansyed.batterysync.shared.ChargeDisplay
 import com.rehansyed.batterysync.shared.ChargingFill
 import com.rehansyed.batterysync.shared.DeviceKind
 import com.rehansyed.batterysync.shared.DisplayRules
@@ -85,7 +86,20 @@ data class NotifModel(
 )
 
 /** The phone's state as the status-bar small icon shows it. Accessories never change it. */
-enum class PhoneState { NORMAL, CHARGING, LOW }
+enum class PhoneState {
+    NORMAL, CHARGING, LOW,
+
+    /** On the charger and full ([ChargeDisplay.Kind.FULL_ON_CHARGER]): the small icon carries the plug, not the bolt. */
+    FULL,
+}
+
+/** The status-bar small icon for [state]. A pure choice of the phone's state, so the icon only swaps when the state changes. */
+internal fun smallIconFor(state: PhoneState): Int = when (state) {
+    PhoneState.FULL -> R.drawable.ic_stat_phone_full
+    PhoneState.CHARGING -> R.drawable.ic_stat_phone_charging
+    PhoneState.LOW -> R.drawable.ic_stat_phone_low
+    PhoneState.NORMAL -> R.drawable.ic_stat_phone
+}
 
 /**
  * One silent ongoing notification (the foreground service) plus short heads-up alerts that
@@ -186,9 +200,10 @@ object Notifications {
         units: DisplayUnits = DisplayUnits(),
         fullApprox: Boolean = true,
         cellExtras: Map<String, CellExtra> = emptyMap(),
+        signals: com.rehansyed.batterysync.shared.DevicePriority.Signals = com.rehansyed.batterysync.shared.DevicePriority.Signals.NONE,
     ): NotifModel {
         val rows = NotificationRows.build(others, nowMs)
-        val cells = NotificationCells.plan(NotificationCells.build(others, nowMs, ::time, units, cellExtras), layout)
+        val cells = NotificationCells.plan(NotificationCells.build(others, nowMs, ::time, units, cellExtras, signals), layout)
         val charging = phone != null && DisplayRules.displayCharging(phone, nowMs)
         val alarm = alarmLevel?.takeIf { phone != null && charging && it > phone.level }
         // The reading's countdown, moved on to now (the notification can be rebuilt between readings).
@@ -225,6 +240,7 @@ object Notifications {
             minimizedTitle = NotificationText.minimizedTitle(phone?.level, charging, low, minutes, target, alarm, fullEtaMs, nowMs, markClock, certainty, fullApprox),
             subText = if (charging) NotificationText.chargingSubText(rows, fullEtaMs, fullApprox, nowMs, ::time) else NotificationText.minimizedSubText(rows),
             phoneState = when {
+                charging && phone != null && ChargeDisplay.of(phone, nowMs) == ChargeDisplay.Kind.FULL_ON_CHARGER -> PhoneState.FULL
                 charging -> PhoneState.CHARGING
                 low -> PhoneState.LOW
                 else -> PhoneState.NORMAL
@@ -255,20 +271,17 @@ object Notifications {
         units: DisplayUnits = DisplayUnits(),
         fullApprox: Boolean = true,
         cellExtras: Map<String, CellExtra> = emptyMap(),
+        signals: com.rehansyed.batterysync.shared.DevicePriority.Signals = com.rehansyed.batterysync.shared.DevicePriority.Signals.NONE,
     ): Notification {
         if (hiddenUntilMs > nowMs) return hidden(context, hiddenUntilMs)
         val m = model(
             phone, others, prediction, alarmLevel, nowMs, fullEtaMs, history,
             NotifLayout.forFontScale(context.resources.configuration.fontScale), certainty, NotificationMeasure(context), units, fullApprox,
-            cellExtras,
+            cellExtras, signals,
         )
         val level = phone?.level
         // Static monochrome icon chosen by the phone's state; it only differs (so only swaps) when that state changes.
-        val smallIcon = when (m.phoneState) {
-            PhoneState.CHARGING -> R.drawable.ic_stat_phone_charging
-            PhoneState.LOW -> R.drawable.ic_stat_phone_low
-            PhoneState.NORMAL -> R.drawable.ic_stat_phone
-        }
+        val smallIcon = smallIconFor(m.phoneState)
         val plan = if (phone == null) LiveNotification.plan(LiveMode.OFF, false, Build.VERSION.SDK_INT, false)
         else LiveNotification.plan(liveMode, m.charging, Build.VERSION.SDK_INT, canPostPromoted(context))
         val b = Notification.Builder(context, CHANNEL_STATUS)

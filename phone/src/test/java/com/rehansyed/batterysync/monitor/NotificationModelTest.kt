@@ -1,5 +1,6 @@
 package com.rehansyed.batterysync.monitor
 
+import com.rehansyed.batterysync.R
 import com.rehansyed.batterysync.shared.BatteryState
 import com.rehansyed.batterysync.shared.ChargeState
 import com.rehansyed.batterysync.shared.DeviceKind
@@ -30,8 +31,8 @@ class NotificationModelTest {
         assertEquals(2, m.cells.columns)
         // The header and collapsed line count connected devices.
         assertEquals("4 devices", m.collapsedText)
-        // The watch comes before the others.
-        assertEquals("b", m.cells.cells.first().deviceId)
+        // The shared priority (DevicePriority): the watch is an ordinary connected device, so the lowest level comes first.
+        assertEquals("a", m.cells.cells.first().deviceId)
     }
 
     @Test fun largeTextTrimsTheStatsAndTheCells() {
@@ -55,5 +56,19 @@ class NotificationModelTest {
         val m = model(emptyList())
         assertTrue(m.cells.isEmpty)
         assertEquals("No other devices yet", m.collapsedText)
+    }
+
+    @Test fun theSmallIconIsThePlugAtOneHundredOnTheChargerAndTheBoltBelow() {
+        fun state(p: BatteryState) = Notifications.model(p, emptyList(), null, null, now, layout = NotifLayout.forFontScale(1f)).phoneState
+        assertEquals(PhoneState.NORMAL, state(phone))
+        assertEquals(PhoneState.CHARGING, state(phone.copy(chargeState = ChargeState.CHARGING)))
+        assertEquals(PhoneState.CHARGING, state(phone.copy(level = 99, chargeState = ChargeState.CHARGING)))
+        assertEquals(PhoneState.FULL, state(phone.copy(level = 100, chargeState = ChargeState.CHARGING)))
+        assertEquals(PhoneState.FULL, state(phone.copy(level = 100, chargeState = ChargeState.FULL)))
+        assertEquals(PhoneState.NORMAL, state(phone.copy(level = 100, chargeState = ChargeState.DISCHARGING)))
+        // One icon per state, so it only swaps when the state changes.
+        assertEquals(PhoneState.values().size, PhoneState.values().map { smallIconFor(it) }.toSet().size)
+        assertEquals(R.drawable.ic_stat_phone_full, smallIconFor(PhoneState.FULL))
+        assertEquals(R.drawable.ic_stat_phone_charging, smallIconFor(PhoneState.CHARGING))
     }
 }

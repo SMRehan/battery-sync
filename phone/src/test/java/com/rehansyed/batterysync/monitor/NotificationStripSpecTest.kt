@@ -60,4 +60,16 @@ class NotificationStripSpecTest {
         assertTrue(spec.charging.isEmpty())
         assertFalse(spec.chips)
     }
+
+    @Test fun theNotificationKeepsTheScreenStripButDrawsNoScreenBandInThePlot() {
+        val spec = NotificationStrip.spec(listOf(s(60, 90, screen = true), s(50, 88, screen = true), s(40, 86, screen = true), s(10, 83, screen = false)), now, 80, null, null, false)
+        // The "Screen" strip stays, with its spans; the plot gets no band.
+        assertTrue(spec.showScreenStrip)
+        assertEquals(1, spec.screenOn.size)
+        assertFalse(spec.layout.plotScreenBand)
+        assertFalse(NotificationStrip.layout(true).plotScreenBand)
+        assertFalse(com.rehansyed.batterysync.ui.LevelChartLayout.HISTORY.plotScreenBand)
+        // The strip's room under the plot stays.
+        assertTrue(spec.layout.bottomDp > NotificationStrip.layout(false).bottomDp - 1f)
+    }
 }

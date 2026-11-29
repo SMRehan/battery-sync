@@ -17,6 +17,8 @@ enum class WidgetStatus { NONE, CHARGING, LOW, NOT_CONNECTED, IN_CASE, NEARBY }
  *   its own charging flag is true ([BudsPartFill]); never at 100 %.
  * @property grouped One part (Left, Case or Right) of an earbuds device drawn in [EarbudsMode.SPLIT]: its rows sit
  *   together in physical order and the slot budget treats them as one group ([WidgetSlots]).
+ * @property source Where this device's reading reaches the phone from ([ConnectionSource]): the renderer draws its glyph and
+ *   speaks it in the description when the cell has room.
  */
 data class WidgetRow(
     val deviceId: String,
@@ -37,6 +39,7 @@ data class WidgetRow(
     val currentMa: Int? = null,
     val voltageMv: Int? = null,
     val grouped: Boolean = false,
+    val source: ConnectionSource = ConnectionSource.DirectBluetooth,
 ) {
     /** Unique per row: a device id, plus the part for split earbuds. */
     val rowId: String get() = if (part == WidgetPart.WHOLE) deviceId else "$deviceId#${part.name}"
@@ -63,6 +66,7 @@ object WidgetRows {
         earbuds: EarbudsMode = EarbudsMode.COMBINED,
     ): List<WidgetRow> {
         val candidates = states.flatMap { expand(it, lowLevel, nowMs, earbuds) }
+        val macName = ConnectionSource.macNameOf(states)
         // Order with the shared rule by giving every row a state of its own.
         val synthetic = candidates.associateBy { it.rowId }
         val ordered = DisplayRules.order(candidates.map { it.state.copy(deviceId = it.rowId) }, nowMs)
@@ -99,6 +103,7 @@ object WidgetRows {
                 full = full,
                 ageMs = DisplayRules.ageMs(s, nowMs), showsAge = DisplayRules.showsAge(s, nowMs),
                 left = c.left, right = c.right, case = c.case, state = c.state, stripes = stripes, grouped = c.grouped,
+                source = ConnectionSource.of(c.state, macName),
                 // The phone's own current, on a live reading only (same freshness rule as the phone card); never 0.
                 currentMa = if (c.kind == DeviceKind.PHONE && c.part == WidgetPart.WHOLE && !DisplayRules.isStale(s, nowMs)) s.currentMa?.takeIf { it != 0 } else null,
                 voltageMv = if (c.kind == DeviceKind.PHONE && c.part == WidgetPart.WHOLE) s.voltageMv else null,

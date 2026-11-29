@@ -45,13 +45,15 @@ object NotificationStrip {
     private const val MAX_POINTS = 240
 
     /** The small layout: no x ticks, value labels or chips; compact fonts, strips and gutter. */
-    private fun layout(screenStrip: Boolean) = LevelChartLayout(
+    internal fun layout(screenStrip: Boolean) = LevelChartLayout(
         leftDp = 38f, rightDp = 6f, topDp = 4f,
         // Room under the plot for the strips: offset 4 + 5 + (gap 4 + 5) + 1.
         bottomDp = if (screenStrip) 23f else 14f,
         axisSp = 9f, stripSp = 9f, stripDp = 5f, stripGapDp = 4f, stripOffsetDp = 4f,
         // The plot is ~13 dp tall: three y labels (100 / 50 / 0) would overlap, the grid lines carry the scale.
         gridLabels = false, xTicks = false, valueLabels = false,
+        // Screen-on is shown only in the "Screen" strip under the plot, never as a band inside the plot.
+        plotScreenBand = false,
     )
 
     /**

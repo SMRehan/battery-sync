@@ -121,21 +121,22 @@ class WidgetSlotsTest {
         assertEquals(listOf(listOf(1, 1), listOf(1, 1), listOf(1, 1)), p.rowSizes())
     }
 
-    @Test fun orderIsChargingOrLowThenWatchThenConnectedLowestFirst() {
+    @Test fun orderIsLowThenChargingThenConnectedLowestFirst() {
         val p = plan(
             dev("hi", 90), dev("mid", 50), dev("watch", 70, DeviceKind.WATCH), dev("chg", 95, charging = true), dev("crit", 8),
             size = WidgetSizeClass.TALL,
         )
-        // Charging and low first (lower level first), then the watch, then the rest from the lowest.
-        assertEquals(listOf("crit", "chg", "watch", "mid", "hi"), p.shape())
+        // Low first, then charging, then the rest from the lowest level (the watch is no longer special).
+        assertEquals(listOf("crit", "chg", "mid", "watch", "hi"), p.shape())
     }
 
     // ---- small widgets ----------------------------------------------------------------------------------------------------
 
     @Test fun smallWidgetsShowOtherDevicesRatherThanThePhone() {
         val s = arrayOf(phone(), dev("watch", 70, DeviceKind.WATCH), dev("a", 40), dev("b", 50))
-        assertEquals(listOf("watch", "a"), plan(*s, size = WidgetSizeClass.SMALL).shape())
-        assertEquals(listOf("watch"), plan(*s, size = WidgetSizeClass.ONE).shape())
+        // The watch is an ordinary connected device now: lowest level first.
+        assertEquals(listOf("a", "b"), plan(*s, size = WidgetSizeClass.SMALL).shape())
+        assertEquals(listOf("a"), plan(*s, size = WidgetSizeClass.ONE).shape())
     }
 
     @Test fun smallWidgetsHaveNoPlusNAndFallBackToThePhoneAlone() {
@@ -155,8 +156,8 @@ class WidgetSlotsTest {
         // Phone + watch + pad + buds (case charging).
         val s = arrayOf(phone(), dev("watch", 70, DeviceKind.WATCH), dev("pad", 40), buds(cc = true))
         val wide = plan(*s, size = WidgetSizeClass.WIDE, settings = split)
-        // Phone first; the pair spans its own row, so the watch moves up beside the phone and the pad follows.
-        assertEquals(listOf("phone", "watch", "buds*", "pad"), wide.shape())
+        // Phone first; the pair (charging case) spans its own row, so the pad moves up beside the phone and the watch follows.
+        assertEquals(listOf("phone", "pad", "buds*", "watch"), wide.shape())
         assertEquals(listOf(listOf(1, 1), listOf(2), listOf(1)), wide.rowSizes())
         val split0 = wide.cells.first { it is WidgetCell.Split } as WidgetCell.Split
         assertEquals(listOf(WidgetPart.LEFT, WidgetPart.CASE, WidgetPart.RIGHT), split0.parts.map { it.part })
@@ -165,7 +166,7 @@ class WidgetSlotsTest {
         assertFalse(wide.splitFellBack)
         // The tall column keeps the split in one slot.
         val tall = plan(*s, size = WidgetSizeClass.TALL, settings = split)
-        assertEquals(listOf("phone", "buds*", "watch", "pad"), tall.shape())
+        assertEquals(listOf("phone", "buds*", "pad", "watch"), tall.shape())
         assertEquals(listOf(listOf(1), listOf(1), listOf(1), listOf(1)), tall.rowSizes())
     }
 
@@ -233,7 +234,7 @@ class WidgetSlotsTest {
         assertEquals(listOf(2), alone.rows.single().map { it.span })
         // With another device in front of it the pair would need 3 slots: both draw, buds combined.
         val withWatch = plan(dev("watch", 70, DeviceKind.WATCH), buds(), size = WidgetSizeClass.SMALL, settings = split)
-        assertEquals(listOf("watch", "buds"), withWatch.shape())
+        assertEquals(listOf("buds", "watch"), withWatch.shape())
         assertTrue(withWatch.splitFellBack)
         // 1x1 never splits.
         assertEquals(listOf("buds"), plan(buds(), size = WidgetSizeClass.ONE, settings = split).shape())
@@ -359,5 +360,49 @@ class WidgetSlotsTest {
         // The plan has no per-cell action at all: a cell is data only (device rows), the widget root carries the one tap.
         val p = plan(phone(), *others(3).toTypedArray(), size = WidgetSizeClass.WIDE)
         assertTrue(p.cells.all { it is WidgetCell.Single || it is WidgetCell.Split || it is WidgetCell.More })
+    }
+
+    // ---- smart priority ------------------------------------------------------------------------------------------------------
+
+    private fun planWith(signals: DevicePriority.Signals, vararg s: BatteryState, size: WidgetSizeClass = WidgetSizeClass.TALL, settings: WidgetSettings = WidgetSettings()) =
+        WidgetSlots.plan(s.toList(), now, low, size, settings, WidgetSlots.MAX_ROW_SLOTS, signals)
+
+    @Test fun widgetsFollowTheSharedPriorityWithEveryClassPresent() {
+        val fast = dev("fast", 80, DeviceKind.WATCH).copy(drainPctPerHour = -30.0, rateAtMs = now)
+        val s = arrayOf(
+            dev("plain", 60), dev("chg", 40, charging = true), fast, dev("lowdev", 9),
+            dev("fullpad", 100).copy(chargeState = ChargeState.FULL),
+        )
+        val signals = DevicePriority.Signals(fullSinceMs = mapOf("fullpad" to now - 5 * min))
+        assertEquals(listOf("fullpad", "lowdev", "fast", "chg", "plain"), planWith(signals, *s).shape())
+        // After the 30 minute window the charged device is an ordinary connected one (level 100, so last).
+        val later = DevicePriority.Signals(fullSinceMs = mapOf("fullpad" to now - 30 * min))
+        assertEquals(listOf("lowdev", "fast", "chg", "plain", "fullpad"), planWith(later, *s).shape())
+        // Without any signals nothing is "just full".
+        assertEquals(listOf("lowdev", "fast", "chg", "plain", "fullpad"), planWith(DevicePriority.Signals.NONE, *s).shape())
+    }
+
+    @Test fun theHostPhoneIsTheFirstToBeDroppedWhateverItsOwnState() {
+        // A phone at 5 % is low, yet it still gives way to six ordinary devices: the host has the lowest priority.
+        val p = planWith(DevicePriority.Signals.NONE, phone(5), *others(6).toTypedArray(), size = WidgetSizeClass.WIDE)
+        assertEquals(listOf("d1", "d2", "d3", "d4", "d5", "d6"), p.shape())
+        assertTrue(p.phoneDropped)
+        // Phone: always keeps it on top of that priority.
+        val always = planWith(DevicePriority.Signals.NONE, phone(5), *others(6).toTypedArray(), size = WidgetSizeClass.WIDE, settings = WidgetSettings(phone = PhonePolicy.ALWAYS))
+        assertEquals("phone", always.shape().first())
+        assertTrue(always.phoneShown)
+    }
+
+    @Test fun aJustFullDeviceKeepsItsSlotWhenSlotsAreShort() {
+        val full = dev("fullpad", 100).copy(chargeState = ChargeState.FULL)
+        val signals = DevicePriority.Signals(fullSinceMs = mapOf("fullpad" to now - min))
+        // Seven ordinary devices and a just-full one on a 2x1: only two slots, and the nudge is first.
+        val p = planWith(signals, full, *others(7).toTypedArray(), size = WidgetSizeClass.SMALL)
+        assertEquals(listOf("fullpad", "d1"), p.shape())
+    }
+
+    @Test fun equalDevicesAreTiedByLevelThenName() {
+        val p = plan(dev("b", 50), dev("a", 50), dev("c", 40), size = WidgetSizeClass.TALL)
+        assertEquals(listOf("c", "a", "b"), p.shape())
     }
 }
