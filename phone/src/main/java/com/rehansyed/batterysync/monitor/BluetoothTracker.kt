@@ -42,6 +42,8 @@ class BluetoothTracker(
     private val onState: (BatteryState) -> Unit,
     private val onDisconnected: (String) -> Unit,
     private val onConnected: (String) -> Unit = {},
+    /** A bonded device's current names (row id, names, whether an alias was readable): called on every scan and connection change, with or without a battery reading. */
+    private val onNames: (String, DeviceNaming.Names, Boolean) -> Unit = { _, _, _ -> },
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val debounce = RequestDebounce(REQUEST_GAP_MS)
@@ -52,6 +54,7 @@ class BluetoothTracker(
     private val receiver = object : BroadcastReceiver() {
         override fun onReceive(ctx: Context, intent: Intent) {
             val device = intent.bluetoothDevice() ?: return
+            reportNames(device)
             when (intent.action) {
                 ACTION_BATTERY_LEVEL_CHANGED -> {
                     val level = intent.getIntExtra(EXTRA_BATTERY_LEVEL, -1)
@@ -99,6 +102,8 @@ class BluetoothTracker(
         if (!hasPermission()) return
         val adapter = context.getSystemService(BluetoothManager::class.java)?.adapter ?: return
         runCatching { adapter.bondedDevices }.getOrNull().orEmpty().forEach { device ->
+            // The bonded list needs no live connection: a device that is away still gets its alias (and a later rename in Android settings).
+            reportNames(device)
             val level = readLevel(device)
             if (level != null) stateFor(device, level)?.let(onState)
             else if (isConnected(device) && !isWatch(device)) ble.ensure(device)
@@ -147,6 +152,17 @@ class BluetoothTracker(
         fallback = device.address,
     )
 
+    /** The alias when one is readable (API 30+, BLUETOOTH_CONNECT); null when it is not, so a failed read never counts as an alias. */
+    @SuppressLint("MissingPermission")
+    private fun aliasOf(device: BluetoothDevice): String? =
+        runCatching { if (Build.VERSION.SDK_INT >= 30) device.alias else null }.getOrNull()?.trim()?.takeIf { it.isNotEmpty() }
+
+    private fun rowId(device: BluetoothDevice): String = if (isWatch(device)) Repository.WATCH_ID else device.address
+
+    private fun reportNames(device: BluetoothDevice) {
+        runCatching { onNames(rowId(device), namesOf(device), aliasOf(device) != null) }
+    }
+
     fun hasPermission(): Boolean = Build.VERSION.SDK_INT < 31 ||
         ContextCompat.checkSelfPermission(context, Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
 
@@ -169,6 +185,8 @@ class BluetoothTracker(
             deviceId = if (watch) Repository.WATCH_ID else device.address,
             name = name,
             model = names.model,
+            // Only a readable alias marks the title as the phone's Bluetooth alias; a failed read is just the system name or the address.
+            aliasFromBluetooth = if (aliasOf(device) != null) true else null,
             kind = if (watch) DeviceKind.WATCH else kindOf(device, "$name ${names.model.orEmpty()}"),
             level = level,
             chargeState = ChargeState.UNKNOWN,

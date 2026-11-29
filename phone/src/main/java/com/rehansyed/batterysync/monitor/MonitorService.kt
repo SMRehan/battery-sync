@@ -157,6 +157,7 @@ class MonitorService : LifecycleService() {
             onState = { s -> lifecycleScope.launch { repo.record(s, Source.BLUETOOTH, carryBuds = true, storeReading = s.deviceId != Repository.WATCH_ID) } },
             onDisconnected = { id -> lifecycleScope.launch { repo.markDisconnected(id, System.currentTimeMillis()) } },
             onConnected = { id -> lifecycleScope.launch { repo.budsReconnected(id) } },
+            onNames = { id, names, fromAlias -> lifecycleScope.launch { repo.refreshBluetoothName(id, names, fromAlias) } },
         )
         bluetooth.start()
 

@@ -13,14 +13,14 @@ object FreshestReading {
         val incomingNewer = incoming.timestampMs >= existing.timestampMs
         val fresh = if (incomingNewer) incoming else existing
         val other = if (incomingNewer) existing else incoming
-        // The watch app's own report (its device name and model) beats a Bluetooth reading of the bonded watch. A row the watch app
-        // never reported is named by the newest Bluetooth reading, so a rename on the phone shows up; once the watch app has reported,
-        // a plain Bluetooth reading no longer changes the name.
-        val nameFromIncoming = incoming.appVersionCode != null || existing.name.isBlank() || existing.appVersionCode == null
-        val named = if (nameFromIncoming) incoming else existing
+        // Naming is by authority, not by who reported last: the phone's Bluetooth alias of the bonded watch ("SMR's Watch") is the title
+        // and the watch app's report only supplies the model line; a watch-side rename still applies until a Bluetooth alias is known.
+        // See DeviceNaming.mergeNames.
+        val named = DeviceNaming.mergeNames(existing, incoming)
         return fresh.copy(
             name = named.name,
             model = named.model,
+            aliasFromBluetooth = named.fromBluetooth,
             kind = if (fresh.kind == DeviceKind.OTHER) other.kind else fresh.kind,
             chargeState = if (fresh.chargeState == ChargeState.UNKNOWN) other.chargeState else fresh.chargeState,
             currentMa = fresh.currentMa ?: other.currentMa,

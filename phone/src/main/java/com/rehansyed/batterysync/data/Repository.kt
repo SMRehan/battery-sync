@@ -8,6 +8,7 @@ import com.rehansyed.batterysync.shared.MacSnapshot
 import com.rehansyed.batterysync.shared.BudParts
 import com.rehansyed.batterysync.shared.BudsText
 import com.rehansyed.batterysync.shared.DeviceKind
+import com.rehansyed.batterysync.shared.DeviceNaming
 import com.rehansyed.batterysync.shared.FreshestReading
 import com.rehansyed.batterysync.shared.ChargeSessionMeasurement
 import com.rehansyed.batterysync.shared.HealthMethod
@@ -57,8 +58,11 @@ class Repository private constructor(context: Context) {
         // Bluetooth readings never carry per-bud levels: keep the collector's while the buds stay connected.
         else if (carryBuds) existing?.let(::decodeState).let { old -> BudsText.carryOver(old, state).let { merged -> if (merged.leftLevel != null || merged.rightLevel != null || merged.caseLevel != null) merged.copy(partsAtMs = merged.partsAtMs ?: old?.partsAtMs) else merged } } else state
         // Writers that only know their own reading (the Bluetooth tracker) must not erase the newest linkless one.
-        val readingAt = listOfNotNull(merged.readingAtMs, existing?.let(::decodeState)?.readingAtMs).maxOrNull()
-        val state = if (readingAt != merged.readingAtMs) merged.copy(readingAtMs = readingAt) else merged
+        val stored = existing?.let(::decodeState)
+        val readingAt = listOfNotNull(merged.readingAtMs, stored?.readingAtMs).maxOrNull()
+        // The name follows the Bluetooth alias and is never replaced by a source that cannot read it (the watch row did its own above).
+        val named = if (state.deviceId == WATCH_ID) merged else DeviceNaming.applyNames(stored, merged)
+        val state = if (readingAt != named.readingAtMs) named.copy(readingAtMs = readingAt) else named
         dao.upsertDevice(
             DeviceEntity(
                 id = state.deviceId,
@@ -95,6 +99,21 @@ class Repository private constructor(context: Context) {
                 ),
             )
         }
+    }
+
+    /**
+     * Refreshes the stored name of device [id] from the phone's Bluetooth view of it ([DeviceNaming]): the alias as the title and the
+     * system name as the model, without a battery reading, so a bonded device that is not connected right now (or a rename in Android
+     * settings) still shows its alias. [fromAlias] is whether an alias was readable. Never creates a row; the level, time and
+     * connection of the stored state are left as they are.
+     */
+    suspend fun refreshBluetoothName(id: String, names: DeviceNaming.Names, fromAlias: Boolean) {
+        val row = dao.device(id) ?: return
+        val old = decodeState(row) ?: return
+        val probe = old.copy(name = names.name, model = names.model, aliasFromBluetooth = if (fromAlias) true else null)
+        val next = DeviceNaming.applyNames(old, probe)
+        if (next.name == old.name && next.model == old.model && next.aliasFromBluetooth == old.aliasFromBluetooth) return
+        dao.upsertDevice(row.copy(name = next.name, lastStateJson = Protocol.json.encodeToString(next)))
     }
 
     /** Whether a watch row for [state] at [atMs] should be stored: see [ReadingStoreRule] (the newest row within the window is the last one). */

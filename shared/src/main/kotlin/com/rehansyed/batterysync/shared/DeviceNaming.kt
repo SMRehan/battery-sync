@@ -52,4 +52,56 @@ object DeviceNaming {
         val m = buildModel.trim()
         return if (m.startsWith("Pixel Watch", ignoreCase = true)) "Google $m" else m
     }
+    /** The title, model line and alias flag a row is stored with ([mergeNames]). */
+    data class Resolved(val name: String, val model: String?, val fromBluetooth: Boolean?)
+
+    /**
+     * The name to store when [incoming] arrives on top of the stored [existing] state (null = nothing stored yet).
+     *
+     * There is no user rename feature, so the owner's Bluetooth alias is the highest authority:
+     * - A blank incoming name, or one that is just the device address (the tracker's fallback when it may not read names), never
+     *   replaces a good stored name.
+     * - A source that does not read the phone's Bluetooth alias (watch report, collector, Mac: [BatteryState.aliasFromBluetooth] not
+     *   true) never replaces a title that came from it; its name is only a candidate for the model line (a longer text that contains
+     *   the model, "Google Pixel Watch 2" over "Pixel Watch 2", wins).
+     * - Otherwise the incoming title wins, so a later rename in Android settings (or an alias reset) follows. A stored state without
+     *   a model gives its previous name as the model line when the title changed ("Pixel Buds Pro 2" under "SMR's Pixel Buds Pro 2").
+     * - An alias equal to the stored name changes nothing.
+     */
+    fun mergeNames(existing: BatteryState?, incoming: BatteryState): Resolved {
+        val inName = incoming.name.trim()
+        if (existing == null) return Resolved(incoming.name, modelLine(incoming.name, incoming.model), incoming.aliasFromBluetooth)
+        val storedGood = existing.name.isNotBlank()
+        if ((inName.isEmpty() || inName == incoming.deviceId || looksLikeAddress(inName)) && storedGood) {
+            return Resolved(existing.name, existing.model, existing.aliasFromBluetooth)
+        }
+        if (existing.aliasFromBluetooth == true && incoming.aliasFromBluetooth != true && storedGood) {
+            return Resolved(existing.name, pickModel(existing.name, existing.model, incoming.model ?: incoming.name), true)
+        }
+        // The stored plain name is only a model when it did not itself come from an alias.
+        val previous = existing.name.takeIf { existing.model == null && existing.aliasFromBluetooth != true }
+        return Resolved(incoming.name, pickModel(incoming.name, incoming.model, existing.model ?: previous), incoming.aliasFromBluetooth ?: existing.aliasFromBluetooth)
+    }
+
+    private val ADDRESS = Regex("^([0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}$")
+
+    /** Whether [text] is a Bluetooth address, which is what the trackers fall back to when they may not read a name. */
+    fun looksLikeAddress(text: String): Boolean = ADDRESS.matches(text.trim())
+
+    /** [primary] unless [secondary] is a longer text that contains it; both dropped when blank or a repeat of [title]. */
+    internal fun pickModel(title: String, primary: String?, secondary: String?): String? {
+        val a = modelLine(title, primary)
+        val b = modelLine(title, secondary)
+        if (a == null) return b
+        if (b == null) return a
+        val ka = key(a); val kb = key(b)
+        return if (kb.length > ka.length && kb.contains(ka)) b else a
+    }
+
+    /** [state] stored under the names [mergeNames] settled on. */
+    fun applyNames(existing: BatteryState?, state: BatteryState): BatteryState {
+        val r = mergeNames(existing, state)
+        return if (r.name == state.name && r.model == state.model && r.fromBluetooth == state.aliasFromBluetooth) state
+        else state.copy(name = r.name, model = r.model, aliasFromBluetooth = r.fromBluetooth)
+    }
 }

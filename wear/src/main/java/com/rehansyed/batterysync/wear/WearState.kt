@@ -96,10 +96,12 @@ object WearState {
      */
     fun watchNames(c: Context): DeviceNaming.Names {
         val model = DeviceNaming.friendlyWatchModel(Build.MODEL)
-        val own = runCatching { android.provider.Settings.Global.getString(c.contentResolver, "device_name") }.getOrNull()
-            ?: runCatching { android.provider.Settings.Secure.getString(c.contentResolver, "bluetooth_name") }.getOrNull()
-        // A device name that is just the model ("Pixel Watch 2") is no alias: the friendly model is the title then.
-        val alias = own?.takeUnless { DeviceNaming.sameText(it, Build.MODEL) || DeviceNaming.sameText(it, model) }
+        // Both settings are tried: a device_name that is just the model must not hide a bluetooth_name the owner set. Neither is the
+        // alias the phone shows ("SMR's Watch" is set on the phone), so the phone's Bluetooth alias still beats this text there.
+        val alias = listOf(
+            runCatching { android.provider.Settings.Global.getString(c.contentResolver, "device_name") }.getOrNull(),
+            runCatching { android.provider.Settings.Secure.getString(c.contentResolver, "bluetooth_name") }.getOrNull(),
+        ).firstOrNull { !it.isNullOrBlank() && !DeviceNaming.sameText(it, Build.MODEL) && !DeviceNaming.sameText(it, model) }
         return DeviceNaming.resolve(alias = alias, systemName = model)
     }
 

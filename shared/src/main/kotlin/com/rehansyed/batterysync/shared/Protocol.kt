@@ -278,6 +278,12 @@ data class BatteryState(
      * 0.1.3 do not know the key and ignore it, and a state without it decodes with null.
      */
     val model: String? = null,
+    /**
+     * True when [name] was read from the phone's Bluetooth alias (`BluetoothDevice.getAlias()`, the name the owner sees in Android's
+     * settings). A source that cannot see that alias (the watch app's report, the collector, the Mac) then never replaces the title;
+     * see [DeviceNaming.mergeNames]. Null when unknown; older builds ignore the key.
+     */
+    val aliasFromBluetooth: Boolean? = null,
 ) {
     val isCharging: Boolean get() = chargeState == ChargeState.CHARGING || chargeState == ChargeState.FULL
 }
