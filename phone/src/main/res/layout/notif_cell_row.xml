@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- One row of the device grid: one cell (full width) or two with notif_cell_gap between. 3dp above, so the first row sits 6dp under the strip's marks (3 here + 3 of the grid). The cells are added with addView. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/notif_cell_row"
+    android:layout_width="match_parent" android:layout_height="wrap_content"
+    android:layout_marginTop="3dp" android:orientation="horizontal" />

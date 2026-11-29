@@ -34,47 +34,44 @@ data class HistorySummary(
 
 /**
  * What the notification keeps at a font scale (HANDOVER §6 "Large text"): the expanded view must
- * stay inside about 256dp, so content drops in steps as text grows.
+ * stay inside about [NotifBudget.LIMIT_DP] dp, so content drops in steps as text grows: first the
+ * second line of a device cell and the screen time, then the strip, the marks and all but one column.
  */
 data class NotifLayout(
     /** Title without the phone name ("82% · discharging"). */
     val shortTitle: Boolean,
-    /** Lines of the head text. */
+    /** Lines of the head text of the collapsed and the standard forms (the expanded head text, the phone's stats, is always one line). */
     val textLines: Int,
     /** Strip and marks under the head row. */
     val strip: Boolean,
-    /** Rows in the table; with more devices one fewer shows plus a "+N more" line. */
-    val maxRows: Int,
-    /** Bar column in the table. */
-    val bar: Boolean,
-    /** Status column in the table. */
-    val status: Boolean,
-    /** Facts on the stats line. */
+    /** Facts on the phone's stats line (the expanded head text). */
     val stats: StatsFacts,
     /** Collapsed view shows only the title and the block number (the label moves to the description). */
     val collapsedCompact: Boolean,
+    /** Second line (the one-line stat) in a device cell; without it a cell is one line, 30dp. */
+    val cellStat: Boolean,
+    /** Most cells, counting the "+N more" cell. */
+    val maxSlots: Int,
+    /** Cells may sit in two columns (from four cells up); false keeps one column. */
+    val twoColumns: Boolean,
+    /** The marks row starts at its short start and short end. */
+    val marksFromShort: Boolean,
 ) {
-    /** Minimum width of the level column in the compact row (the table's level column is a fixed 44dp), dp. */
-    val levelMinDp: Int get() = if (collapsedCompact) 48 else 40
-
     /** Widest the head block may be, dp: 96, or 136 at 200% text. */
     val blockMaxDp: Int get() = if (collapsedCompact) 136 else 96
-
-    /** Width of the table's status column, dp: 104, or 140 once the bar is dropped. */
-    val statusDp: Int get() = if (bar) 104 else 140
-
-    /** The marks row starts at its short start and short end (130% text and up). */
-    val marksFromShort: Boolean get() = !bar
 
     companion object {
         const val FONT_130 = 1.15f
         const val FONT_200 = 1.7f
 
-        /** The layout for [fontScale]: under 1.15 full, 1.15 to 1.7 trimmed, from 1.7 minimal. */
+        /** The layout for [fontScale]: under 1.15 full (the stat line as long as it fits), 1.15 to 1.7 trimmed, from 1.7 minimal. */
         fun forFontScale(fontScale: Float): NotifLayout = when {
-            fontScale >= FONT_200 -> NotifLayout(true, 1, false, 3, false, false, StatsFacts.TWO, true)
-            fontScale >= FONT_130 -> NotifLayout(false, 1, true, 3, false, true, StatsFacts.THREE, false)
-            else -> NotifLayout(false, 2, true, NotificationText.MAX_ROWS, true, true, StatsFacts.FOUR, false)
+            fontScale >= FONT_200 -> NotifLayout(true, 1, false, StatsFacts.TWO, true, false, 3, false, true)
+            // The strip and marks stay while they fit (up to about 1.55); a scale in between that does not fit drops them early.
+            fontScale >= FONT_130 -> NotifLayout(false, 1, NotifBudget.fits(fontScale, stat = false), StatsFacts.THREE, false, false, NotificationCells.MAX_SLOTS, true, true)
+            // Under 1.15 the stat line stays while three rows of two-line cells fit the budget (up to about 1.07); a scale
+            // in between that does not fit drops it early, so the view never leaves 256dp.
+            else -> NotifLayout(false, 2, true, StatsFacts.FOUR, false, NotifBudget.fits(fontScale, stat = true), NotificationCells.MAX_SLOTS, true, false)
         }
     }
 }
@@ -125,9 +122,6 @@ data class Certainty(
     }
 }
 
-/** The device table: up to four rows, or three plus a "+N more" line. */
-data class TableRows(val shown: List<NotifRow>, val more: String?)
-
 /**
  * Every string and number the ongoing notification shows (HANDOVER §6), as pure functions so
  * they can be unit tested. The phone side only draws them.
@@ -138,9 +132,6 @@ object NotificationText {
 
     /** Phone temperature from which the title says "hot". */
     const val HOT_C = 40f
-
-    /** The table shows this many rows; with more devices it shows one fewer and a "+N more" line. */
-    const val MAX_ROWS = 4
 
     /** A gap between readings longer than this does not count as screen-on time. */
     private const val MAX_SCREEN_GAP_MS = 5 * 60_000L
@@ -170,6 +161,20 @@ object NotificationText {
             m < 60 -> unit(m, "minute")
             m % 60 == 0 -> unit(m / 60, "hour")
             else -> unit(m / 60, "hour") + " " + unit(m % 60, "minute")
+        }
+    }
+
+    /**
+     * Spaced duration with "min" for the phone's stats line and the device cells: "45 min", "1 h 45 min", "2 h"
+     * (no zero minutes), "2 d 3 h" from 48 h. The compact form of [duration] stays for the block.
+     */
+    fun minutesText(minutes: Int): String {
+        val m = minutes.coerceAtLeast(0)
+        return when {
+            m < 60 -> "$m min"
+            m >= 48 * 60 -> "${m / 1440} d ${m / 60 % 24} h"
+            m % 60 == 0 -> "${m / 60} h"
+            else -> "${m / 60} h ${m % 60} min"
         }
     }
 
@@ -237,21 +242,6 @@ object NotificationText {
         return "${m.groupValues[1]} ${m.groupValues[2]} ago"
     }
 
-    /** Status column: age for stale rows, the buds' parts, "full · on charger", "charging", "low", "full" or "". */
-    fun statusText(row: NotifRow): String = when {
-        row.stale -> ago(row.line)
-        row.parts -> row.line
-        row.full -> "full · on charger"
-        row.charging -> "charging"
-        row.family == DisplayRules.Family.LOW -> "low"
-        row.level == 100 -> "full"
-        else -> ""
-    }
-
-    /** "Wireless controller, 12%, low". */
-    fun rowDescription(row: NotifRow): String =
-        listOf(row.name, "${row.level}%", statusText(row)).filter { it.isNotEmpty() }.joinToString(", ")
-
     /** The head text's devices as unbreakable units ("Pixel Buds Pro 2 58%"); stale ones carry their age. */
     fun headDevices(rows: List<NotifRow>): List<String> =
         rows.map { r -> NotificationFit.deviceItem(shortName(r.name), r.level, if (r.stale) ago(r.line) else null) }
@@ -283,18 +273,6 @@ object NotificationText {
             else -> "$n devices"
         }
     }
-
-    /**
-     * The head text of the expanded view. With rows the device table below already lists every device,
-     * so the text line is dropped (empty); with no rows it keeps the "No other devices yet" line.
-     */
-    fun expandedHeadText(rows: List<NotifRow>, measure: ((String) -> Float)? = null, maxWidth: Float = 0f, maxLines: Int = 2): String =
-        if (rows.isNotEmpty()) "" else headText(rows, measure, maxWidth, maxLines)
-
-    /** Splits rows for the table: up to four, or three and a "+N more" line when there are more. */
-    fun table(rows: List<NotifRow>, maxRows: Int = MAX_ROWS): TableRows =
-        if (rows.size <= maxRows) TableRows(rows, null)
-        else TableRows(rows.take(maxRows - 1), "+${rows.size - (maxRows - 1)} more")
 
     /** The target of a prediction text such as "30% at 23:40", or null. */
     fun targetOf(prediction: String?): Int? =
@@ -351,7 +329,7 @@ object NotificationText {
     /** Signed current: "+1,612 mA" charging, "−412 mA" discharging (a real minus sign). */
     fun current(ma: Int): String = (if (ma >= 0) "+" else "−") + grouped(kotlin.math.abs(ma)) + " mA"
 
-    /** Stats line segments: "31.4 °C", "−412 mA", "health 87%", "screen 2 h 31 m"; a hot phone reads "44.8 °C hot". */
+    /** Stats line segments: "31.4 °C", "−412 mA", "health 87%", "screen 2 h 31 min"; a hot phone reads "44.8 °C hot". */
     fun stats(
         tempC: Float?, currentMa: Int?, healthPct: Float?, screenOnMs: Long?, charging: Boolean,
         facts: StatsFacts = StatsFacts.FOUR,
@@ -363,7 +341,7 @@ object NotificationText {
         tempC?.let { add(UnitFormat.formatTemp(it, tempUnit) + if (it >= HOT_C) " hot" else "") }
         if (facts != StatsFacts.TWO) currentMa?.let { add(UnitFormat.formatCurrent(it, voltageMv, currentUnit, capacityMah)) }
         healthPct?.let { add("health ${it.toInt()}%") }
-        if (facts == StatsFacts.FOUR && !charging) screenOnMs?.let { add("screen ${duration((it / 60_000L).toInt())}") }
+        if (facts == StatsFacts.FOUR && !charging) screenOnMs?.let { add("screen ${minutesText((it / 60_000L).toInt())}") }
     }
 
     /** The two marks under the strip, in full: where the current run began, and what is predicted. */

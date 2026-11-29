@@ -33,14 +33,22 @@ object NotificationRows {
      * rows; the case always shows here. Home Assistant devices are not with the user (a doorbell, a sensor) and
      * would always count as connected, so they are left out; their low alerts still come as heads-up notices.
      */
-    fun build(others: List<BatteryState>, nowMs: Long): List<NotifRow> {
-        val shown = others.filter { it.kind != DeviceKind.PHONE || it.deviceId != "phone" }
+    fun build(others: List<BatteryState>, nowMs: Long): List<NotifRow> =
+        DisplayRules.order(listed(others, nowMs), nowMs).flatMap { rowsFor(it, nowMs) }
+
+    /** The devices the notification lists (unordered): [build]'s filter, shared with the device cells. */
+    fun listed(others: List<BatteryState>, nowMs: Long): List<BatteryState> =
+        others.filter { it.kind != DeviceKind.PHONE || it.deviceId != "phone" }
             .filter { !HomeAssistant.isHaDevice(it.deviceId) }
             .filter { it.connected || DisplayRules.ageMs(it, nowMs) <= RECENT_MS }
-        return DisplayRules.order(shown, nowMs).flatMap { rowsFor(it, nowMs) }
-    }
 
-    private fun rowsFor(s: BatteryState, now: Long): List<NotifRow> {
+    /**
+     * One row for the whole device, earbuds always merged into one (the level is the lower bud, the line
+     * lists the other parts): what a device cell shows, where [build] may split far-apart buds into rows.
+     */
+    fun deviceRow(s: BatteryState, nowMs: Long): NotifRow = rowsFor(s, nowMs, alwaysMergeBuds = true).single()
+
+    private fun rowsFor(s: BatteryState, now: Long, alwaysMergeBuds: Boolean = false): List<NotifRow> {
         val stale = DisplayRules.isStale(s, now)
         val charging = DisplayRules.displayCharging(s, now)
         val family = DisplayRules.family(s, now)
@@ -71,7 +79,7 @@ object NotificationRows {
         }
         val leftCharging = BudsPartFill.charging(s, BudPart.LEFT, now)
         val rightCharging = BudsPartFill.charging(s, BudPart.RIGHT, now)
-        if (DisplayRules.mergeBuds(l, r, leftCharging, rightCharging)) {
+        if (alwaysMergeBuds || DisplayRules.mergeBuds(l, r, leftCharging, rightCharging)) {
             val parts = if (age == null) BudsText.status(s) else null
             return listOf(row(s.name, minOf(l, r), age ?: parts.orEmpty(), parts != null, BudsPartFill.merged(s, minOf(l, r), now, charging)))
         }

@@ -35,7 +35,8 @@ import com.rehansyed.batterysync.ui.theme.isNightMode
  */
 object NotificationStrip {
     const val WIDTH_DP = 340f
-    const val HEIGHT_DP = 60f
+    /** 40dp (was 60): the expanded view's budget leaves 40dp for the strip with three rows of device cells (NotifBudget). */
+    const val HEIGHT_DP = 40f
     private const val MIN_HISTORY_MS = 30 * 60_000L
     private const val MIN_FUTURE_MS = 60 * 60_000L
     private const val MAX_FUTURE_MS = 6 * 3_600_000L
@@ -45,7 +46,7 @@ object NotificationStrip {
 
     /** The small layout: no x ticks, value labels or chips; compact fonts, strips and gutter. */
     private fun layout(screenStrip: Boolean) = LevelChartLayout(
-        leftDp = 38f, rightDp = 6f, topDp = 7f,
+        leftDp = 38f, rightDp = 6f, topDp = 4f,
         // Room under the plot for the strips: offset 4 + 5 + (gap 4 + 5) + 1.
         bottomDp = if (screenStrip) 23f else 14f,
         axisSp = 9f, stripSp = 9f, stripDp = 5f, stripGapDp = 4f, stripOffsetDp = 4f,
