@@ -105,6 +105,12 @@ object Protocol {
     const val PATH_WATCH_BACKLOG_ACK = "/bs/watch-backlog-ack"
     const val KEY_BACKLOG_ACK = "ack"
 
+    /**
+     * Watch → phone: where the watch is with an update the phone sent (message, UTF-8 JSON [UpdateStatusMessage]):
+     * RECEIVED, INSTALLING, INSTALLED (with the new version name) or FAILED (with a short reason). An older phone ignores it.
+     */
+    const val PATH_UPDATE_STATUS = "/bs/update-status"
+
     /** Bumped when a payload changes incompatibly. */
     const val VERSION = 1
 

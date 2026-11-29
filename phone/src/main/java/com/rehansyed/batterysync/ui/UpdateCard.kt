@@ -4,6 +4,9 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.height
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -39,6 +42,7 @@ import com.rehansyed.batterysync.shared.UpdateBannerModel
 import com.rehansyed.batterysync.shared.UpdateRules
 import com.rehansyed.batterysync.shared.UpdateStatusText
 import com.rehansyed.batterysync.ui.theme.BatteryType
+import com.rehansyed.batterysync.ui.theme.LocalBatteryColors
 import com.rehansyed.batterysync.update.AppUpdates
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -127,26 +131,47 @@ fun UpdateCard(vm: AppViewModel, onDataSettings: () -> Unit = {}) {
     val phoneStatus by AppUpdates.phoneStatus.collectAsState()
     val sendStatus by AppUpdates.sendStatus.collectAsState()
     val progress by AppUpdates.downloadProgress.collectAsState()
+    val flow by AppUpdates.watchFlow.collectAsState()
+    val knownRelease by AppUpdates.release.collectAsState()
     val phoneBusy by UpdateWork.phoneBusy.collectAsState()
     val watchBusy by UpdateWork.watchBusy.collectAsState()
     var sheet by rememberSaveable { mutableStateOf(false) }
-    if (view == null) return
-    val line = UpdateBannerModel.of(
-        view.release.versionName, view.model, phoneBusy, watchBusy, progress, phoneStatus, sendStatus,
-    ) ?: return
-    BannerRow(
-        R.drawable.ic_bs_refresh, line.text, line.action.label,
-        onAction = {
-            when (line.action) {
-                UpdateBannerModel.Action.UPDATE_PHONE -> UpdateWork.updatePhone(context, view.release)
-                UpdateBannerModel.Action.SEND_TO_WATCH -> UpdateWork.sendToWatch(context, view.release)
-                UpdateBannerModel.Action.DETAILS, UpdateBannerModel.Action.NONE -> sheet = true
-            }
-        },
-        maxLines = 1,
-        onBannerClick = { sheet = true },
-    )
-    if (sheet) UpdateSheet(view, onDataSettings) { sheet = false }
+    // The watch send flow wins while it runs and for a few seconds after: "Watch updated to X" shows even
+    // though the watch is no longer behind (the view is then null).
+    val flowLine = if (phoneBusy) null else UpdateBannerModel.ofFlow(flow)
+    val line = flowLine ?: view?.let {
+        UpdateBannerModel.of(
+            it.release.versionName, it.model, phoneBusy, watchBusy, progress, phoneStatus, sendStatus,
+            phoneDownloading = phoneStatus?.startsWith("Downloading") == true,
+        )
+    } ?: return
+    val release = view?.release ?: knownRelease
+    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp))) {
+        BannerRow(
+            R.drawable.ic_bs_refresh, line.text, line.action.label,
+            onAction = {
+                when (line.action) {
+                    UpdateBannerModel.Action.UPDATE_PHONE -> release?.let { UpdateWork.updatePhone(context, it) }
+                    UpdateBannerModel.Action.SEND_TO_WATCH, UpdateBannerModel.Action.RETRY -> release?.let { UpdateWork.sendToWatch(context, it) }
+                    UpdateBannerModel.Action.DETAILS, UpdateBannerModel.Action.NONE -> sheet = true
+                }
+            },
+            maxLines = 1,
+            onBannerClick = { sheet = true },
+        )
+        // Thin bar along the bottom edge, in the banner's own on-colour so it reads on the heat container.
+        val bar = LocalBatteryColors.current.onHeatContainer
+        val track = bar.copy(alpha = 0.2f)
+        val barMod = Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(3.dp)
+        when (line.bar) {
+            UpdateBannerModel.Bar.DETERMINATE -> LinearProgressIndicator(
+                progress = { (line.percent ?: 0) / 100f }, modifier = barMod, color = bar, trackColor = track, gapSize = 0.dp, drawStopIndicator = {},
+            )
+            UpdateBannerModel.Bar.INDETERMINATE -> LinearProgressIndicator(modifier = barMod, color = bar, trackColor = track)
+            UpdateBannerModel.Bar.NONE -> Unit
+        }
+    }
+    if (sheet && view != null) UpdateSheet(view, onDataSettings) { sheet = false }
 }
 
 /** Everything the banner leaves out: the phone and watch rows, notes, release page, fallbacks and messages. */

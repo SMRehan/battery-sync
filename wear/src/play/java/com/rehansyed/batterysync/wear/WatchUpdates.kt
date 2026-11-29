@@ -23,6 +23,8 @@ object WatchUpdates {
 
     fun load(c: Context) = Unit
 
+    fun reportInstalledIfPending(c: Context) = Unit
+
     fun receive(c: Context, channel: ChannelClient.Channel) = Unit
 
     fun onInputClosed(c: Context, channel: ChannelClient.Channel, closeReason: Int, errorCode: Int) = Unit
