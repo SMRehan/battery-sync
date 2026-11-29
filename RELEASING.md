@@ -22,14 +22,14 @@ adb shell appops set com.rehansyed.batterysync REQUEST_INSTALL_PACKAGES allow
 
 Until then the watch says "Needs a one-time permission · Steps are on your phone" and the phone's update card shows this command with a Copy button (the watch reports whether it may install).
 
-The charging screen turn (phone: Settings → Watch → Charging screen, also on the Watch page) needs its own one-time grants, once the watch runs 0.1.4 or later (Android ignores the first for a build that doesn't declare the permission):
+The charging screen turn (phone: Settings → Watch → Charging screen, also on the Watch page) needs its own one-time grants, once the watch runs 0.1.5 or later (Android ignores the first for a build that doesn't declare the permission). From 0.1.6 the first needs no computer: open battery-sync on the watch and tap **Charging screen turns**, which opens Wear OS's "Modify system settings?" screen. The commands:
 
 ```bash
 adb shell appops set com.rehansyed.batterysync WRITE_SETTINGS allow
 adb shell dumpsys deviceidle whitelist +com.rehansyed.batterysync
 ```
 
-The first lets the watch change its display rotation (any turn). The second, for Auto only, exempts the watch app from battery optimisation so the charging worker may start the seconds-long foreground service that reads the accelerometer. The watch reports both; the phone's Charging screen row shows only the missing ones, with a Copy button. The sideload builds declare `REQUEST_INSTALL_PACKAGES` and `INTERNET`; the Play builds declare neither and have no updater code.
+The first lets the watch change its display rotation (any turn). The second exempts the watch app from battery optimisation, which every turn needs: only then may it start, from the background, the foreground service that holds it awake while the screen is turned (Android defers power broadcasts to cached apps, so without it the unplug arrives late and the screen stays turned) and reads the accelerometer for Auto. Without it nothing turns. The watch reports both; the phone's Charging screen row shows only the missing ones, with a Copy button. The sideload builds declare `REQUEST_INSTALL_PACKAGES` and `INTERNET`; the Play builds declare neither and have no updater code.
 
 ### What happens on each device
 

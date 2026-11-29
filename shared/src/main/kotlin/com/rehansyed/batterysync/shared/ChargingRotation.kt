@@ -39,21 +39,26 @@ object ChargingRotation {
         }
     }
 
-    /** One-time grant (from a computer, watch on adb) that lets the watch change its display rotation. Survives updates. */
+    /**
+     * One-time grant that lets the watch change its display rotation. The watch app's "Charging screen turns" row opens
+     * Wear OS's own "Modify system settings?" screen for it; this adb command is the fallback. Survives updates.
+     */
     const val ALLOW_ROTATION_COMMAND = "adb shell appops set ${UpdateRules.PACKAGE} WRITE_SETTINGS allow"
 
     /**
-     * One-time grant for Auto: battery optimisation off for the watch app, so the charging worker may start the
-     * seconds-long foreground service that reads the accelerometer (Android delivers no motion sensor events to an
-     * app in the background, and lets a background job start a foreground service only for an exempt app).
+     * One-time grant for every turn: battery optimisation off for the watch app, so it may start the foreground
+     * service that holds it awake while the display is turned. Without that, Android caches the app and holds the
+     * unplug broadcast back until the app is next active (deferral policy "until active": 28 s and more on a Pixel
+     * Watch 2), so the display would stay turned on the wrist. The same service reads the accelerometer for Auto
+     * (a background app gets no motion sensor events). Wear OS has no screen for this grant: adb only.
      */
-    const val ALLOW_AUTO_COMMAND = "adb shell dumpsys deviceidle whitelist +${UpdateRules.PACKAGE}"
+    const val ALLOW_BACKGROUND_COMMAND = "adb shell dumpsys deviceidle whitelist +${UpdateRules.PACKAGE}"
 
     /** The adb commands the phone still shows, from the watch's last report (null = an older watch app). */
-    fun missingCommands(mode: Mode, allowed: Boolean?, autoAllowed: Boolean?): List<String> = buildList {
+    fun missingCommands(mode: Mode, allowed: Boolean?, backgroundAllowed: Boolean?): List<String> = buildList {
         if (mode == Mode.OFF) return@buildList
         if (allowed == false) add(ALLOW_ROTATION_COMMAND)
-        if (mode == Mode.AUTO && autoAllowed == false) add(ALLOW_AUTO_COMMAND)
+        if (backgroundAllowed == false) add(ALLOW_BACKGROUND_COMMAND)
     }
 
     /** Phone → watch payload ([Protocol.PATH_WATCH_SETTINGS]). */
@@ -117,22 +122,23 @@ object ChargingRotation {
 
     /**
      * What to do now. [plugged] is the watch on power, [canWrite] whether the app may change system
-     * settings (the one-time grant), [currentRotation]/[autoRotate] the display as it is, [saved] the
-     * user's rotation if the app has turned the display and not yet put it back, and [sensed] the
-     * upright rotation from [rotationFromGravity] (Auto only; null = flat or unread).
+     * settings (the one-time grant), [held] whether the keep-alive service is up (only then does the
+     * unplug reach the app at once, so only then may the display turn), [currentRotation]/[autoRotate]
+     * the display as it is, [saved] the user's rotation if the app has turned the display and not yet
+     * put it back, and [sensed] the upright rotation from [rotationFromGravity] (Auto only; null = flat or unread).
      *
      * Manual turns are measured from the user's own rotation, so a watch set to crown-left (180°)
-     * still turns the right way. Auto is absolute: gravity says where up is. Off, unplugging, or an
-     * Auto reading that matches the user's own rotation restores it.
+     * still turns the right way. Auto is absolute: gravity says where up is. Off, unplugging, losing the
+     * keep-alive, or an Auto reading that matches the user's own rotation restores it.
      */
     fun next(
-        mode: Mode, plugged: Boolean, canWrite: Boolean,
+        mode: Mode, plugged: Boolean, canWrite: Boolean, held: Boolean,
         currentRotation: Int, autoRotate: Boolean, saved: Saved?, sensed: Int?,
     ): Step {
         if (!canWrite) return Step.None
         val base = saved?.rotation ?: currentRotation
         val want: Int? = when {
-            !plugged || mode == Mode.OFF -> null
+            !plugged || mode == Mode.OFF || !held -> null
             mode == Mode.AUTO -> sensed
             else -> target(base, mode.quarterTurns ?: 0)
         }
@@ -145,11 +151,11 @@ object ChargingRotation {
     }
 
     /** The phone's line under the setting, from the watch's last report. */
-    fun statusText(mode: Mode, allowed: Boolean?, autoAllowed: Boolean?, appliedTurns: Int?, charging: Boolean): String = when {
+    fun statusText(mode: Mode, allowed: Boolean?, backgroundAllowed: Boolean?, appliedTurns: Int?, charging: Boolean): String = when {
         mode == Mode.OFF -> "The charging screen stays as Wear OS draws it"
         allowed == null -> "Needs the latest watch app"
-        allowed == false -> "Needs a one-time permission on the watch"
-        mode == Mode.AUTO && autoAllowed == false -> "Auto needs one more permission on the watch, or pick a turn"
+        allowed == false -> "Needs permission: open battery-sync on the watch and tap Allow"
+        backgroundAllowed == false -> "Needs one more permission on the watch, so the screen turns back the moment it comes off"
         !charging -> if (mode == Mode.AUTO) "Turns the screen upright while the watch charges on a stand"
         else "Turns the screen ${mode.label.lowercase()} while the watch charges"
         appliedTurns == null || appliedTurns == 0 -> if (mode == Mode.AUTO) "Charging · lying flat or upright, no turn" else "Charging · not turned yet"

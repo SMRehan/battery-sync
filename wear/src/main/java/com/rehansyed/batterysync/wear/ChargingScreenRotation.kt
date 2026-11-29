@@ -31,14 +31,20 @@ import kotlin.coroutines.resume
  * watch sideways or upside down, and puts the user's own rotation back the moment it comes off.
  * The phone owns the choice ([Protocol.PATH_WATCH_SETTINGS]); the watch only applies it.
  *
- * Runs from [ChargeWatchWorker] (started about 12 s after the watch goes on its charger, stopped as soon
- * as it comes off), from the phone changing the setting, and from app start and the periodic worker as a
- * safety net, so the display is never left turned on the wrist.
+ * The display turns only inside [ChargingScreenService], a foreground service that holds the app out of the cached
+ * state for as long as the screen is turned: Android holds power broadcasts back from a cached app until it is next
+ * active, which in v0.1.5 left the display turned on the wrist after unplugging. With the service up,
+ * [WatchPowerWatcher] hears the unplug at once and [sync] puts the user's rotation back. The service also reads the
+ * accelerometer for Auto (a background app gets no motion sensor events).
  *
- * Auto reads the accelerometer in [OrientationSenseService]: a background app gets no motion sensor events,
- * so the read runs in a foreground service of a few seconds, which a background job may start only when the
- * app is exempt from battery optimisation ([ChargingRotation.ALLOW_AUTO_COMMAND]). Changing the rotation needs
- * WRITE_SETTINGS ([ChargingRotation.ALLOW_ROTATION_COMMAND]). Wear OS has no screen for either; both are adb grants.
+ * Runs from [WatchPowerWatcher] (power events), [ChargeWatchWorker] (fallback, about 12 s after the watch goes on its
+ * charger), the phone changing the setting, and app start and the periodic worker as a safety net. Any [sync] outside
+ * the service, or after it is gone, puts the display back, so it is never left turned without the hold.
+ *
+ * Grants: WRITE_SETTINGS (a tap in the watch app opens Wear OS's "Modify system settings?" screen, [openAllowScreen];
+ * [ChargingRotation.ALLOW_ROTATION_COMMAND] is the adb fallback) and the battery optimisation exemption, without which
+ * Android refuses to start the service from the background ([ChargingRotation.ALLOW_BACKGROUND_COMMAND]; Wear OS has
+ * no screen for it, its request intent goes to a stub).
  */
 object ChargingScreenRotation {
     private const val TAG = "ChargingRotation"
@@ -57,6 +63,21 @@ object ChargingScreenRotation {
 
     /** Whether the one-time WRITE_SETTINGS grant is in place. */
     fun canWrite(c: Context): Boolean = Settings.System.canWrite(c)
+
+    /**
+     * Opens Wear OS's "Modify system settings?" screen for this app (the same intent phone apps use). Must come from a
+     * tap in the open app: Android blocks a background app from opening Settings. False if the watch has no such screen.
+     */
+    fun openAllowScreen(c: Context): Boolean = runCatching {
+        c.startActivity(
+            Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.parse("package:${c.packageName}"))
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        )
+        true
+    }.getOrElse {
+        Log.w(TAG, "no Modify system settings screen: ${it.message}")
+        false
+    }
 
     /** Whether Auto can start its sensor service from the background (battery optimisation off). */
     fun autoAllowed(c: Context): Boolean =
@@ -92,19 +113,25 @@ object ChargingScreenRotation {
     }
 
     /**
-     * The watch is (or may be) charging: for Auto, read the orientation in the sensor service (it calls
-     * [sync] when done); otherwise apply straight away.
+     * The watch is (or may be) charging: start the keep-alive service, which reads the orientation for Auto, turns
+     * the display and stays up while it is turned. If Android refuses the service, nothing turns ([sync] without the hold).
      */
     fun onCharging(c: Context) {
         val app = c.applicationContext
-        if (mode(app) == Mode.AUTO && isPlugged(app) && canWrite(app) && OrientationSenseService.start(app)) return
+        if (mode(app) != Mode.OFF && isPlugged(app) && canWrite(app) && ChargingScreenService.start(app)) return
         sync(app)
+    }
+
+    /** Auto on the charger: read how the watch sits (call from [ChargingScreenService], where sensors deliver). */
+    suspend fun senseIfAuto(c: Context) {
+        if (mode(c) == Mode.AUTO && isPlugged(c.applicationContext)) senseOrientation(c)
     }
 
     /**
      * Brings the display in line with the choice, the charger and the last orientation read. [unplugged]
-     * is set when the caller knows the watch just came off (the charging worker stopped for its
-     * constraint), so a sticky battery intent that has not caught up yet cannot keep the display turned.
+     * is set when the caller knows the watch just came off (the power receiver, or the charging worker stopped
+     * for its constraint), so a sticky battery intent that has not caught up yet cannot keep the display turned.
+     * The display turns only while [ChargingScreenService] is up; putting it back also stops the service.
      */
     @Synchronized
     fun sync(c: Context, unplugged: Boolean = false) {
@@ -115,8 +142,13 @@ object ChargingScreenRotation {
         val auto = Settings.System.getInt(cr, Settings.System.ACCELEROMETER_ROTATION, 0) == 1
         val sensed = if (plugged) prefs(app).getInt(KEY_SENSED, -1).takeIf { it in 0..3 } else null
         if (!plugged) prefs(app).edit().remove(KEY_SENSED).apply()
-        val step = ChargingRotation.next(mode(app), plugged, canWrite(app), current, auto, saved(app), sensed)
-        if (step == Step.None) return
+        val held = ChargingScreenService.running
+        val step = ChargingRotation.next(mode(app), plugged, canWrite(app), held, current, auto, saved(app), sensed)
+        if (step == Step.None) {
+            // Off the charger with nothing turned: the hold has no job (the service stops itself in other cases).
+            if (!plugged) ChargingScreenService.stop(app)
+            return
+        }
         runCatching {
             when (step) {
                 is Step.Apply -> {
@@ -132,7 +164,8 @@ object ChargingScreenRotation {
                     Settings.System.putInt(cr, Settings.System.USER_ROTATION, step.saved.rotation)
                     Settings.System.putInt(cr, Settings.System.ACCELEROMETER_ROTATION, if (step.saved.autoRotate) 1 else 0)
                     prefs(app).edit().remove(KEY_SAVED_ROTATION).remove(KEY_SAVED_AUTO).commit()
-                    Log.i(TAG, "display restored to rotation ${step.saved.rotation}")
+                    Log.i(TAG, "display restored to rotation ${step.saved.rotation}" + if (held) "" else " (no keep-alive)")
+                    ChargingScreenService.stop(app)
                 }
                 Step.None -> Unit
             }

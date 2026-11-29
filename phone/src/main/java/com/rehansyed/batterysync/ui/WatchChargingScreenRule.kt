@@ -60,9 +60,11 @@ internal fun WatchChargingScreenRule(mode: Mode, watch: BatteryState?, onChange:
             style = BatteryType.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         if (commands.isNotEmpty()) {
+            // The rotation grant has a screen on the watch (its Allow row), so adb is the fallback there; the background one has none.
+            val lead = if (ChargingRotation.ALLOW_ROTATION_COMMAND in commands) "Or, with" else "With"
             Text(
-                if (commands.size == 1) "With the watch connected over adb, run this once on a computer:"
-                else "With the watch connected over adb, run these once on a computer:",
+                if (commands.size == 1) "$lead the watch connected over adb, run this once on a computer:"
+                else "$lead the watch connected over adb, run these once on a computer:",
                 style = BatteryType.bodyMedium, color = MaterialTheme.colorScheme.onSurface,
             )
             commands.forEach { cmd ->

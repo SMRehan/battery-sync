@@ -71,18 +71,22 @@ app, **Settings → Watch → Charging screen** chooses how the watch turns its 
 watch's accelerometer on the charger and turns the screen upright (lying flat, nothing turns), and **Left 90°**, **180°**
 and **Right 90°** override it. The display turns back the moment the watch comes off its charger.
 
-Wear OS has no screen for the permissions this needs, so grant them once from a computer with the watch on adb (both
-survive updates; the phone shows whichever are still missing):
+Two one-time permissions (both survive updates; the phone shows whichever are still missing). Changing the rotation:
+open battery-sync on the watch and tap **Charging screen turns**, which opens Wear OS's "Modify system settings?" screen.
+Any turn also needs battery optimisation off for the watch app, which Wear OS has no screen for. From a computer with
+the watch on adb (the first line is the fallback for the tap):
 
 ```bash
 adb -s <watch-serial> shell appops set com.rehansyed.batterysync WRITE_SETTINGS allow
 adb -s <watch-serial> shell dumpsys deviceidle whitelist +com.rehansyed.batterysync
 ```
 
-The first lets the watch app change the display rotation. The second, needed for Auto only, turns battery optimisation
-off for the watch app: Android gives an app in the background no accelerometer readings, so the watch reads it in a
-foreground service of a few seconds, which a background job may start only for an app exempt from battery optimisation.
-Android only accepts the first command once the watch runs a build that declares the permission.
+The first lets the watch app change the display rotation. The second turns battery optimisation off for the watch app,
+so it may start the foreground service that holds it awake while the screen is turned: Android holds power broadcasts
+back from a cached app until it is next active, so without the service the watch would hear the unplug late and stay
+turned on the wrist. The service also reads the accelerometer for Auto (a background app gets no motion sensor events).
+Without the second grant nothing turns. Android only accepts the first command once the watch runs a build that
+declares the permission.
 
 ## Privacy
 

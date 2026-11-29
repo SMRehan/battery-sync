@@ -35,6 +35,14 @@ import com.rehansyed.batterysync.shared.UpdateActionsModel
 import kotlinx.coroutines.delay
 
 class MainActivity : ComponentActivity() {
+    /** Bumped on every resume, so the screen re-reads grants the user may have changed in Settings. */
+    private val resumes = androidx.compose.runtime.mutableIntStateOf(0)
+
+    override fun onResume() {
+        super.onResume()
+        resumes.intValue++
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val missing = buildList {
@@ -46,7 +54,7 @@ class MainActivity : ComponentActivity() {
             ) add(android.Manifest.permission.POST_NOTIFICATIONS)
         }
         if (missing.isNotEmpty()) requestPermissions(missing.toTypedArray(), 1)
-        setContent { MaterialTheme { WatchApp() } }
+        setContent { MaterialTheme { WatchApp(resumes.intValue) } }
     }
 }
 
@@ -54,8 +62,19 @@ class MainActivity : ComponentActivity() {
 private const val NEEDS_PERMISSION = "Needs a one-time permission · Steps are on your phone"
 
 @Composable
-private fun WatchApp() {
+private fun WatchApp(resumes: Int = 0) {
     val c = androidx.compose.ui.platform.LocalContext.current
+    // Charging screen turn: Wear OS's own "Modify system settings?" screen grants WRITE_SETTINGS with a tap (adb is the fallback).
+    var rotationAllowed by remember { mutableStateOf(true) }
+    LaunchedEffect(resumes) {
+        val now = ChargingScreenRotation.canWrite(c)
+        // Just allowed in Settings: turn now if the watch is on its charger, and let the phone's row know.
+        if (now && !rotationAllowed) {
+            ChargingScreenRotation.onCharging(c)
+            WearState.reportWatch(c, force = true)
+        }
+        rotationAllowed = now
+    }
     var rows by remember { mutableStateOf(listOf<BatteryState>()) }
     var reachable by remember { mutableStateOf(true) }
     val staged by WatchUpdates.staged.collectAsState()
@@ -107,6 +126,18 @@ private fun WatchApp() {
                         Text("Version ${st.name.ifEmpty { st.code.toString() }} ready", style = MaterialTheme.typography.titleSmall)
                         Text(installNote ?: if (WatchUpdates.allowed(c)) "Tap to install" else NEEDS_PERMISSION, style = MaterialTheme.typography.bodySmall)
                     }
+                }
+            }
+        }
+        if (!rotationAllowed && ChargingScreenRotation.mode(c) != com.rehansyed.batterysync.shared.ChargingRotation.Mode.OFF) item {
+            Box(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Color(0xFF263500))
+                    .clickable { ChargingScreenRotation.openAllowScreen(c) }
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+            ) {
+                Column {
+                    Text("Charging screen turns", style = MaterialTheme.typography.titleSmall)
+                    Text("Tap to allow · lets the watch turn its screen on a stand", style = MaterialTheme.typography.bodySmall)
                 }
             }
         }

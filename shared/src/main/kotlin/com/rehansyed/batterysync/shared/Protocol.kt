@@ -252,7 +252,10 @@ data class BatteryState(
      * grant, see [ChargingRotation]). Null from builds without the feature.
      */
     val chargingRotationAllowed: Boolean? = null,
-    /** Watch only: whether Auto can read the accelerometer (battery optimisation off, see [ChargingRotation.ALLOW_AUTO_COMMAND]). */
+    /**
+     * Watch only: whether the watch app is exempt from battery optimisation ([ChargingRotation.ALLOW_BACKGROUND_COMMAND]),
+     * which every charging screen turn needs (the keep-alive service, and Auto's accelerometer read). Name kept for compatibility.
+     */
     val chargingAutoAllowed: Boolean? = null,
     /** Watch only: quarter turns clockwise the watch has applied for the charging screen right now; null when not turned. */
     val chargingTurns: Int? = null,
