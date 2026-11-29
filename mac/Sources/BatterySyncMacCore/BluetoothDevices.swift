@@ -128,7 +128,10 @@ public enum HidBatteryReader {
             if IORegistryEntryCreateCFProperties(entry, &props, kCFAllocatorDefault, 0) == KERN_SUCCESS,
                let d = props?.takeRetainedValue() as? [String: Any] { found.append(d) }
         }
-        return found.compactMap { device(props: $0, nowMs: Int64(now.timeIntervalSince1970 * 1000)) }
+        let nowMs = Int64(now.timeIntervalSince1970 * 1000)
+        let registry = found.compactMap { device(props: $0, nowMs: nowMs) }
+        // Plus the devices whose battery only the HID report carries (HIDBatteryReader.swift; empty until it is started).
+        return registry + HIDBatteryMonitor.shared.devices(nowMs: nowMs, skipping: registry)
     }
 
     /// Pure parsing of one registry entry (tested with fixtures).

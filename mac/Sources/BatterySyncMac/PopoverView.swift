@@ -18,6 +18,7 @@ struct PopoverView: View {
                 Text("No battery found on this Mac").font(Brand.bodyMedium).foregroundStyle(Brand.onSurfaceVariant)
             }
             devicesSection
+            if let extras = model.deviceExtras { HIDPermissionNote(extras: extras) }
             Divider().overlay(Brand.outlineVariant)
             LinkSection(model: model)
             if let e = model.loginError { notice(e) }

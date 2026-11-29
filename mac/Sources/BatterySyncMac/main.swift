@@ -44,6 +44,7 @@ func dumpSnapshot() -> Never {
 }
 
 if CommandLine.arguments.contains("--dump-snapshot") { dumpSnapshot() }
+if CommandLine.arguments.contains("--hid-battery") { hidBatteryWatch(arguments: CommandLine.arguments) }
 if let i = CommandLine.arguments.firstIndex(of: "--render-preview"), i + 1 < CommandLine.arguments.count {
     let args = CommandLine.arguments
     MainActor.assumeIsolated { renderPreview(path: args[i + 1], dark: args.contains("dark"), pair: args.contains("pair")) }

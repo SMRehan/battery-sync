@@ -25,6 +25,8 @@ final class AppModel: ObservableObject {
     private var timer: Timer?
     private var debounce: Task<Void, Never>?
     private var deviceRefreshRunning = false
+    /// HID battery reader and low-battery notifications (HIDBatteryHooks.swift).
+    private(set) var deviceExtras: MacDeviceExtras?
 
     init() {
         snapshots = SnapshotService(identity: MacInfo.identity(state: state), state: state)
@@ -46,6 +48,7 @@ final class AppModel: ObservableObject {
             Task { @MainActor in self?.deviceChangeNotified() }
         }
         watcher?.start()
+        deviceExtras = MacDeviceExtras { [weak self] in self?.refreshDevices() }
 
         refreshBattery()
         refreshDevices()
@@ -78,6 +81,7 @@ final class AppModel: ObservableObject {
         devicesLoaded = true
         snapshots.update(devices: merged)
         deviceRefreshRunning = false
+        deviceExtras?.devicesUpdated(merged)
         server?.snapshotChanged()
     }
 
