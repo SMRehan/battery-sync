@@ -107,7 +107,7 @@ fun EarbudsScreen(vm: AppViewModel, deviceId: String, onBack: () -> Unit, nav: D
     var sheet by remember { mutableStateOf(false) }
     val parts = budParts(s, now)
     // The user's value, else the model's built-in spec.
-    val rated = remember(s.name, entity?.ratedHours) { com.rehansyed.batterysync.shared.RatedLifeTable.resolve(s.name, entity?.ratedHours) }
+    val rated = remember(s.name, s.model, entity?.ratedHours) { com.rehansyed.batterysync.shared.RatedLifeTable.resolve(com.rehansyed.batterysync.shared.DeviceNaming.ratedLifeName(s.name, s.model), entity?.ratedHours) }
     // Placeholder until the prediction track record exists: "Learning: N more days".
     val daysSeen = points.firstOrNull()?.let { ((now - it.timestampMs) / (24 * 3_600_000L)).toInt() } ?: 0
     val learning = "Learning: ${(7 - daysSeen).coerceAtLeast(1)} more days"
@@ -124,7 +124,7 @@ fun EarbudsScreen(vm: AppViewModel, deviceId: String, onBack: () -> Unit, nav: D
         item { DeviceSection("Health") }
         item { AccessoryHealthCard(points, rated.earbudHours, entity?.designCapacityMah) { sheet = true } }
         item { CycleChart(remember(points) { AccessoryHealth().cycles(points) }, rated.earbudHours, "Listening time per full charge") }
-        item { BudsPartHealthSection(vm, deviceId, s.name, entity?.ratedHours) { sheet = true } }
+        item { BudsPartHealthSection(vm, deviceId, com.rehansyed.batterysync.shared.DeviceNaming.ratedLifeName(s.name, s.model), entity?.ratedHours) { sheet = true } }
         item { DeviceSection("Last 7 days") }
         item { WeekLows(week) }
         item { DeviceSection("On this phone") }

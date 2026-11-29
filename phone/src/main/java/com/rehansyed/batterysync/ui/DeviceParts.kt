@@ -38,6 +38,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.rehansyed.batterysync.data.DeviceEntity
 import com.rehansyed.batterysync.data.DeviceSettings
@@ -93,7 +94,10 @@ internal fun DeviceHero(s: BatteryState, now: Long) {
     FillBox(s.level, roles, RoundedCornerShape(28.dp), Modifier.fillMaxWidth(), stripes = ChargingFill.shows(s, now)) {
         Column(Modifier.padding(20.dp)) {
             StateIcon(s, now, roles.content, roles.track, 28)
-            Text(s.name, style = BatteryType.titleLarge, color = roles.content)
+            Text(s.name, style = BatteryType.titleLarge, color = roles.content, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            com.rehansyed.batterysync.shared.DeviceNaming.modelLine(s.name, s.model)?.let {
+                Text(it, style = BatteryType.bodyMedium, color = roles.content, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
             Text("${s.level}%", style = BatteryType.numeralLarge, color = roles.content)
             Text(statusLine(s, now), style = BatteryType.bodyLarge, color = roles.content)
         }

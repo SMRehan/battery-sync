@@ -153,11 +153,15 @@ fun statusLine(s: BatteryState, nowMs: Long): String {
     return parts.joinToString(" · ")
 }
 
+/** The model ("Pixel Buds Pro 2") ahead of a status line, when the title is the owner's alias; just the line otherwise. */
+fun withModel(s: BatteryState, line: String): String =
+    listOfNotNull(com.rehansyed.batterysync.shared.DeviceNaming.modelLine(s.name, s.model), line.takeIf { it.isNotEmpty() }).joinToString(" · ")
+
 @Composable
 fun DevicePill(state: BatteryState, nowMs: Long, onClick: () -> Unit) {
     val family = DisplayRules.family(state, nowMs)
     val roles = LocalBatteryColors.current.roles(family)
-    val line = statusLine(state, nowMs)
+    val line = withModel(state, statusLine(state, nowMs))
     FillBox(
         state.level, roles, DeviceRowShape,
         Modifier.fillMaxWidth().heightIn(min = 68.dp).clickable(onClick = onClick)
@@ -194,7 +198,7 @@ fun PhoneCard(state: BatteryState, nowMs: Long, onClick: () -> Unit) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 18.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 StateIcon(state, nowMs, roles.content, roles.track)
-                Text(state.name, style = BatteryType.titleMedium, color = roles.content)
+                Text(state.name, style = BatteryType.titleMedium, color = roles.content, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             Text("${state.level}%", style = BatteryType.numeralLarge, color = roles.content, modifier = Modifier.padding(top = 8.dp))
             Text(statusLine(state, nowMs), style = BatteryType.bodyMedium, color = roles.content)

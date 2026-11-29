@@ -109,7 +109,9 @@ object MacMerge {
         }
         val minutes = (if (charge == ChargeState.CHARGING) b.minutesToFull else b.minutesToEmpty)?.takeIf { it in 0 until 65_535 }
         return BatteryState(
-            deviceId = macDeviceId(id), name = info.name?.takeIf { it.isNotBlank() } ?: info.model ?: "Mac", kind = DeviceKind.LAPTOP,
+            deviceId = macDeviceId(id), name = info.name?.takeIf { it.isNotBlank() } ?: info.model ?: "Mac",
+            // The model id the Mac reports ("Mac14,9") is the secondary line under the computer name.
+            model = info.name?.takeIf { it.isNotBlank() }?.let { n -> DeviceNaming.modelLine(n, info.model) }, kind = DeviceKind.LAPTOP,
             level = level, chargeState = charge, currentMa = b.currentMa, temperatureC = b.tempC, voltageMv = b.voltageMv,
             healthPct = b.healthPct, minutesToTarget = minutes, connected = true, timestampMs = minOf(sentAtMs, nowMs),
             valueSources = mapOf("level" to SRC_MAC), fromMac = true,

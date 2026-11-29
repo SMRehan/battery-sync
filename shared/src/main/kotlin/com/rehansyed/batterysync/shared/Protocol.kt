@@ -269,6 +269,12 @@ data class BatteryState(
     val chargingAutoAllowed: Boolean? = null,
     /** Watch only: quarter turns clockwise the watch has applied for the charging screen right now; null when not turned. */
     val chargingTurns: Int? = null,
+    /**
+     * The product or model text ("Pixel Buds Pro 2", "Google Pixel Watch 2") when [name] is the owner's own alias
+     * ("SMR's Pixel Buds Pro 2"); see [DeviceNaming]. Null when there is no separate model to show. Builds before
+     * 0.1.3 do not know the key and ignore it, and a state without it decodes with null.
+     */
+    val model: String? = null,
 ) {
     val isCharging: Boolean get() = chargeState == ChargeState.CHARGING || chargeState == ChargeState.FULL
 }

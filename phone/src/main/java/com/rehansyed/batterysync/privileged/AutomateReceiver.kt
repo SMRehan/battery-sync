@@ -81,6 +81,9 @@ object PrivilegedPayload {
             val existing = repo.deviceSettings(addr)
             val state = existing?.let {
                 runCatching { Protocol.json.decodeFromString(com.rehansyed.batterysync.shared.BatteryState.serializer(), it.lastStateJson) }.getOrNull()
+            }?.let { stored ->
+                // The collector reports the device's own name: it is the model line when the stored title is the owner's alias.
+                if (stored.model == null) stored.copy(model = com.rehansyed.batterysync.shared.DeviceNaming.modelLine(stored.name, o.str("name"))) else stored
             } ?: run {
                 // A bonded device we have not seen connect: create it from Fast Pair's stored levels.
                 val level = listOfNotNull(left, right, case).minOrNull() ?: return@forEach
