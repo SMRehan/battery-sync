@@ -15,6 +15,12 @@ abstract class BaseWidgetProvider : AppWidgetProvider() {
         WidgetUpdater.updateFromSystem(context, goAsync())
     }
 
+    /** A removed widget takes its settings with it. */
+    override fun onDeleted(context: Context, appWidgetIds: IntArray) {
+        val config = WidgetConfig.of(context)
+        appWidgetIds.forEach(config::clear)
+    }
+
     override fun onEnabled(context: Context) {
         WidgetUpdater.updateFromSystem(context, goAsync())
     }

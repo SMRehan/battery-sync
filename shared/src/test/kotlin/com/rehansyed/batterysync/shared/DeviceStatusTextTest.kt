@@ -121,9 +121,8 @@ class DeviceStatusTextTest {
         val row = WidgetRows.build(listOf(s), now).first()
         assertEquals(WidgetStatus.IN_CASE, row.status)
         assertFalse(row.family == DisplayRules.Family.STALE)
-        val old = WidgetRows.build(listOf(buds(readingAgeMs = 2 * hour, l = 100, c = 86)), now).first()
-        assertEquals(WidgetStatus.NOT_CONNECTED, old.status)
-        assertEquals(DisplayRules.Family.STALE, old.family)
+        // Two hours old: widgets draw nothing for it (the app's pages keep "Not connected · 2 h ago").
+        assertTrue(WidgetRows.build(listOf(buds(readingAgeMs = 2 * hour, l = 100, c = 86)), now).isEmpty())
     }
 
     @Test fun notificationRowSaysInCase() {

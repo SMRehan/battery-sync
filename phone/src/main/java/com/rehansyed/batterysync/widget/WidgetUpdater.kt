@@ -13,6 +13,7 @@ import com.rehansyed.batterysync.monitor.BatteryReader
 import com.rehansyed.batterysync.shared.BatteryState
 import com.rehansyed.batterysync.shared.DisplayRules
 import com.rehansyed.batterysync.shared.DisplayUnits
+import com.rehansyed.batterysync.shared.EarbudsMode
 import com.rehansyed.batterysync.shared.Protocol
 import com.rehansyed.batterysync.shared.WidgetRefreshRule
 import com.rehansyed.batterysync.shared.WidgetRow
@@ -115,9 +116,13 @@ object WidgetUpdater {
         val targets = placed(manager, ctx)
         if (targets.isEmpty()) return
         val now = System.currentTimeMillis()
-        val rows = loadRows(ctx, now)
+        val states = loadStates(ctx, now)
+        val low = lowLevel(ctx)
         val units = loadDisplayUnits(ctx)
-        val drawn = WidgetRefreshRule.drawn(rows, units, now)
+        // The change check covers what either earbuds setting would draw, so a part that starts or stops reporting redraws.
+        val drawn = WidgetRefreshRule.drawn(
+            WidgetRows.build(states, now, low, EarbudsMode.COMBINED) + WidgetRows.build(states, now, low, EarbudsMode.SPLIT), units, now,
+        )
         if (throttled) {
             val wait = synchronized(lock) { WidgetRefreshRule.waitMs(lastDrawn, drawn) }
             if (wait > 0) {
@@ -126,10 +131,11 @@ object WidgetUpdater {
             }
         }
         synchronized(lock) { trailing?.cancel(); trailing = null; lastDrawn = drawn }
+        val config = WidgetConfig.of(ctx)
         for ((kind, _, ids) in targets) {
             for (id in ids) {
                 val width = manager.getAppWidgetOptions(id).getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0).takeIf { it > 0 }
-                val rv = runCatching { WidgetRenderer.render(ctx, kind, rows, width, now, units = units) }
+                val rv = runCatching { WidgetRenderer.render(ctx, kind, states, low, config.earbudsMode(id), width, now, units = units) }
                     .onFailure { Log.w(TAG, "render $kind failed", it) }.getOrNull() ?: continue
                 manager.updateAppWidget(id, rv)
             }
@@ -149,26 +155,29 @@ object WidgetUpdater {
         }
     }
 
-    /** Devices allowed on widgets, in display order. The phone's own reading is always live. */
-    internal suspend fun loadRows(ctx: Context, now: Long): List<WidgetRow> {
+    /** Devices allowed on widgets. The phone's own reading is always live. */
+    internal suspend fun loadStates(ctx: Context, now: Long): List<BatteryState> {
         val stored = BatteryDatabase.get(ctx).dao().devices().filter { it.showOnWidgets }.mapNotNull {
             runCatching { Protocol.json.decodeFromString<BatteryState>(it.lastStateJson) }.getOrNull()
         }
         val live = runCatching { BatteryReader(ctx).read(nowMs = now)?.state }.getOrNull()
         val phoneStored = stored.firstOrNull { it.deviceId == BatteryReader.PHONE_ID }
         val phoneAllowed = phoneStored != null || BatteryDatabase.get(ctx).dao().device(BatteryReader.PHONE_ID) == null
-        val states = buildList {
+        return buildList {
             addAll(stored.filter { it.deviceId != BatteryReader.PHONE_ID })
             if (live != null && phoneAllowed) {
                 // Keep the stored prediction and health; the level, charge state and current come from now.
                 add(phoneStored?.copy(level = live.level, chargeState = live.chargeState, connected = true, timestampMs = now, currentMa = live.currentMa, voltageMv = live.voltageMv) ?: live)
             } else if (phoneStored != null) add(phoneStored)
         }
-        return WidgetRows.build(states, now, lowLevel(ctx))
     }
 
+    /** Rows in display order for [mode] (the debug preview's "real" data). */
+    internal suspend fun loadRows(ctx: Context, now: Long, mode: EarbudsMode = EarbudsMode.COMBINED): List<WidgetRow> =
+        WidgetRows.build(loadStates(ctx, now), now, lowLevel(ctx), mode)
+
     /** The system's low-battery level, else the shared default. */
-    private fun lowLevel(ctx: Context): Int {
+    internal fun lowLevel(ctx: Context): Int {
         val id = ctx.resources.getIdentifier("config_lowBatteryWarningLevel", "integer", "android")
         return if (id != 0) runCatching { ctx.resources.getInteger(id) }.getOrDefault(DisplayRules.DEFAULT_LOW_LEVEL) else DisplayRules.DEFAULT_LOW_LEVEL
     }

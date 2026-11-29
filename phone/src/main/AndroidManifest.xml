@@ -150,6 +150,17 @@
             </intent-filter>
         </service>
 
+        <!-- Widget settings (earbuds: combined or Left, Case, Right). Started by the launcher at placing and from the widget's long-press menu. -->
+        <activity
+            android:name=".widget.WidgetConfigActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:label="@string/widget_config_title">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
+
         <!-- Home-screen widgets: one provider per size so each is listed in the launcher picker. -->
         <receiver
             android:name=".widget.OneWidgetProvider"

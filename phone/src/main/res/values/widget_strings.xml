@@ -15,6 +15,15 @@
     <string name="widget_desc_hero">Phone with when it runs out, plus three accessories</string>
     <string name="widget_desc_tall">Up to four devices with names and status</string>
 
+    <!-- Widget settings screen -->
+    <string name="widget_config_title">Widget settings</string>
+    <string name="widget_config_earbuds">Earbuds</string>
+    <string name="widget_config_combined">Combined</string>
+    <string name="widget_config_combined_help">One box for the earbuds</string>
+    <string name="widget_config_split">Left · Case · Right</string>
+    <string name="widget_config_split_help">A box for each part that is reporting. Parts that are not reporting are left out.</string>
+    <string name="widget_config_done">Done</string>
+
     <string name="widget_empty">Open battery-sync to add your devices</string>
 
     <!-- Device type labels on square tiles -->

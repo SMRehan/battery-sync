@@ -10,4 +10,6 @@
     android:previewImage="@drawable/widget_preview_grid"
     android:previewLayout="@layout/widget_preview_grid"
     android:initialLayout="@layout/widget_grid_root"
+    android:configure="com.rehansyed.batterysync.widget.WidgetConfigActivity"
+    android:widgetFeatures="reconfigurable|configuration_optional"
     android:widgetCategory="home_screen" />
