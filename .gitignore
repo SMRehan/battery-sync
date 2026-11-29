@@ -1,0 +1,25 @@
+.gradle/
+/build/
+/*/build/
+local.properties
+.idea/
+*.iml
+.kotlin/
+graphify-out/
+captures/
+*.apk
+*.aab
+keystore.properties
+*.jks
+*.keystore
+
+# private notes and local tooling, never published
+research/
+working_hypothesis.md
+tools/
+.DS_Store
+.env
+*.pem
+*.p12
+*.pfx
+signing.properties

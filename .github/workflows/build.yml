@@ -1,0 +1,242 @@
+name: Build APKs
+
+# Every pull request runs the tests, builds the sideload phone and watch APKs, checks them and keeps them
+# as an artifact. Merging into main publishes a GitHub Release tagged v<version.txt> with THOSE APKs
+# (the "promote" job, about a minute) when it is safe: the merged code is exactly what the pull request
+# built (same tree), its run succeeded, and its version code is above the last release's. Otherwise
+# (main moved while the PR was open, the PR run didn't finish, a fork's debug-signed build) the "build"
+# job rebuilds from the merge commit as before. Bump version.txt in the pull request: a merge whose
+# version already has a release publishes nothing.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: read
+  pull-requests: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  # Only pull-request runs are cancelled by a newer push; a main (release) run always finishes.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  # On a merge to main: publish the pull request's tested APKs instead of rebuilding.
+  promote:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      done: ${{ steps.result.outputs.done }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Find the pull request's tested build
+        id: find
+        run: |
+          set -uo pipefail
+          skip() { echo "::notice::Rebuilding instead of promoting: $1"; echo "ok=false" >> "$GITHUB_OUTPUT"; exit 0; }
+          name=$(tr -d ' \n\r' < version.txt)
+          if git rev-parse -q --verify "refs/tags/v$name" >/dev/null; then
+            echo "::notice::v$name already has a release; bump version.txt to publish a new one."
+            echo "ok=false" >> "$GITHUB_OUTPUT"; echo "released=true" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          pr=$(gh api "repos/$REPO/commits/$GITHUB_SHA/pulls" -q '.[0].number' 2>/dev/null)
+          head=$(gh api "repos/$REPO/commits/$GITHUB_SHA/pulls" -q '.[0].head.sha' 2>/dev/null)
+          [ -n "$pr" ] && [ -n "$head" ] || skip "no pull request for $GITHUB_SHA"
+          git fetch -q origin "pull/$pr/head" || skip "can't fetch PR #$pr"
+          [ "$(git rev-parse "$GITHUB_SHA^{tree}")" = "$(git rev-parse "$head^{tree}")" ] || skip "main moved while PR #$pr was open (merged code differs from what it built)"
+          run=$(gh run list -R "$REPO" --workflow build.yml --event pull_request --commit "$head" --status success --json databaseId,number -q '.[0].databaseId' -L 1)
+          num=$(gh run list -R "$REPO" --workflow build.yml --event pull_request --commit "$head" --status success --json databaseId,number -q '.[0].number' -L 1)
+          [ -n "$run" ] || skip "PR #$pr has no successful build for $head"
+          code=$((2000 + num))
+          last=$(gh release view -R "$REPO" --json assets -q '.assets[].name' 2>/dev/null | sed -nE 's/^battery-sync-phone-([0-9]+)\.apk$/\1/p' | head -1)
+          [ -z "$last" ] || [ "$code" -gt "$last" ] || skip "PR build code $code isn't above the last release's $last"
+          mkdir dist
+          gh run download "$run" -R "$REPO" -n "apks-$code" -D dist || skip "artifact apks-$code is gone"
+          echo "pr=$pr" >> "$GITHUB_OUTPUT"; echo "code=$code" >> "$GITHUB_OUTPUT"; echo "name=$name" >> "$GITHUB_OUTPUT"
+          echo "ok=true" >> "$GITHUB_OUTPUT"
+          echo "Promoting PR #$pr run $run: v$name, code $code"
+
+      # The same checks the build job runs, on the downloaded files.
+      - name: Verify the APKs
+        if: steps.find.outputs.ok == 'true'
+        id: verify
+        env:
+          VERSION_CODE: ${{ steps.find.outputs.code }}
+          VERSION_NAME: ${{ steps.find.outputs.name }}
+        run: |
+          set -euo pipefail
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          digest_phone=""; digest_watch=""
+          for kind in phone watch; do
+            apk="dist/battery-sync-$kind-$VERSION_CODE.apk"
+            [ -s "$apk" ] || { echo "::warning::$apk is missing"; exit 1; }
+            certs=$("$BT/apksigner" verify --print-certs "$apk")
+            digest=$(echo "$certs" | grep -m1 'certificate SHA-256 digest' | awk '{print $NF}')
+            [ -n "$digest" ] || { echo "::warning::$apk has no signing certificate"; exit 1; }
+            if echo "$certs" | grep -q 'CN=Android Debug'; then echo "::warning::$apk is debug-signed"; exit 1; fi
+            badging=$("$BT/aapt2" dump badging "$apk")
+            echo "$badging" | head -1 | grep -q "name='com.rehansyed.batterysync'" || exit 1
+            echo "$badging" | head -1 | grep -q "versionCode='$VERSION_CODE'" || exit 1
+            echo "$badging" | head -1 | grep -q "versionName='$VERSION_NAME'" || exit 1
+            if [ "$kind" = phone ]; then digest_phone=$digest; else digest_watch=$digest; fi
+          done
+          [ "$digest_phone" = "$digest_watch" ]
+        continue-on-error: true
+
+      - name: Release
+        if: steps.find.outputs.ok == 'true' && steps.verify.outcome == 'success'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.find.outputs.name }}
+          name: battery-sync ${{ steps.find.outputs.name }}
+          target_commitish: ${{ github.sha }}
+          files: |
+            dist/battery-sync-phone-${{ steps.find.outputs.code }}.apk
+            dist/battery-sync-watch-${{ steps.find.outputs.code }}.apk
+          fail_on_unmatched_files: true
+          generate_release_notes: true
+
+      # done=true: nothing more to do on this merge (released here, or this version already has a release).
+      - name: Result
+        id: result
+        if: always()
+        run: |
+          if [ "${{ steps.find.outputs.released }}" = true ]; then echo "done=true" >> "$GITHUB_OUTPUT"
+          elif [ "${{ steps.find.outputs.ok }}" = true ] && [ "${{ steps.verify.outcome }}" = success ]; then echo "done=true" >> "$GITHUB_OUTPUT"
+          else echo "done=false" >> "$GITHUB_OUTPUT"; fi
+
+  build:
+    needs: promote
+    # Pull requests always; a merge to main only when promote couldn't publish the PR's build.
+    if: ${{ always() && (github.event_name != 'push' || needs.promote.outputs.done != 'true') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      # True on a merge (push) to main: the run that may publish a release.
+      IS_RELEASE_RUN: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      # Phone and watch take the same code from the same run: it only grows, and the app compares
+      # it. 2000 + run keeps it above Gradle's default of 1 and above every build from the earlier repo (up to 1020). The name comes from version.txt.
+      - name: Version
+        run: |
+          set -euo pipefail
+          name=$(tr -d ' \n\r' < version.txt)
+          [[ "$name" =~ ^[0-9]+\.[0-9]+\.[0-9]+([a-z0-9.-]*)?$ ]] || { echo "::error::version.txt must hold a version like 0.1.2, got '$name'"; exit 1; }
+          echo "VERSION_CODE=$((2000 + GITHUB_RUN_NUMBER))" >> "$GITHUB_ENV"
+          echo "VERSION_NAME=$name" >> "$GITHUB_ENV"
+          if git rev-parse -q --verify "refs/tags/v$name" >/dev/null; then
+            echo "RELEASE_EXISTS=true" >> "$GITHUB_ENV"
+            if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+              echo "::warning::v$name is already released: bump version.txt or merging won't publish a release."
+            fi
+          else
+            echo "RELEASE_EXISTS=false" >> "$GITHUB_ENV"
+          fi
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      # ubuntu-latest ships the Android SDK; accept licences so Gradle can fetch missing platforms.
+      - name: Accept Android SDK licences
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      # The release key comes from repository secrets. Phone and watch must share it: Android
+      # installs only updates signed alike, and the Wear Data Layer connects only apps signed alike.
+      # Pull requests from forks get no secrets and build with the debug key instead.
+      - name: Restore the signing key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/release.jks"
+            echo "SIGNING_STORE_FILE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+          elif [ "$IS_RELEASE_RUN" = true ]; then
+            echo "::error::KEYSTORE_BASE64 secret is missing on a main build: refusing to publish debug-signed APKs."
+            exit 1
+          else
+            echo "::warning::No KEYSTORE_BASE64 secret: building with the debug key."
+          fi
+
+      - name: Tests
+        run: ./gradlew :shared:test --no-daemon
+
+      - name: Phone and watch APKs (sideload)
+        env:
+          SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
+          SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
+          SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
+        run: ./gradlew :phone:assembleSideloadRelease :wear:assembleSideloadRelease --no-daemon -PupdateRepo=${{ github.repository }}
+
+      - name: Name the APKs
+        run: |
+          mkdir dist
+          cp phone/build/outputs/apk/sideload/release/phone-sideload-release.apk "dist/battery-sync-phone-${VERSION_CODE}.apk"
+          cp wear/build/outputs/apk/sideload/release/wear-sideload-release.apk "dist/battery-sync-watch-${VERSION_CODE}.apk"
+          ls -l dist
+
+      # Both files must exist, carry this build's package and version code, and be signed by the
+      # same certificate (a release must not be debug-signed).
+      - name: Verify the APKs
+        run: |
+          set -euo pipefail
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          digest_phone=""; digest_watch=""
+          for kind in phone watch; do
+            apk="dist/battery-sync-$kind-$VERSION_CODE.apk"
+            [ -s "$apk" ] || { echo "::error::$apk is missing or empty"; exit 1; }
+            certs=$("$BT/apksigner" verify --print-certs "$apk")
+            digest=$(echo "$certs" | grep -m1 'certificate SHA-256 digest' | awk '{print $NF}')
+            [ -n "$digest" ] || { echo "::error::$apk has no signing certificate"; exit 1; }
+            if [ "$IS_RELEASE_RUN" = true ] && echo "$certs" | grep -q 'CN=Android Debug'; then
+              echo "::error::$apk is signed with the debug key"; exit 1
+            fi
+            badging=$("$BT/aapt2" dump badging "$apk")
+            echo "$badging" | head -1 | grep -q "name='com.rehansyed.batterysync'" || { echo "::error::$apk has the wrong package"; exit 1; }
+            echo "$badging" | head -1 | grep -q "versionCode='$VERSION_CODE'" || { echo "::error::$apk has the wrong version code"; exit 1; }
+            echo "$badging" | head -1 | grep -q "versionName='$VERSION_NAME'" || { echo "::error::$apk versionName is not $VERSION_NAME"; exit 1; }
+            echo "$kind: $digest"
+            if [ "$kind" = phone ]; then digest_phone=$digest; else digest_watch=$digest; fi
+          done
+          [ "$digest_phone" = "$digest_watch" ] || { echo "::error::phone and watch are signed with different certificates"; exit 1; }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: apks-${{ env.VERSION_CODE }}
+          path: dist/*.apk
+          retention-days: 30
+
+      - name: Already released
+        if: env.IS_RELEASE_RUN == 'true' && env.RELEASE_EXISTS == 'true'
+        run: echo "::notice::v$VERSION_NAME already has a release; bump version.txt to publish a new one."
+
+      # A merge into main publishes the release and creates its tag on the merged commit.
+      - name: Release
+        if: env.IS_RELEASE_RUN == 'true' && env.RELEASE_EXISTS == 'false'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ env.VERSION_NAME }}
+          name: battery-sync ${{ env.VERSION_NAME }}
+          target_commitish: ${{ github.sha }}
+          files: |
+            dist/battery-sync-phone-${{ env.VERSION_CODE }}.apk
+            dist/battery-sync-watch-${{ env.VERSION_CODE }}.apk
+          fail_on_unmatched_files: true
+          generate_release_notes: true

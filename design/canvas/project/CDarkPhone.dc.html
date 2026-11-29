@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Dark: main screens</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&amp;family=Noto+Nastaliq+Urdu:wght@400..700&amp;family=Roboto+Flex:opsz,wdth,wght@8..144,25..151,100..1000&amp;family=Noto+Emoji:wght@400..700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+.cmp { position: relative; font-family: "Archivo", sans-serif; background: #e9e8e3; }
+.cmp-cell { position: absolute; top: 0; }
+.cmp-label { margin: 0 0 12px; height: 32px; font: 600 18px/32px "Archivo", sans-serif; color: #2b2c27; }
+.cmp-frame { position: relative; overflow: hidden; }
+</style>
+</helmet>
+<div class="cmp" data-frame="CDarkPhone" style="width: 2252px; height: 959px">
+<div class="cmp-cell" style="left: 0px; width: 412px"><p class="cmp-label">Devices</p><div class="cmp-frame" style="width: 412px; height: 915px; border-radius: 16px"><dc-import name="AHome" colour="{{ colour }}" text="{{ text }}" data="{{ data }}" theme="dark" hint-size="412px,915px" style="width: 412px; height: 915px"></dc-import></div></div><div class="cmp-cell" style="left: 460px; width: 412px"><p class="cmp-label">Phone</p><div class="cmp-frame" style="width: 412px; height: 915px; border-radius: 16px"><dc-import name="APhone" colour="{{ colour }}" text="{{ text }}" data="{{ data }}" theme="dark" hint-size="412px,915px" style="width: 412px; height: 915px"></dc-import></div></div><div class="cmp-cell" style="left: 920px; width: 412px"><p class="cmp-label">Health</p><div class="cmp-frame" style="width: 412px; height: 915px; border-radius: 16px"><dc-import name="AHealth" colour="{{ colour }}" text="{{ text }}" data="{{ data }}" theme="dark" hint-size="412px,915px" style="width: 412px; height: 915px"></dc-import></div></div><div class="cmp-cell" style="left: 1380px; width: 412px"><p class="cmp-label">History</p><div class="cmp-frame" style="width: 412px; height: 915px; border-radius: 16px"><dc-import name="AHistory" colour="{{ colour }}" text="{{ text }}" data="{{ data }}" theme="dark" hint-size="412px,915px" style="width: 412px; height: 915px"></dc-import></div></div><div class="cmp-cell" style="left: 1840px; width: 412px"><p class="cmp-label">Alerts</p><div class="cmp-frame" style="width: 412px; height: 915px; border-radius: 16px"><dc-import name="AAlerts" colour="{{ colour }}" text="{{ text }}" data="{{ data }}" theme="dark" hint-size="412px,915px" style="width: 412px; height: 915px"></dc-import></div></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme": {"editor": "enum", "options": ["light", "dark"], "default": "light"}, "colour": {"editor": "enum", "options": ["brand", "wallBlue", "wallWarm"], "default": "brand"}, "text": {"editor": "enum", "options": ["100%", "130%", "200%"], "default": "100%"}, "data": {"editor": "enum", "options": ["demo", "worst", "one"], "default": "demo"}, "$preview": {"width": 2252, "height": 959}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const p = this.props;
+    return { theme: p.theme ?? "light", colour: p.colour ?? "brand", text: p.text ?? "100%", data: p.data ?? "demo" };
+  }
+}
+</script>
+</body>
+</html>

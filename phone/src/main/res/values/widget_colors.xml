@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Generated: widget colours = battery tones (DESIGN.md "Battery families"). -->
+<resources>
+    <color name="widget_phone_fill">#FF9AB55B</color>
+    <color name="widget_phone_track">#FFD0EE8C</color>
+    <color name="widget_phone_on">#FF151F00</color>
+    <color name="widget_phone_sbg">#FF151F00</color>
+    <color name="widget_phone_sglyph">#FFD0EE8C</color>
+    <color name="widget_accessory_fill">#FF68B6CA</color>
+    <color name="widget_accessory_track">#FFACEDFF</color>
+    <color name="widget_accessory_on">#FF001F26</color>
+    <color name="widget_accessory_sbg">#FF001F26</color>
+    <color name="widget_accessory_sglyph">#FFACEDFF</color>
+    <color name="widget_low_fill">#FFFF897D</color>
+    <color name="widget_low_track">#FFFFDAD6</color>
+    <color name="widget_low_on">#FF410002</color>
+    <color name="widget_low_sbg">#FF410002</color>
+    <color name="widget_low_sglyph">#FFFFDAD6</color>
+    <color name="widget_stale_fill">#FFABAC9F</color>
+    <color name="widget_stale_track">#FFE3E3D6</color>
+    <color name="widget_stale_on">#FF1A1C14</color>
+    <color name="widget_stale_sbg">#FF1A1C14</color>
+    <color name="widget_stale_sglyph">#FFE3E3D6</color>
+    <color name="widget_bg">#FFEEF4D6</color>
+    <color name="widget_on_bg">#FF181E0C</color>
+    <!-- Charging fill (is-chg): deeper fill tone plus the stripe tone; tones 60/70 light, 30/40 dark. -->
+    <color name="widget_phone_chgfill">#FF809A43</color>
+    <color name="widget_phone_chgstripe">#FF9AB55B</color>
+    <color name="widget_accessory_chgfill">#FF4C9BAF</color>
+    <color name="widget_accessory_chgstripe">#FF68B6CA</color>
+    <color name="widget_low_chgfill">#FFFF5449</color>
+    <color name="widget_low_chgstripe">#FFFF897D</color>
+    <color name="widget_stale_chgfill">#FF909286</color>
+    <color name="widget_stale_chgstripe">#FFABAC9F</color>
+</resources>

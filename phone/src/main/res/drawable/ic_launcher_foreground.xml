@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- DESIGN.md app icon: two pills filled to different levels, phone over accessory. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <!-- phone pill track and fill (82 %) -->
+    <path android:fillColor="@color/ic_launcher_phone" android:fillAlpha="0.25"
+        android:pathData="M34,38h40a8,8 0,0 1,8 8v0a8,8 0,0 1,-8 8h-40a8,8 0,0 1,-8 -8v0a8,8 0,0 1,8 -8z" />
+    <path android:fillColor="@color/ic_launcher_phone"
+        android:pathData="M34,38h33a0,0 0,0 1,0 0v16h-33a8,8 0,0 1,-8 -8v0a8,8 0,0 1,8 -8z" />
+    <!-- accessory pill track and fill (46 %) -->
+    <path android:fillColor="@color/ic_launcher_accessory" android:fillAlpha="0.25"
+        android:pathData="M34,58h40a8,8 0,0 1,8 8v0a8,8 0,0 1,-8 8h-40a8,8 0,0 1,-8 -8v0a8,8 0,0 1,8 -8z" />
+    <path android:fillColor="@color/ic_launcher_accessory"
+        android:pathData="M34,58h18v16h-18a8,8 0,0 1,-8 -8v0a8,8 0,0 1,8 -8z" />
+</vector>

@@ -1,0 +1,214 @@
+package com.rehansyed.batterysync.data
+
+import android.content.Context
+import com.rehansyed.batterysync.shared.BatteryState
+import com.rehansyed.batterysync.shared.BudParts
+import com.rehansyed.batterysync.shared.BudsText
+import com.rehansyed.batterysync.shared.DeviceKind
+import com.rehansyed.batterysync.shared.FreshestReading
+import com.rehansyed.batterysync.shared.ChargeSessionMeasurement
+import com.rehansyed.batterysync.shared.HealthMethod
+import com.rehansyed.batterysync.shared.LevelPoint
+import com.rehansyed.batterysync.shared.Protocol
+import com.rehansyed.batterysync.shared.ReadingPoint
+import com.rehansyed.batterysync.shared.ReadingStoreRule
+import com.rehansyed.batterysync.shared.WatchBacklog
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import java.time.Instant
+import java.time.ZoneId
+import kotlinx.serialization.encodeToString
+
+/** Single entry point for storing and reading battery data. */
+class Repository private constructor(context: Context) {
+    private val dao = BatteryDatabase.get(context).dao()
+
+    /** Every visible device's latest state. */
+    val devices: Flow<List<BatteryState>> = dao.observeDevices().map { list ->
+        list.mapNotNull { runCatching { Protocol.json.decodeFromString<BatteryState>(it.lastStateJson) }.getOrNull() }
+    }
+
+    suspend fun deviceSettings(id: String): DeviceEntity? = dao.device(id)
+
+    /** Stores [state] as the device's latest state and, if [storeReading], as a history row. */
+    suspend fun record(
+        state: BatteryState,
+        source: Source,
+        chargeCounterUah: Long? = null,
+        screenOn: Boolean? = null,
+        storeReading: Boolean = true,
+        carryBuds: Boolean = false,
+        /** Earbuds' per-part levels for the history row (Fast Pair readings); null for plain device-level rows. */
+        parts: BudParts? = null,
+        /** Timestamp of the history row when it is not the state's own (a collector reading taken now). */
+        readingAtMs: Long? = null,
+    ) {
+        val existing = dao.device(state.deviceId)
+        val incoming = state
+        // The watch has two writers (Data Layer and Bluetooth): the freshest reading wins, never an older one over a newer one.
+        val merged = if (state.deviceId == WATCH_ID) FreshestReading.merge(existing?.let(::decodeState), state)
+        // Bluetooth readings never carry per-bud levels: keep the collector's while the buds stay connected.
+        else if (carryBuds) existing?.let(::decodeState).let { old -> BudsText.carryOver(old, state).let { merged -> if (merged.leftLevel != null || merged.rightLevel != null || merged.caseLevel != null) merged.copy(partsAtMs = merged.partsAtMs ?: old?.partsAtMs) else merged } } else state
+        // Writers that only know their own reading (the Bluetooth tracker) must not erase the newest linkless one.
+        val readingAt = listOfNotNull(merged.readingAtMs, existing?.let(::decodeState)?.readingAtMs).maxOrNull()
+        val state = if (readingAt != merged.readingAtMs) merged.copy(readingAtMs = readingAt) else merged
+        dao.upsertDevice(
+            DeviceEntity(
+                id = state.deviceId,
+                name = state.name,
+                kind = state.kind.name,
+                lastStateJson = Protocol.json.encodeToString(state),
+                lastSeenMs = if (state.connected) state.timestampMs else existing?.lastSeenMs ?: state.timestampMs,
+                ratedHours = existing?.ratedHours,
+                designCapacityMah = existing?.designCapacityMah,
+                hidden = existing?.hidden ?: false,
+                showOnWidgets = existing?.showOnWidgets ?: true,
+                alertEnabled = existing?.alertEnabled ?: true,
+                alertLevel = existing?.alertLevel,
+            ),
+        )
+        // The watch reports a steady level every 15 minutes: keep one row per ReadingStoreRule (changes at once, otherwise
+        // at most one identical row per 15 minutes), so the chart has no hole while the level stands still.
+        val rowAtMs = readingAtMs ?: incoming.timestampMs
+        if (storeReading && (source != Source.WATCH || watchRowDue(incoming, rowAtMs))) {
+            dao.insertReading(
+                ReadingEntity(
+                    deviceId = incoming.deviceId,
+                    timestampMs = rowAtMs,
+                    level = incoming.level,
+                    chargeState = incoming.chargeState.name,
+                    currentMa = incoming.currentMa,
+                    chargeCounterUah = chargeCounterUah,
+                    voltageMv = incoming.voltageMv,
+                    temperatureC = incoming.temperatureC,
+                    screenOn = screenOn,
+                    source = source.name,
+                    leftLevel = parts?.left, rightLevel = parts?.right, caseLevel = parts?.case,
+                    leftCharging = parts?.leftCharging, rightCharging = parts?.rightCharging, caseCharging = parts?.caseCharging,
+                ),
+            )
+        }
+    }
+
+    /** Whether a watch row for [state] at [atMs] should be stored: see [ReadingStoreRule] (the newest row within the window is the last one). */
+    private suspend fun watchRowDue(state: BatteryState, atMs: Long): Boolean {
+        val last = dao.readingsSince(state.deviceId, atMs - ReadingStoreRule.REPEAT_MS).lastOrNull()
+        return ReadingStoreRule.shouldStore(last?.timestampMs, last?.level, last?.chargeState, state.level, state.chargeState.name, atMs)
+    }
+
+    /**
+     * Stores readings the watch recorded while the phone was away ([WatchBacklog]) as watch history rows under their ORIGINAL
+     * timestamps, in one transaction, skipping any timestamp already stored (a replayed batch, or a row the live report
+     * stored). Backfilled points are history: this never touches the device's latest-state row and does not apply
+     * [ReadingStoreRule]. Returns how many rows were inserted.
+     */
+    suspend fun backfillWatchReadings(points: List<ReadingPoint>, nowMs: Long = System.currentTimeMillis()): Int {
+        val valid = WatchBacklog.valid(points, nowMs)
+        if (valid.isEmpty()) return 0
+        val existing = dao.readingTimesBetween(WATCH_ID, valid.first().timestampMs, valid.last().timestampMs).toSet()
+        val rows = WatchBacklog.fresh(valid, existing, nowMs).map { p ->
+            ReadingEntity(
+                deviceId = WATCH_ID, timestampMs = p.timestampMs, level = p.level, chargeState = WatchBacklog.chargeStateName(p),
+                temperatureC = p.temperatureC, screenOn = p.screenOn, source = Source.WATCH.name,
+            )
+        }
+        if (rows.isNotEmpty()) dao.insertReadings(rows)
+        return rows.size
+    }
+
+    /** The device's newest stored row that carries part levels, for the earbuds history dedupe. */
+    suspend fun lastPartsReading(deviceId: String): ReadingEntity? = dao.lastPartsReading(deviceId)
+
+    /** Marks a device as not connected, keeping its last level (DESIGN.md: stale family). */
+    suspend fun markDisconnected(id: String, nowMs: Long) {
+        val d = dao.device(id) ?: return
+        val state = runCatching { Protocol.json.decodeFromString<BatteryState>(d.lastStateJson) }.getOrNull() ?: return
+        if (!state.connected) return
+        dao.upsertDevice(d.copy(lastStateJson = Protocol.json.encodeToString(state.copy(connected = false)), lastSeenMs = nowMs))
+    }
+
+    /** Earbuds connected again: per-bud levels from before are stale, so clear them until the next collector payload. */
+    suspend fun budsReconnected(id: String) {
+        val d = dao.device(id) ?: return
+        val state = decodeState(d) ?: return
+        if (state.kind != DeviceKind.EARBUDS || state.connected) return
+        dao.upsertDevice(d.copy(lastStateJson = Protocol.json.encodeToString(BudsText.reconnected(state))))
+    }
+
+    private fun decodeState(d: DeviceEntity): BatteryState? =
+        runCatching { Protocol.json.decodeFromString<BatteryState>(d.lastStateJson) }.getOrNull()
+
+    suspend fun saveSession(session: ChargeSessionEntity) = dao.insertSession(session)
+
+    suspend fun sessions(deviceId: String): List<ChargeSessionMeasurement> = dao.sessions(deviceId).map {
+        ChargeSessionMeasurement(HealthMethod.valueOf(it.method), it.startLevel, it.endLevel, it.chargedMah, it.deepSleepFraction, it.endMs)
+    }
+
+    fun observeReadings(deviceId: String, sinceMs: Long): Flow<List<ReadingEntity>> = dao.observeReadingsSince(deviceId, sinceMs)
+
+    /** Level history as prediction input. */
+    suspend fun levelPoints(deviceId: String, sinceMs: Long): List<LevelPoint> =
+        dao.readingsSince(deviceId, sinceMs).map { it.toLevelPoint() }
+
+    /** Alerts and tips that were shown, newest first (Alerts screen). */
+    fun observeAlerts(limit: Int = 100): Flow<List<AlertEntity>> = dao.observeAlerts(limit)
+
+    /** Keeps an alert or tip for the Alerts screen. [type]: low, alarm, heat, drain, silent or tip. */
+    suspend fun addAlert(type: String, title: String, text: String, deviceId: String? = null, timeMs: Long = System.currentTimeMillis()) {
+        dao.insertAlert(AlertEntity(timeMs = timeMs, type = type, title = title, text = text, deviceId = deviceId))
+    }
+
+    suspend fun lastAlert(type: String): AlertEntity? = dao.lastAlertOfType(type)
+
+    suspend fun observeAlertsOnce(limit: Int = 200): List<AlertEntity> = dao.observeAlerts(limit).first()
+
+    /** Stored readings of a device from [sinceMs], oldest first. */
+    suspend fun rawReadings(deviceId: String, sinceMs: Long): List<ReadingEntity> = dao.readingsSince(deviceId, sinceMs)
+
+    /** Finished charge sessions, one per start (the two measurement methods share a start). */
+    suspend fun chargeSessions(deviceId: String): List<ChargeSessionEntity> =
+        dao.sessions(deviceId, 400).distinctBy { it.startMs }
+
+    /** Deletes readings older than [keepDays] days; null keeps everything. */
+    suspend fun prune(keepDays: Int? = 365, nowMs: Long = System.currentTimeMillis()) {
+        if (keepDays != null) dao.pruneReadings(nowMs - keepDays * 24 * 3_600_000L)
+    }
+
+    /** Readings in pages of [pageSize], oldest first, for the CSV export. */
+    suspend fun readingPage(afterId: Long, pageSize: Int = 2000): List<ReadingEntity> = dao.readingsAfter(afterId, pageSize)
+
+    suspend fun allSessions(): List<ChargeSessionEntity> = dao.allSessions()
+
+    /** "Delete all data": readings, charge sessions, predictions, alerts and per-device settings. App settings stay. */
+    suspend fun deleteAllData() {
+        dao.deleteAllReadings()
+        dao.deleteAllSessions()
+        dao.deleteAllPredictions()
+        dao.deleteAllAlerts()
+        dao.resetDeviceSettings()
+    }
+
+    companion object {
+        /** The watch's device row: written by the Data Layer listener and by the Bluetooth tracker. */
+        const val WATCH_ID = "watch"
+
+        @Volatile private var instance: Repository? = null
+        fun get(context: Context): Repository = instance ?: synchronized(this) {
+            instance ?: Repository(context.applicationContext).also { instance = it }
+        }
+    }
+}
+
+/** Hour of week, Monday 00:00 local = 0. */
+fun hourOfWeek(timestampMs: Long, zone: ZoneId = ZoneId.systemDefault()): Int {
+    val t = Instant.ofEpochMilli(timestampMs).atZone(zone)
+    return (t.dayOfWeek.value - 1) * 24 + t.hour
+}
+
+fun ReadingEntity.toLevelPoint() = LevelPoint(
+    timestampMs = timestampMs,
+    level = level,
+    charging = chargeState == "CHARGING" || chargeState == "FULL",
+    hourOfWeek = hourOfWeek(timestampMs),
+)

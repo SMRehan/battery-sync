@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Widget root: the phone tile on the start side, up to three accessory pills stacked on the end side (4x2 hero). -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_bg"
+    android:orientation="horizontal"
+    android:padding="8dp">
+
+    <FrameLayout android:id="@+id/slot0" android:layout_width="0dp" android:layout_height="match_parent" android:layout_margin="2dp" android:layout_weight="1.05" />
+
+    <LinearLayout
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_weight="1"
+        android:orientation="vertical">
+        <FrameLayout android:id="@+id/slot1" android:layout_width="match_parent" android:layout_height="0dp" android:layout_margin="2dp" android:layout_weight="1" android:visibility="gone" />
+        <FrameLayout android:id="@+id/slot2" android:layout_width="match_parent" android:layout_height="0dp" android:layout_margin="2dp" android:layout_weight="1" android:visibility="gone" />
+        <FrameLayout android:id="@+id/slot3" android:layout_width="match_parent" android:layout_height="0dp" android:layout_margin="2dp" android:layout_weight="1" android:visibility="gone" />
+    </LinearLayout>
+</LinearLayout>

@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Notification pill colours: same families and tones as the widgets (DESIGN.md "Battery colours"). -->
+<resources>
+    <color name="notif_phone_fill">#9AB55B</color>
+    <color name="notif_phone_track">#D0EE8C</color>
+    <color name="notif_phone_content">#151F00</color>
+    <color name="notif_acc_fill">#68B6CA</color>
+    <color name="notif_acc_track">#ACEDFF</color>
+    <color name="notif_acc_content">#001F26</color>
+    <color name="notif_low_fill">#FF897D</color>
+    <color name="notif_low_track">#FFDAD6</color>
+    <color name="notif_low_content">#410002</color>
+    <color name="notif_stale_fill">#ABAC9F</color>
+    <color name="notif_stale_track">#E3E3D6</color>
+    <color name="notif_stale_content">#1A1C14</color>
+    <!-- Strip bitmap and low-row icon: line accent, track, now tick and error tone, light. -->
+    <color name="notif_strip_line">#5B7A20</color>
+    <color name="notif_strip_track">#DCDCCF</color>
+    <color name="notif_strip_now">#1A1C14</color>
+    <color name="notif_error">#BA1A1A</color>
+    <!-- Charging fill (is-chg): deeper fill tone plus the stripe tone; tones 60/70 light, 30/40 dark. -->
+    <color name="notif_phone_chgfill">#809A43</color>
+    <color name="notif_phone_chgstripe">#9AB55B</color>
+    <color name="notif_acc_chgfill">#4C9BAF</color>
+    <color name="notif_acc_chgstripe">#68B6CA</color>
+    <color name="notif_low_chgfill">#FF5449</color>
+    <color name="notif_low_chgstripe">#FF897D</color>
+    <color name="notif_stale_chgfill">#909286</color>
+    <color name="notif_stale_chgstripe">#ABAC9F</color>
+</resources>

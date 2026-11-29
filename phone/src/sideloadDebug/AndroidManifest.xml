@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <!-- Debug only: sends a local APK to the watch the way a release would (see DebugSendReceiver). -->
+        <receiver android:name=".update.DebugSendReceiver" android:exported="true" />
+    </application>
+</manifest>

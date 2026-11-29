@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Sideload build only: receive a newer watch build from the phone and install it. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- Granted once per watch with adb (Wear OS has no settings screen for it). -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+
+    <application>
+        <service android:name=".WearListenerService" android:exported="true">
+            <intent-filter>
+                <action android:name="com.google.android.gms.wearable.CHANNEL_EVENT" />
+                <data android:scheme="wear" android:host="*" android:pathPrefix="/bs/update-apk" />
+            </intent-filter>
+        </service>
+
+        <receiver android:name=".InstallResultReceiver" android:exported="false" />
+    </application>
+</manifest>

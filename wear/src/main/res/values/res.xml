@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools" tools:keep="@array/android_wear_capabilities">
+    <string name="app_name">battery-sync</string>
+    <string name="comp_phone">Phone battery</string>
+    <string name="comp_combined">Phone + watch</string>
+    <string name="comp_watch">Watch battery</string>
+    <string name="comp_lowest">Lowest device</string>
+    <string name="comp_ring">All devices</string>
+    <string name="tile_batteries">Batteries</string>
+    <string name="tile_phone">Phone</string>
+    <string-array name="android_wear_capabilities">
+        <item>battery_sync_wear</item>
+    </string-array>
+    <color name="ic_launcher_background">#263500</color>
+    <color name="ic_launcher_phone">#D0EE8C</color>
+    <color name="ic_launcher_accessory">#ACEDFF</color>
+    <style name="Theme.BatterySyncWear" parent="android:Theme.DeviceDefault">
+        <item name="android:windowBackground">@android:color/black</item>
+    </style>
+</resources>

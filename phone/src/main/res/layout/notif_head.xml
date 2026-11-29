@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Head row (collapsed view, and the top of the expanded one): title and devices at the start, a block filled to the phone's level at the end. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/notif_head"
+    android:layout_width="match_parent" android:layout_height="wrap_content"
+    android:minHeight="52dp" android:gravity="center_vertical" android:orientation="horizontal">
+    <LinearLayout
+        android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+        android:orientation="vertical">
+        <TextView
+            android:id="@+id/notif_title"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:maxLines="1" android:ellipsize="end"
+            android:fontFamily="sans-serif-medium" android:textSize="14sp" android:lineSpacingMultiplier="1.43"
+            android:fontFeatureSettings="tnum"
+            android:textAppearance="@android:style/TextAppearance.Material.Notification.Title" />
+        <TextView
+            android:id="@+id/notif_text"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:maxLines="2" android:ellipsize="end"
+            android:fontFamily="sans-serif" android:textSize="14sp" android:lineSpacingMultiplier="1.43"
+            android:fontFeatureSettings="tnum"
+            android:textAppearance="@android:style/TextAppearance.Material.Notification" />
+    </LinearLayout>
+    <FrameLayout
+        android:id="@+id/notif_block"
+        android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:minWidth="76dp" android:layout_marginStart="12dp"
+        android:background="@drawable/notif_track_phone" android:clipToOutline="true">
+        <ImageView
+            android:id="@+id/notif_block_fill"
+            android:layout_width="match_parent" android:layout_height="match_parent"
+            android:importantForAccessibility="no"
+            android:scaleType="fitXY" android:src="@drawable/notif_fill_phone" />
+        <LinearLayout
+            android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:layout_gravity="center" android:gravity="center_horizontal" android:orientation="vertical"
+            android:paddingHorizontal="10dp" android:paddingVertical="6dp">
+            <TextView
+                android:id="@+id/notif_block_num"
+                android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:maxLines="1" android:ellipsize="end" android:fontFamily="sans-serif-medium" android:textSize="17sp" android:lineSpacingMultiplier="1.3"
+                android:fontFeatureSettings="tnum" />
+            <TextView
+                android:id="@+id/notif_block_label"
+                android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:maxLines="1" android:ellipsize="end"
+                android:fontFamily="sans-serif" android:textSize="11sp" android:lineSpacingMultiplier="1.3" />
+        </LinearLayout>
+    </FrameLayout>
+</LinearLayout>

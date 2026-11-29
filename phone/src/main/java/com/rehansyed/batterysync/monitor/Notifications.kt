@@ -1,0 +1,520 @@
+package com.rehansyed.batterysync.monitor
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.graphics.drawable.Icon
+import android.os.Build
+import android.view.View
+import android.widget.RemoteViews
+import androidx.annotation.ColorRes
+import androidx.annotation.DrawableRes
+import androidx.annotation.RequiresApi
+import androidx.core.app.NotificationCompat
+import com.rehansyed.batterysync.R
+import com.rehansyed.batterysync.shared.BatteryState
+import com.rehansyed.batterysync.shared.ChargingFill
+import com.rehansyed.batterysync.shared.DeviceKind
+import com.rehansyed.batterysync.shared.DisplayRules
+import com.rehansyed.batterysync.shared.Certainty
+import com.rehansyed.batterysync.shared.DisplayUnits
+import com.rehansyed.batterysync.shared.HeadBlock
+import com.rehansyed.batterysync.shared.LiveMode
+import com.rehansyed.batterysync.shared.LiveNotification
+import com.rehansyed.batterysync.shared.HistorySample
+import com.rehansyed.batterysync.shared.NotifLayout
+import com.rehansyed.batterysync.shared.NotifRow
+import com.rehansyed.batterysync.shared.NotificationFit
+import com.rehansyed.batterysync.shared.NotificationRows
+import com.rehansyed.batterysync.shared.NotificationText
+import com.rehansyed.batterysync.shared.TableRows
+import com.rehansyed.batterysync.ui.MainActivity
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+
+/**
+ * Everything the ongoing notification shows, as plain data (strings come from [NotificationText]),
+ * so [Notifications.ongoing] only has to draw it.
+ */
+data class NotifModel(
+    val phone: BatteryState?,
+    /** Phone is charging and the reading is live. */
+    val charging: Boolean,
+    /** Alarm level still pending this session, or null. */
+    val alarmLevel: Int?,
+    val fullEtaMs: Long?,
+    /** True while the full time carries "~". */
+    val fullApprox: Boolean,
+    /** "Pixel 8 · 82%", with a state word only when not ordinary discharging ("· charging", "· hot", "· low"). */
+    val title: String,
+    /** Other devices that fit [NotifLayout.textLines] lines, "+N" for the rest; stale ones carry their age. */
+    val text: String,
+    /** The same for the collapsed view, which has room for one line. */
+    val collapsedText: String,
+    /** The block at the end of the head row; null before the first reading. */
+    val block: HeadBlock?,
+    /** Other devices: connected plus those that left in the last 6 h, ordered, buds merged, case shown. */
+    val rows: List<NotifRow>,
+    val table: TableRows,
+    val markStart: String,
+    val markEnd: String,
+    /** "31.4 °C · −412 mA · health 87% · screen 2 h 31 m". */
+    val stats: String,
+    /** Minutes to the prediction target, counted from [nowMs] rather than from the reading. */
+    val minutesToTarget: Int?,
+    val targetLevel: Int?,
+    val nowMs: Long,
+    /** What stays at the current font scale. */
+    val layout: NotifLayout,
+    /** Content title for the one-line form: "82% · 30% at 23:40" (HANDOVER §6 "Minimized"). */
+    val minimizedTitle: String = "",
+    /** Sub text for the one-line form: "Wireless controller 12%", "2 away · 1 h ago", "4 devices". */
+    val subText: String = "",
+    /** Phone state behind the status-bar small icon. */
+    val phoneState: PhoneState = PhoneState.NORMAL,
+)
+
+/** The phone's state as the status-bar small icon shows it. Accessories never change it. */
+enum class PhoneState { NORMAL, CHARGING, LOW }
+
+/**
+ * One silent ongoing notification (the foreground service) plus short heads-up alerts that
+ * clear after a minute (DESIGN.md "Notification", HANDOVER §6).
+ *
+ * Normally a custom view (DecoratedCustomViewStyle): a head row collapsed; head, strip, device
+ * table and stats expanded. Charging on Android 16+: the same notification becomes a
+ * Notification.ProgressStyle Live Update. "Hide for 1 h" swaps in a one-line notification (a
+ * foreground service's notification cannot be removed).
+ */
+object Notifications {
+    /** Default importance but silent, so Android 16 can promote the notification (low would fold it into Silent). */
+    const val CHANNEL_STATUS = "status2"
+
+    /** Earlier low-importance channel; an existing channel's importance cannot be raised, so it is replaced. */
+    private const val CHANNEL_STATUS_LEGACY = "status"
+    const val CHANNEL_STATUS_MIN = "status_min"
+    const val CHANNEL_ALERTS = "alerts"
+    const val ONGOING_ID = 1
+
+    /** Explicit groups (no summary) so Android never auto-groups the ongoing notification under the alerts. */
+    const val GROUP_STATUS = "bs.status"
+    const val GROUP_ALERTS = "bs.alerts"
+
+    /** Notification.EXTRA_REQUEST_PROMOTED_ONGOING (API 36), by name so the build does not depend on the SDK's exact surface. */
+    private const val EXTRA_REQUEST_PROMOTED_ONGOING = "android.requestPromotedOngoing"
+
+    const val ACTION_REFRESH = "com.rehansyed.batterysync.notif.REFRESH"
+    const val ACTION_HIDE = "com.rehansyed.batterysync.notif.HIDE"
+    const val ACTION_SHOW = "com.rehansyed.batterysync.notif.SHOW"
+    const val ACTION_SKIP_ALARM = "com.rehansyed.batterysync.notif.SKIP_ALARM"
+
+    fun createChannels(context: Context) {
+        val nm = context.getSystemService(NotificationManager::class.java)
+        nm.createNotificationChannel(
+            NotificationChannel(CHANNEL_STATUS, context.getString(R.string.channel_status), NotificationManager.IMPORTANCE_DEFAULT).apply {
+                description = context.getString(R.string.channel_status_desc)
+                setShowBadge(false)
+                setSound(null, null)
+                enableVibration(false)
+                enableLights(false)
+            },
+        )
+        nm.createNotificationChannel(
+            NotificationChannel(CHANNEL_STATUS_MIN, context.getString(R.string.channel_status_hidden), NotificationManager.IMPORTANCE_MIN).apply {
+                description = context.getString(R.string.channel_status_hidden_desc)
+                setShowBadge(false)
+            },
+        )
+        nm.createNotificationChannel(
+            NotificationChannel(CHANNEL_ALERTS, context.getString(R.string.channel_alerts), NotificationManager.IMPORTANCE_HIGH).apply {
+                description = context.getString(R.string.channel_alerts_desc)
+            },
+        )
+        deleteLegacyChannel(context)
+    }
+
+    /**
+     * Removes the old low-importance status channel. The system refuses while a foreground
+     * service's notification still sits in it, so this is tried again once the service has
+     * posted on [CHANNEL_STATUS].
+     */
+    fun deleteLegacyChannel(context: Context) {
+        runCatching { context.getSystemService(NotificationManager::class.java).deleteNotificationChannel(CHANNEL_STATUS_LEGACY) }
+    }
+
+    private fun openApp(context: Context): PendingIntent = PendingIntent.getActivity(
+        context, 0, Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+    )
+
+    private fun actionIntent(context: Context, action: String): PendingIntent = PendingIntent.getBroadcast(
+        context, action.hashCode(), Intent(action).setComponent(ComponentName(context, NotificationActionReceiver::class.java)),
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+    )
+
+    private fun action(context: Context, icon: Int, label: String, action: String): Notification.Action =
+        Notification.Action.Builder(Icon.createWithResource(context, icon), label, actionIntent(context, action)).build()
+
+    private fun time(ms: Long): String =
+        Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("HH:mm"))
+
+    private fun weekday(ms: Long): String =
+        Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("EEE"))
+
+    /** Collects the plain data for the ongoing notification (no Android views). */
+    fun model(
+        phone: BatteryState?,
+        others: List<BatteryState>,
+        prediction: String?,
+        alarmLevel: Int?,
+        nowMs: Long,
+        fullEtaMs: Long? = null,
+        history: List<HistorySample> = emptyList(),
+        layout: NotifLayout = NotifLayout.forFontScale(1f),
+        certainty: Certainty = Certainty.NONE,
+        measure: NotificationMeasure? = null,
+        units: DisplayUnits = DisplayUnits(),
+        fullApprox: Boolean = true,
+    ): NotifModel {
+        val rows = NotificationRows.build(others, nowMs)
+        val charging = phone != null && DisplayRules.displayCharging(phone, nowMs)
+        val alarm = alarmLevel?.takeIf { phone != null && charging && it > phone.level }
+        // The reading's countdown, moved on to now (the notification can be rebuilt between readings).
+        val minutes = phone?.minutesToTarget?.let { (it - (nowMs - phone.timestampMs) / 60_000L).toInt().coerceAtLeast(0) }
+        val target = if (charging) alarm else NotificationText.targetOf(prediction ?: phone?.nextPrediction)
+        val summary = NotificationText.summarise(history, nowMs)
+        val low = phone != null && !charging && DisplayRules.family(phone, nowMs) == DisplayRules.Family.LOW
+        val block = phone?.let {
+            NotificationText.block(it.level, charging, low, minutes, target, alarm, fullEtaMs, nowMs, ::time, certainty, fullApprox)
+        }
+        // Times in the marks and the one-line title carry the weekday when a day or more away.
+        val markClock: (Long) -> String = { NotificationText.clockLabel(it, nowMs, ::time, ::weekday) }
+        val steps = phone?.let {
+            NotificationText.markSteps(charging, summary, it.currentMa, prediction ?: it.nextPrediction, alarm, minutes, fullEtaMs, nowMs, markClock, certainty,
+                currentText = { ma -> units.current(ma, it.voltageMv) }, fullApprox = fullApprox)
+        }
+        val (start, end) = when {
+            steps == null -> "" to ""
+            measure == null -> steps.fullStart to steps.fullEnd
+            else -> NotificationFit.marks(steps, measure.marksMeasure, measure.marksWidthPx, measure.marksGapPx, layout.marksFromShort)
+        }
+        val headWidth = measure?.headWidthPx(block, layout) ?: 0f
+        fun headText(lines: Int) = NotificationText.headText(rows, measure?.headMeasure, headWidth, lines)
+        val stats = phone?.let { NotificationText.stats(it.temperatureC, it.currentMa, it.healthPct, summary.screenOnMs, charging, layout.stats, units.temp, units.current, it.voltageMv, units.capacityMah).joinToString(" · ") }.orEmpty()
+        return NotifModel(
+            phone, charging, alarm, fullEtaMs, fullApprox,
+            title = phone?.name.let { name ->
+                if (layout.shortTitle) NotificationText.shortTitle(name ?: "battery-sync", phone?.level, charging, phone?.temperatureC, low)
+                else NotificationText.title(name ?: "battery-sync", phone?.level, charging, phone?.temperatureC, low)
+            },
+            text = headText(layout.textLines), collapsedText = headText(1),
+            block = block, rows = rows, table = NotificationText.table(rows, layout.maxRows),
+            markStart = start, markEnd = end, stats = stats, minutesToTarget = minutes, targetLevel = target, nowMs = nowMs, layout = layout,
+            minimizedTitle = NotificationText.minimizedTitle(phone?.level, charging, low, minutes, target, alarm, fullEtaMs, nowMs, markClock, certainty, fullApprox),
+            subText = if (charging) NotificationText.chargingSubText(rows, fullEtaMs, fullApprox, nowMs, ::time) else NotificationText.minimizedSubText(rows),
+            phoneState = when {
+                charging -> PhoneState.CHARGING
+                low -> PhoneState.LOW
+                else -> PhoneState.NORMAL
+            },
+        )
+    }
+
+    /**
+     * @param alarmLevel the charge alarm level, or null when the alarm is off for this session
+     *   (disabled in settings, already fired, or "Skip alarm" was pressed).
+     * @param fullEtaMs when the phone will reach 100% (charging), if known.
+     * @param hiddenUntilMs when after [nowMs], the minimal "hidden" form shows instead.
+     * @param history stored phone readings, oldest first (about a day), for the strip, marks and screen time.
+     */
+    fun ongoing(
+        context: Context,
+        phone: BatteryState?,
+        others: List<BatteryState>,
+        prediction: String?,
+        alarmLevel: Int?,
+        nowMs: Long,
+        fullEtaMs: Long? = null,
+        hiddenUntilMs: Long = 0L,
+        history: List<HistorySample> = emptyList(),
+        certainty: Certainty = Certainty.NONE,
+        liveMode: LiveMode = LiveMode.CHARGING,
+        units: DisplayUnits = DisplayUnits(),
+        fullApprox: Boolean = true,
+    ): Notification {
+        if (hiddenUntilMs > nowMs) return hidden(context, hiddenUntilMs)
+        val m = model(
+            phone, others, prediction, alarmLevel, nowMs, fullEtaMs, history,
+            NotifLayout.forFontScale(context.resources.configuration.fontScale), certainty, NotificationMeasure(context), units, fullApprox,
+        )
+        val level = phone?.level
+        // Static monochrome icon chosen by the phone's state; it only differs (so only swaps) when that state changes.
+        val smallIcon = when (m.phoneState) {
+            PhoneState.CHARGING -> R.drawable.ic_stat_phone_charging
+            PhoneState.LOW -> R.drawable.ic_stat_phone_low
+            PhoneState.NORMAL -> R.drawable.ic_stat_phone
+        }
+        val plan = if (phone == null) LiveNotification.plan(LiveMode.OFF, false, Build.VERSION.SDK_INT, false)
+        else LiveNotification.plan(liveMode, m.charging, Build.VERSION.SDK_INT, canPostPromoted(context))
+        val b = Notification.Builder(context, CHANNEL_STATUS)
+            .setSmallIcon(smallIcon)
+            // Own explicit group (never a summary), so Android does not auto-group it under the alerts.
+            .setGroup(GROUP_STATUS)
+            .setSortKey("0")
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setShowWhen(false)
+            .setCategory(Notification.CATEGORY_STATUS)
+            .setContentIntent(openApp(context))
+            .addAction(action(context, R.drawable.ic_bs_refresh, "Refresh", ACTION_REFRESH))
+
+        if (!plan.customView && Build.VERSION.SDK_INT >= 36) {
+            if (m.charging) charging(context, b, m) else standard(context, b, m)
+        } else {
+            // The standard fields are set in every state: the one-line (minimized) form, TalkBack and the lock screen use them.
+            b.setContentTitle(m.minimizedTitle).setContentText(m.text).setSubText(m.subText)
+                .setStyle(Notification.DecoratedCustomViewStyle())
+                .setCustomContentView(collapsedView(context, m))
+                .setCustomBigContentView(expandedView(context, m, history))
+        }
+        if (m.charging && m.alarmLevel != null) {
+            b.addAction(action(context, R.drawable.ic_bs_bolt, context.getString(R.string.action_skip_alarm), ACTION_SKIP_ALARM))
+        } else {
+            b.addAction(action(context, R.drawable.ic_bs_close, "Hide for 1 h", ACTION_HIDE))
+        }
+        if (level == null) b.setContentText("Monitoring")
+        return b.build()
+    }
+
+    /** Charging on Android 16+: no custom view; a ProgressStyle Live Update with a point at the alarm level. */
+    @RequiresApi(36)
+    private fun charging(context: Context, b: Notification.Builder, m: NotifModel) {
+        val phone = m.phone ?: return
+        val alarm = m.alarmLevel
+        val at = m.minutesToTarget?.let { time(m.nowMs + it * 60_000L) }
+        val (title, text) = NotificationText.chargingLive(
+            phone.level, phone.currentMa, m.text.takeIf { m.rows.isNotEmpty() }, alarm, at, m.fullEtaMs, m.fullApprox, m.nowMs, ::time,
+        )
+        b.setContentTitle(title).setContentText(text)
+            .setSubText(m.markEnd.ifEmpty { null })
+            .setStyle(progressStyle(context, phone.level, alarm))
+            .addExtras(android.os.Bundle().apply { putBoolean(EXTRA_REQUEST_PROMOTED_ONGOING, true) })
+        // The chip keeps the alarm time while the alarm is armed, else the full time.
+        NotificationText.shortCriticalText(true, m.minutesToTarget, alarm, m.fullEtaMs, m.nowMs, ::time)?.let { b.setShortCriticalText(it) }
+    }
+
+    /** Live notification "Always", not charging: no custom view; title and text, progress = the battery level, chip "82%". */
+    @RequiresApi(36)
+    private fun standard(context: Context, b: Notification.Builder, m: NotifModel) {
+        val phone = m.phone ?: return
+        val low = m.phoneState == PhoneState.LOW
+        val fill = context.getColor(if (low) R.color.notif_low_fill else R.color.notif_phone_fill)
+        b.setContentTitle(m.minimizedTitle).setContentText(m.text).setSubText(m.subText.ifEmpty { null })
+            .setStyle(
+                Notification.ProgressStyle()
+                    .setStyledByProgress(true)
+                    .setProgressSegments(listOf(Notification.ProgressStyle.Segment(100).setColor(fill)))
+                    .setProgress(phone.level.coerceIn(0, 100)),
+            )
+            .addExtras(android.os.Bundle().apply { putBoolean(EXTRA_REQUEST_PROMOTED_ONGOING, true) })
+            .setShortCriticalText("${phone.level}%")
+    }
+
+    /** Whether Android lets the app post Live Updates (API 36+); true where the question does not exist. */
+    private fun canPostPromoted(context: Context): Boolean =
+        Build.VERSION.SDK_INT < LiveNotification.MIN_SDK ||
+            runCatching { context.getSystemService(NotificationManager::class.java).canPostPromotedNotifications() }.getOrDefault(true)
+
+    private fun hidden(context: Context, untilMs: Long): Notification =
+        Notification.Builder(context, CHANNEL_STATUS_MIN)
+            .setSmallIcon(R.drawable.ic_stat_phone)
+            .setGroup(GROUP_STATUS)
+            .setSortKey("0")
+            .setContentTitle("battery-sync · hidden until ${time(untilMs)} · tap to show")
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setShowWhen(false)
+            .setCategory(Notification.CATEGORY_STATUS)
+            .setContentIntent(actionIntent(context, ACTION_SHOW))
+            .addAction(action(context, R.drawable.ic_bs_check, "Show", ACTION_SHOW))
+            .build()
+
+    @RequiresApi(36)
+    private fun progressStyle(context: Context, level: Int, alarm: Int?): Notification.ProgressStyle {
+        val fill = context.getColor(R.color.notif_phone_fill)
+        val track = context.getColor(R.color.notif_phone_track)
+        val segments = if (alarm != null && alarm in 1..99) {
+            listOf(Notification.ProgressStyle.Segment(alarm).setColor(fill), Notification.ProgressStyle.Segment(100 - alarm).setColor(track))
+        } else {
+            listOf(Notification.ProgressStyle.Segment(100).setColor(fill))
+        }
+        return Notification.ProgressStyle()
+            .setStyledByProgress(true)
+            .setProgressSegments(segments)
+            .setProgressPoints(if (alarm != null && alarm in 1..99) listOf(Notification.ProgressStyle.Point(alarm).setColor(context.getColor(R.color.notif_phone_content))) else emptyList())
+            .setProgress(level)
+            .setProgressTrackerIcon(Icon.createWithResource(context, R.drawable.ic_bs_bolt))
+    }
+
+    // ---- RemoteViews ----
+
+    private class Palette(
+        @DrawableRes val track: Int, @DrawableRes val fill: Int, @DrawableRes val chargeFill: Int, @ColorRes val content: Int,
+    ) {
+        /** The stripes while the level is rising on a live reading, the flat fill otherwise. */
+        fun fill(charging: Boolean, level: Int): Int = if (ChargingFill.shows(charging, level)) chargeFill else fill
+    }
+
+    private fun palette(f: DisplayRules.Family) = when (f) {
+        DisplayRules.Family.PHONE -> Palette(R.drawable.notif_track_phone, R.drawable.notif_fill_phone, R.drawable.notif_fill_phone_chg, R.color.notif_phone_content)
+        DisplayRules.Family.ACCESSORY -> Palette(R.drawable.notif_track_acc, R.drawable.notif_fill_acc, R.drawable.notif_fill_acc_chg, R.color.notif_acc_content)
+        DisplayRules.Family.LOW -> Palette(R.drawable.notif_track_low, R.drawable.notif_fill_low, R.drawable.notif_fill_low_chg, R.color.notif_low_content)
+        DisplayRules.Family.STALE -> Palette(R.drawable.notif_track_stale, R.drawable.notif_fill_stale, R.drawable.notif_fill_stale_chg, R.color.notif_stale_content)
+    }
+
+    @DrawableRes
+    private fun iconFor(kind: DeviceKind, stale: Boolean): Int = when (kind) {
+        DeviceKind.PHONE -> if (stale) R.drawable.ic_bs_phoneoff else R.drawable.ic_bs_phone
+        DeviceKind.WATCH -> if (stale) R.drawable.ic_bs_watchoff else R.drawable.ic_bs_watch
+        DeviceKind.EARBUDS -> R.drawable.ic_bs_buds
+        DeviceKind.HEADPHONES -> R.drawable.ic_bs_headphones
+        DeviceKind.SPEAKER -> R.drawable.ic_bs_speaker
+        DeviceKind.CAR -> R.drawable.ic_bs_car
+        DeviceKind.CONTROLLER -> R.drawable.ic_bs_controller
+        DeviceKind.STYLUS -> R.drawable.ic_bs_stylus
+        DeviceKind.OTHER -> R.drawable.ic_bs_bluetooth
+    }
+
+    /** Collapsed view = the head row. */
+    private fun collapsedView(context: Context, m: NotifModel): RemoteViews =
+        RemoteViews(context.packageName, R.layout.notif_head).also { head(context, it, m, collapsed = true, compactHead = m.layout.collapsedCompact) }
+
+    /** Fills the head row (shared by the collapsed and the expanded view). */
+    private fun head(context: Context, rv: RemoteViews, m: NotifModel, collapsed: Boolean = false, compactHead: Boolean = false) {
+        rv.setTextViewText(R.id.notif_title, m.title)
+        // The collapsed view has room for one text line; the expanded one keeps the layout's lines.
+        rv.setTextViewText(R.id.notif_text, if (collapsed) m.collapsedText else m.text)
+        rv.setInt(R.id.notif_text, "setMaxLines", if (collapsed) 1 else m.layout.textLines)
+        val block = m.block
+        if (block == null) {
+            rv.setViewVisibility(R.id.notif_block, View.GONE)
+            return
+        }
+        val p = palette(if (block.low) DisplayRules.Family.LOW else DisplayRules.Family.PHONE)
+        val ink = context.getColor(p.content)
+        rv.setInt(R.id.notif_block, "setBackgroundResource", p.track)
+        rv.setImageViewResource(R.id.notif_block_fill, p.fill(m.charging, m.phone?.level ?: 0))
+        rv.setInt(R.id.notif_block_fill, "setImageLevel", (m.phone?.level ?: 0).coerceIn(0, 100) * 100)
+        rv.setTextViewText(R.id.notif_block_num, block.num)
+        rv.setTextColor(R.id.notif_block_num, ink)
+        rv.setTextViewText(R.id.notif_block_label, block.label)
+        rv.setTextColor(R.id.notif_block_label, ink)
+        // Very large text: collapsed shows title and block number only; the label is in the description.
+        if (compactHead) {
+            rv.setViewVisibility(R.id.notif_block_label, View.GONE)
+            rv.setViewVisibility(R.id.notif_text, View.GONE)
+        }
+        // Capped width (96dp, 136dp at 200% text): the text inside shortens with an ellipsis (Android 12+).
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val (dp, capped) = NotificationMeasure(context).blockDp(block, m.layout)
+            if (capped) rv.setViewLayoutWidth(R.id.notif_block, dp, android.util.TypedValue.COMPLEX_UNIT_DIP)
+        }
+        rv.setContentDescription(R.id.notif_block, block.description)
+    }
+
+    private fun expandedView(context: Context, m: NotifModel, history: List<HistorySample>): RemoteViews {
+        val rv = RemoteViews(context.packageName, R.layout.notif_expanded)
+        head(context, rv, m)
+        val phone = m.phone
+        if (phone != null && m.layout.strip) {
+            rv.setImageViewBitmap(
+                R.id.notif_strip,
+                NotificationStrip.render(context, history, m.nowMs, phone.level, m.minutesToTarget, m.targetLevel, alarmMarker = m.charging && m.alarmLevel != null),
+            )
+            rv.setTextViewText(R.id.notif_mark_start, m.markStart)
+            rv.setTextViewText(R.id.notif_mark_end, m.markEnd)
+        } else {
+            rv.setViewVisibility(R.id.notif_strip, View.GONE)
+            rv.setViewVisibility(R.id.notif_marks, View.GONE)
+        }
+        if (m.rows.isEmpty()) {
+            rv.setViewVisibility(R.id.notif_table, View.GONE)
+            rv.setViewVisibility(R.id.notif_more, View.VISIBLE)
+            rv.setTextViewText(R.id.notif_more, "No other devices yet. Earbuds, headphones and your watch appear here when they connect.")
+        } else {
+            m.table.shown.forEach { rv.addView(R.id.notif_table, rowView(context, it, m.layout)) }
+            m.table.more?.let {
+                rv.setViewVisibility(R.id.notif_more, View.VISIBLE)
+                rv.setTextViewText(R.id.notif_more, it)
+            }
+        }
+        if (m.stats.isEmpty()) rv.setViewVisibility(R.id.notif_stats, View.GONE) else rv.setTextViewText(R.id.notif_stats, m.stats)
+        return rv
+    }
+
+    /** One table row: icon with state badge, name, bar, level, status. */
+    private fun rowView(context: Context, row: NotifRow, layout: NotifLayout): RemoteViews {
+        val p = palette(row.family)
+        val compact = !layout.bar && !layout.status
+        val rv = RemoteViews(
+            context.packageName,
+            when {
+                compact && row.stale -> R.layout.notif_row_compact_stale
+                compact -> R.layout.notif_row_compact
+                row.stale -> R.layout.notif_row_stale
+                else -> R.layout.notif_row
+            },
+        )
+        val low = !row.stale && row.family == DisplayRules.Family.LOW
+        val error = context.getColor(R.color.notif_error)
+        if (!compact) {
+            rv.setInt(R.id.notif_bar, "setBackgroundResource", p.track)
+            rv.setImageViewResource(R.id.notif_bar_fill, p.fill(row.charging, row.level))
+            rv.setInt(R.id.notif_bar_fill, "setImageLevel", row.level.coerceIn(0, 100) * 100)
+            rv.setTextViewText(R.id.notif_status, NotificationText.statusText(row))
+            if (!layout.bar) rv.setViewVisibility(R.id.notif_bar, View.GONE)
+            // The status column is 104dp; 140dp where the bar is dropped (Android 12+; older versions keep 104dp).
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && layout.statusDp != 104) {
+                rv.setViewLayoutWidth(R.id.notif_status, layout.statusDp.toFloat(), android.util.TypedValue.COMPLEX_UNIT_DIP)
+            }
+        }
+        rv.setImageViewResource(R.id.notif_icon, iconFor(row.kind, row.stale))
+        if (low) rv.setInt(R.id.notif_icon, "setColorFilter", error)
+        rv.setTextViewText(R.id.notif_name, row.name)
+        rv.setTextViewText(R.id.notif_level, "${row.level}%")
+        val badge = when {
+            row.charging -> R.drawable.ic_bs_bolt
+            low -> R.drawable.ic_bs_low
+            row.stale -> R.drawable.ic_bs_unlinked
+            else -> null
+        }
+        if (badge != null) {
+            rv.setViewVisibility(R.id.notif_badge, View.VISIBLE)
+            rv.setImageViewResource(R.id.notif_badge, badge)
+            if (low) rv.setInt(R.id.notif_badge, "setColorFilter", error)
+        }
+        rv.setContentDescription(R.id.notif_row, NotificationText.rowDescription(row))
+        return rv
+    }
+
+    fun alert(context: Context, id: Int, title: String, text: String, iconRes: Int) {
+        val n = NotificationCompat.Builder(context, CHANNEL_ALERTS)
+            .setSmallIcon(iconRes)
+            .setGroup(GROUP_ALERTS)
+            .setSortKey("1")
+            .setContentTitle(title)
+            .setContentText(text)
+            .setAutoCancel(true)
+            .setTimeoutAfter(60_000)
+            .setCategory(NotificationCompat.CATEGORY_ALARM)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setContentIntent(openApp(context))
+            .build()
+        runCatching { context.getSystemService(NotificationManager::class.java).notify(id, n) }
+    }
+}

@@ -1,0 +1,123 @@
+package com.rehansyed.batterysync.monitor
+
+import android.content.Context
+import android.graphics.Bitmap
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Canvas
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
+import androidx.compose.ui.text.TextMeasurer
+import androidx.compose.ui.text.font.createFontFamilyResolver
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
+import com.rehansyed.batterysync.shared.DrainMath
+import com.rehansyed.batterysync.shared.HistorySample
+import com.rehansyed.batterysync.shared.NotificationText
+import com.rehansyed.batterysync.shared.ReadingPoint
+import com.rehansyed.batterysync.shared.Span
+import com.rehansyed.batterysync.ui.ChartFamily
+import com.rehansyed.batterysync.ui.Forecast
+import com.rehansyed.batterysync.ui.LevelChartColors
+import com.rehansyed.batterysync.ui.LevelChartLayout
+import com.rehansyed.batterysync.ui.LevelChartSpec
+import com.rehansyed.batterysync.ui.LevelSeries
+import com.rehansyed.batterysync.ui.drawLevelChart
+import com.rehansyed.batterysync.ui.theme.batteryColorScheme
+import com.rehansyed.batterysync.ui.theme.isNightMode
+
+/**
+ * The chart in the expanded notification (HANDOVER §6): the same drawing as the History page's level chart
+ * ([drawLevelChart]): the level line, the charging periods filled and hatched under it, the dashed forecast, the
+ * now-line and the "Charge" and "Screen" strips, in the History colours (the app's Material scheme, in the
+ * system's light or dark mode). The small size drops the value labels, the "+N%" chips and the x ticks (the marks
+ * row under the chart says the times). While charging, a dashed marker shows the alarm level's time.
+ */
+object NotificationStrip {
+    const val WIDTH_DP = 340f
+    const val HEIGHT_DP = 60f
+    private const val MIN_HISTORY_MS = 30 * 60_000L
+    private const val MIN_FUTURE_MS = 60 * 60_000L
+    private const val MAX_FUTURE_MS = 6 * 3_600_000L
+    private const val DEFAULT_FUTURE_MS = 90 * 60_000L
+    private const val GAP_MS = 45 * 60_000L
+    private const val MAX_POINTS = 240
+
+    /** The small layout: no x ticks, value labels or chips; compact fonts, strips and gutter. */
+    private fun layout(screenStrip: Boolean) = LevelChartLayout(
+        leftDp = 38f, rightDp = 6f, topDp = 7f,
+        // Room under the plot for the strips: offset 4 + 5 + (gap 4 + 5) + 1.
+        bottomDp = if (screenStrip) 23f else 14f,
+        axisSp = 9f, stripSp = 9f, stripDp = 5f, stripGapDp = 4f, stripOffsetDp = 4f,
+        gridLabels = true, xTicks = false, valueLabels = false,
+    )
+
+    /**
+     * The chart's data for the last [NotificationText.STRIP_WINDOW_MS] of [samples] (oldest first) plus the
+     * forecast, as the same [LevelChartSpec] the History page draws from. Pure, so it can be unit tested.
+     *
+     * @param level the phone's level now.
+     * @param forecastMinutes minutes until [forecastLevel] is reached, or null for no forecast.
+     * @param alarmMarker draw the dashed alarm marker at the end of the forecast (charging).
+     */
+    internal fun spec(
+        samples: List<HistorySample>,
+        nowMs: Long,
+        level: Int,
+        forecastMinutes: Int?,
+        forecastLevel: Int?,
+        alarmMarker: Boolean,
+    ): LevelChartSpec {
+        val window = NotificationText.inWindow(samples, nowMs)
+        val full = window.map { ReadingPoint(it.timestampMs, it.level, it.charging, it.screenOn) }
+        val last = window.lastOrNull()
+        // The spans come from every reading, the line from the thinned ones (the thinning keeps charging changes only).
+        val nowPoint = ReadingPoint(nowMs, level.coerceIn(0, 100), last?.charging ?: alarmMarker, last?.screenOn)
+        val withNow = if (last == null || last.timestampMs < nowMs) full + nowPoint else full
+        val charging: List<Span> = DrainMath.spans(withNow) { it.charging }
+        val screen = DrainMath.spans(withNow) { it.screenOn == true }
+        val hasScreen = window.any { it.screenOn != null }
+        val line = NotificationText.downsample(window, MAX_POINTS)
+            .map { ReadingPoint(it.timestampMs, it.level, it.charging, it.screenOn) }
+            .let { if (last == null || last.timestampMs < nowMs) it + nowPoint else it }
+
+        val lo = minOf(line.firstOrNull()?.timestampMs ?: (nowMs - MIN_HISTORY_MS), nowMs - MIN_HISTORY_MS)
+        val forecastMs = forecastMinutes?.takeIf { it > 0 }?.let { it * 60_000L }
+        val future = (forecastMs ?: DEFAULT_FUTURE_MS).coerceIn(MIN_FUTURE_MS, MAX_FUTURE_MS)
+        val forecast = if (forecastMs != null && forecastLevel != null) {
+            Forecast(nowMs, level.coerceIn(0, 100), nowMs + forecastMs, forecastLevel.coerceIn(0, 100), label = "")
+        } else null
+        return LevelChartSpec(
+            series = listOf(LevelSeries(line)),
+            startMs = lo, endMs = nowMs + future,
+            charging = charging, screenOn = screen, showScreenStrip = hasScreen,
+            forecast = forecast, nowMs = nowMs, chips = false, holeMs = GAP_MS,
+            markerMs = if (alarmMarker && forecastMs != null && forecastMs <= future) nowMs + forecastMs else null,
+            layout = layout(hasScreen),
+        )
+    }
+
+    fun render(
+        context: Context,
+        samples: List<HistorySample>,
+        nowMs: Long,
+        level: Int,
+        forecastMinutes: Int?,
+        forecastLevel: Int?,
+        alarmMarker: Boolean,
+    ): Bitmap {
+        val d = context.resources.displayMetrics.density
+        val w = (WIDTH_DP * d).toInt().coerceAtLeast(2)
+        val h = (HEIGHT_DP * d).toInt().coerceAtLeast(2)
+        val spec = spec(samples, nowMs, level, forecastMinutes, forecastLevel, alarmMarker)
+        val colors = LevelChartColors.of(batteryColorScheme(context, isNightMode(context)), ChartFamily.PHONE)
+        // Text sizes are fixed (font scale 1): the bitmap is scaled to the notification's width, not to the user's text size.
+        val density = Density(d, 1f)
+        val measurer = TextMeasurer(createFontFamilyResolver(context), density, LayoutDirection.Ltr)
+        val image = ImageBitmap(w, h)
+        CanvasDrawScope().draw(density, LayoutDirection.Ltr, Canvas(image), Size(w.toFloat(), h.toFloat())) {
+            drawLevelChart(spec, colors, measurer)
+        }
+        return image.asAndroidBitmap()
+    }
+}

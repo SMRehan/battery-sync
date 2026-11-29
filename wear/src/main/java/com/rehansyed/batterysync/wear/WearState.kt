@@ -1,0 +1,136 @@
+package com.rehansyed.batterysync.wear
+
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.os.BatteryManager
+import android.os.Build
+import android.util.Base64
+import androidx.wear.watchface.complications.datasource.ComplicationDataSourceUpdateRequester
+import com.google.android.gms.wearable.CapabilityClient
+import com.google.android.gms.wearable.PutDataMapRequest
+import com.google.android.gms.wearable.Wearable
+import com.rehansyed.batterysync.shared.BatteryState
+import com.rehansyed.batterysync.shared.ChargeState
+import com.rehansyed.batterysync.shared.DeviceKind
+import com.rehansyed.batterysync.shared.Protocol
+import com.rehansyed.batterysync.shared.ReadingStoreRule
+import com.rehansyed.batterysync.wear.complication.CombinedComplicationService
+import com.rehansyed.batterysync.wear.complication.LowestComplicationService
+import com.rehansyed.batterysync.wear.complication.PhoneComplicationService
+import com.rehansyed.batterysync.wear.complication.RingComplicationService
+import com.rehansyed.batterysync.wear.complication.WatchComplicationService
+import com.rehansyed.batterysync.wear.tile.BatteryTiles
+import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.math.roundToInt
+
+/** Cached phone data on the watch, plus the watch's own battery. */
+object WearState {
+    private const val PREFS = "wear-state"
+    private const val KEY_PHONE = "phone"
+    private const val KEY_DEVICES = "devices"
+    private const val KEY_LAST_SENT = "last_sent"
+    private const val KEY_LAST_SENT_MS = "last_sent_ms"
+
+    private fun prefs(c: Context) = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
+    fun savePhone(c: Context, bytes: ByteArray) =
+        prefs(c).edit().putString(KEY_PHONE, Base64.encodeToString(bytes, Base64.NO_WRAP)).apply()
+
+    fun saveDevices(c: Context, bytes: ByteArray) =
+        prefs(c).edit().putString(KEY_DEVICES, Base64.encodeToString(bytes, Base64.NO_WRAP)).apply()
+
+    fun phone(c: Context): BatteryState? =
+        prefs(c).getString(KEY_PHONE, null)?.let { Protocol.decodeState(Base64.decode(it, Base64.NO_WRAP)) }
+
+    fun devices(c: Context): List<BatteryState> =
+        prefs(c).getString(KEY_DEVICES, null)?.let { Protocol.decodeDevices(Base64.decode(it, Base64.NO_WRAP)) }.orEmpty()
+
+    /** Whether the phone app is reachable right now (bounded wait so complications never hang). */
+    suspend fun phoneReachable(c: Context): Boolean = withTimeoutOrNull(1_500) {
+        Wearable.getCapabilityClient(c)
+            .getCapability(Protocol.CAPABILITY_PHONE, CapabilityClient.FILTER_REACHABLE).await()
+            .nodes.isNotEmpty()
+    } ?: false
+
+    /** The watch's own battery from the sticky intent. */
+    fun watchState(c: Context): BatteryState? {
+        val i = c.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED)) ?: return null
+        val raw = i.getIntExtra(BatteryManager.EXTRA_LEVEL, -1).takeIf { it >= 0 } ?: return null
+        val scale = i.getIntExtra(BatteryManager.EXTRA_SCALE, 100).takeIf { it > 0 } ?: 100
+        val plugged = i.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0
+        val status = when (i.getIntExtra(BatteryManager.EXTRA_STATUS, 0)) {
+            BatteryManager.BATTERY_STATUS_CHARGING -> ChargeState.CHARGING
+            BatteryManager.BATTERY_STATUS_FULL -> ChargeState.FULL
+            else -> if (plugged) ChargeState.CHARGING else ChargeState.DISCHARGING
+        }
+        val bm = c.getSystemService(BatteryManager::class.java)
+        val currentUa = bm.getLongProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW).takeIf { it != Long.MIN_VALUE && it != 0L }
+        return BatteryState(
+            deviceId = "watch",
+            name = Build.MODEL,
+            kind = DeviceKind.WATCH,
+            level = (raw * 100f / scale).roundToInt(),
+            chargeState = status,
+            currentMa = currentUa?.let { (it / 1000).toInt() },
+            temperatureC = i.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, Int.MIN_VALUE).takeIf { it != Int.MIN_VALUE }?.let { it / 10f },
+            voltageMv = i.getIntExtra(BatteryManager.EXTRA_VOLTAGE, -1).takeIf { it > 0 },
+            timestampMs = System.currentTimeMillis(),
+            appVersionCode = installedVersionCode(c),
+            appVersionName = runCatching { c.packageManager.getPackageInfo(c.packageName, 0).versionName }.getOrNull(),
+            appInstallAllowed = WatchUpdates.installAllowed(c),
+            chargingRotationAllowed = ChargingScreenRotation.canWrite(c),
+            chargingAutoAllowed = ChargingScreenRotation.autoAllowed(c),
+            chargingTurns = ChargingScreenRotation.appliedTurns(c),
+        )
+    }
+
+    /** This watch app's version code (reported so the phone knows when to offer an update). */
+    fun installedVersionCode(c: Context): Long =
+        runCatching { c.packageManager.getPackageInfo(c.packageName, 0).longVersionCode }.getOrDefault(0L)
+
+    /**
+     * Sends the watch's battery to the phone when the level or charge state changed since the
+     * last send, when the last send is [ReadingStoreRule.REPEAT_MS] old (a heartbeat, so the phone's chart has a point
+     * at least every 15 minutes while the watch sits at a steady level, e.g. 100 % on its charger), or when [force].
+     * Urgent on a charge-state change.
+     */
+    suspend fun reportWatch(c: Context, force: Boolean = false) {
+        val s = watchState(c)?.let { WatchHealthTracker.attach(c, it) } ?: return
+        WatchLevelHistory.record(c, s)
+        // The version and the install permission are part of the key, so the first report after an update
+        // (or after the one-time grant) always goes out.
+        // The charging screen's grants and turn too, so the phone's setting row follows them within a report.
+        val key = "${s.level}:${s.isCharging}:${s.appVersionCode}:${s.appInstallAllowed}" +
+            ":${s.chargingRotationAllowed}:${s.chargingAutoAllowed}:${s.chargingTurns}"
+        val last = prefs(c).getString(KEY_LAST_SENT, null)
+        val now = System.currentTimeMillis()
+        val lastMs = prefs(c).getLong(KEY_LAST_SENT_MS, 0L).takeIf { it > 0 }
+        if (!force && key == last && !ReadingStoreRule.repeatDue(lastMs, now)) return
+        val chargeChanged = last?.split(':')?.getOrNull(1) != s.isCharging.toString()
+        val req = PutDataMapRequest.create(Protocol.PATH_WATCH_BATTERY).apply {
+            dataMap.putByteArray(Protocol.KEY_PAYLOAD, Protocol.encode(s))
+            // Makes every report a changed item, so the Data Layer delivers a heartbeat too.
+            dataMap.putLong(Protocol.KEY_SENT_AT, now)
+        }.asPutDataRequest()
+        if (chargeChanged || force) req.setUrgent()
+        if (chargeChanged) android.util.Log.i("WatchPower", "charge change sent: charging=${s.isCharging} at $now, ${now - WatchPowerWatcher.lastEventMs} ms after the last power event")
+        runCatching { Wearable.getDataClient(c).putDataItem(req).await() }
+            .onSuccess { prefs(c).edit().putString(KEY_LAST_SENT, key).putLong(KEY_LAST_SENT_MS, now).apply() }
+        refreshComplications(c, watchOnly = true)
+    }
+
+    /** Asks the system to re-query our complications (push model). */
+    fun refreshComplications(c: Context, watchOnly: Boolean = false) {
+        val services = if (watchOnly) listOf(WatchComplicationService::class.java, CombinedComplicationService::class.java, RingComplicationService::class.java)
+        else listOf(
+            PhoneComplicationService::class.java, CombinedComplicationService::class.java,
+            WatchComplicationService::class.java, LowestComplicationService::class.java,
+            RingComplicationService::class.java,
+        )
+        services.forEach { ComplicationDataSourceUpdateRequester.create(c, ComponentName(c, it)).requestUpdateAll() }
+        BatteryTiles.requestUpdate(c)
+    }
+}

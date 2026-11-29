@@ -1,0 +1,33 @@
+battery-sync
+Copyright (c) 2026 SMRehan, MIT License (see LICENSE).
+
+This product includes third-party material under the Apache License, Version 2.0
+(https://www.apache.org/licenses/LICENSE-2.0).
+
+1. Android Open Source Project
+   Copyright The Android Open Source Project.
+   Device icons in design/icons/aosp/ and the matching ic_bs_* drawables (earbuds, headphones,
+   watch, stylus) are taken from, or derived from, AOSP vector drawables
+   (frameworks/base SettingsLib, frameworks/base core res, packages/apps/Settings).
+   The left and right earbud icons are derived (scaled and mirrored) from ic_bt_untethered_earbuds.
+   The earbuds case icon (battery_sync_earbud_case) is an original drawing.
+
+2. Material Symbols (Rounded)
+   Copyright Google LLC.
+   https://github.com/google/material-design-icons
+   Interface, status and device icons in design/icons/material-symbols-rounded/ and the
+   matching ic_bs_* drawables.
+
+3. Archivo (variable font)
+   Copyright 2019 The Archivo Project Authors (https://github.com/Omnibus-Type/Archivo).
+   Bundled as phone/src/main/res/font/archivo_variable.ttf under the SIL Open Font License,
+   Version 1.1. Licence text: phone/src/main/assets/licenses/Archivo-OFL.txt.
+
+4. Shizuku API and provider (dev.rikka.shizuku:api, dev.rikka.shizuku:provider 13.1.5)
+   Copyright (c) RikkaApps. Apache License, Version 2.0. https://github.com/RikkaApps/Shizuku-API
+
+Items 1, 2 and 4 are licensed under the Apache License, Version 2.0; you may not use these files except in compliance
+with the License. Unless required by applicable law or agreed to in writing, software distributed
+under the License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND,
+either express or implied. See the License for the specific language governing permissions and
+limitations under the License.

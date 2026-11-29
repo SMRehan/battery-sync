@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Icons and app icon, dark</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&amp;family=Noto+Nastaliq+Urdu:wght@400..700&amp;family=Roboto+Flex:opsz,wdth,wght@8..144,25..151,100..1000&amp;family=Noto+Emoji:wght@400..700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+.cmp { position: relative; font-family: "Archivo", sans-serif; background: #e9e8e3; }
+.cmp-cell { position: absolute; top: 0; }
+.cmp-label { margin: 0 0 12px; height: 32px; font: 600 18px/32px "Archivo", sans-serif; color: #2b2c27; }
+.cmp-frame { position: relative; overflow: hidden; }
+</style>
+</helmet>
+<div class="cmp" data-frame="CIconsDark" style="width: 2688px; height: 1024px">
+<div class="cmp-cell" style="left: 0px; width: 1320px"><p class="cmp-label">Icon set</p><div class="cmp-frame" style="width: 1320px; height: 980px; border-radius: 16px"><dc-import name="IIcons" colour="{{ colour }}" text="{{ text }}" data="{{ data }}" theme="dark" hint-size="1320px,980px" style="width: 1320px; height: 980px"></dc-import></div></div><div class="cmp-cell" style="left: 1368px; width: 1320px"><p class="cmp-label">App icon</p><div class="cmp-frame" style="width: 1320px; height: 760px; border-radius: 16px"><dc-import name="IAppIcon" colour="{{ colour }}" text="{{ text }}" data="{{ data }}" theme="dark" hint-size="1320px,760px" style="width: 1320px; height: 760px"></dc-import></div></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme": {"editor": "enum", "options": ["light", "dark"], "default": "light"}, "colour": {"editor": "enum", "options": ["brand", "wallBlue", "wallWarm"], "default": "brand"}, "text": {"editor": "enum", "options": ["100%", "130%", "200%"], "default": "100%"}, "data": {"editor": "enum", "options": ["demo", "worst", "one"], "default": "demo"}, "$preview": {"width": 2688, "height": 1024}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const p = this.props;
+    return { theme: p.theme ?? "light", colour: p.colour ?? "brand", text: p.text ?? "100%", data: p.data ?? "demo" };
+  }
+}
+</script>
+</body>
+</html>

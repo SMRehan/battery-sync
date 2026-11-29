@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Straight cut from the start edge; the level is set with setImageLevel(pct * 100). -->
+<clip xmlns:android="http://schemas.android.com/apk/res/android" android:clipOrientation="horizontal" android:gravity="start">
+    <shape android:shape="rectangle">
+        <solid android:color="@color/notif_acc_fill" />
+    </shape>
+</clip>

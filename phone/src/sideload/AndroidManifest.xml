@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Sideload build only: checks GitHub Releases, downloads and installs updates. The Play build has no network access and no installer. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Updates the app in the app itself; the user allows it once in Settings (Install unknown apps). -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+
+    <application>
+        <!-- Android's answer to the phone's own install session. -->
+        <receiver android:name=".update.InstallResultReceiver" android:exported="false" />
+    </application>
+</manifest>

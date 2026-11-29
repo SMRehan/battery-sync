@@ -1,0 +1,261 @@
+package com.rehansyed.batterysync.shared
+
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+
+/**
+ * Wear OS Data Layer contract shared by the phone and watch apps.
+ *
+ * Every payload is a JSON blob stored under [KEY_PAYLOAD] in a DataItem. JSON keeps the
+ * protocol versionable: unknown keys are ignored, so an older watch app keeps working
+ * with a newer phone app and the other way round.
+ */
+object Protocol {
+    /** Capability the phone app advertises (see res/values/wear.xml). */
+    const val CAPABILITY_PHONE = "battery_sync_phone"
+
+    /** Capability the watch app advertises. */
+    const val CAPABILITY_WEAR = "battery_sync_wear"
+
+    /** Phone → watch: the phone's own battery. Written urgent on charge-state change. */
+    const val PATH_PHONE_BATTERY = "/bs/phone-battery"
+
+    /** Phone → watch: every other device the phone knows about (non-urgent). */
+    const val PATH_DEVICES = "/bs/devices"
+
+    /** Watch → phone: the watch's own battery. */
+    const val PATH_WATCH_BATTERY = "/bs/watch-battery"
+
+    /** Watch → phone: Bluetooth devices paired to the watch, with levels (same payload as [PATH_DEVICES]). */
+    const val PATH_WATCH_DEVICES = "/bs/watch-devices"
+
+    /** Watch → phone: request an immediate re-send (message, not a DataItem). */
+    const val PATH_REQUEST_REFRESH = "/bs/request-refresh"
+
+    /** Watch → phone: per-app foreground time and battery on the watch for 24 h and 7 d (non-urgent, at most hourly). */
+    const val PATH_WATCH_APPS = "/bs/watch-apps"
+
+    /** Phone → watch: ask for a fresh [PATH_WATCH_APPS] now (message, not a DataItem). */
+    const val PATH_REQUEST_WATCH_APPS = "/bs/request-watch-apps"
+
+    /** [PATH_WATCH_APPS] also carries a string array under this key: `package@versionCode` for every app in the summaries (no images). */
+    const val KEY_APP_VERSIONS = "versions"
+
+    /** Phone → watch: the `package@versionCode` entries (one per line) whose icons the phone is missing (message). */
+    const val PATH_ICONS_REQUEST = "/bs/icons-request"
+
+    /**
+     * Watch → phone: the reply, once per request: a DataItem whose DataMap holds one 96 px PNG Asset per
+     * `icon:<pkg>@<versionCode>`, a string array [KEY_ICONS_NONE] of requested entries with no icon, and a
+     * timestamp "t" so that identical replies are still delivered.
+     */
+    const val PATH_WATCH_ICONS = "/bs/watch-icons"
+    const val KEY_ICONS_NONE = "none"
+
+    /** Phone → watch: ring and vibrate the watch (message; payload [FIND_START] or [FIND_STOP]). */
+    const val PATH_FIND_WATCH = "/bs/find-watch"
+    const val FIND_START = "start"
+    const val FIND_STOP = "stop"
+
+    /** How long the watch rings before stopping by itself. */
+    const val FIND_WATCH_MS = 30_000L
+
+    /** Phone → watch: send your backup (message; payload is the request id). */
+    const val PATH_WATCH_BACKUP = "/bs/watch-backup"
+
+    /** Watch → phone: the reply, a DataItem with [KEY_BACKUP_ID], [KEY_BACKUP_TIME] and the zip as the [KEY_BACKUP_BLOB] asset. */
+    const val PATH_WATCH_BACKUP_DATA = "/bs/watch-backup-data"
+
+    /** Phone → watch: restore this zip (DataItem, same keys). The watch writes the files and restarts its process. */
+    const val PATH_WATCH_RESTORE = "/bs/watch-restore"
+    const val KEY_BACKUP_BLOB = "blob"
+    const val KEY_BACKUP_ID = "id"
+    const val KEY_BACKUP_TIME = "t"
+
+    /** A restore request older than this is ignored (a stale DataItem must never overwrite data later). */
+    const val RESTORE_MAX_AGE_MS = 10 * 60_000L
+
+    /**
+     * Phone → watch: settings the phone owns for the watch, as [ChargingRotation.WatchSettings] JSON under
+     * [KEY_PAYLOAD] (the charging screen turn). A DataItem, so a watch that was away reads it when it is back.
+     */
+    const val PATH_WATCH_SETTINGS = "/bs/watch-settings"
+
+    const val KEY_PAYLOAD = "payload"
+
+    /**
+     * Watch → phone ([PATH_WATCH_BATTERY]): epoch ms at which the watch sent this report. Added so that every periodic
+     * report is a changed DataItem and gets delivered even when nothing else changed; a missing key (an older watch)
+     * is ignored by the phone.
+     */
+    const val KEY_SENT_AT = "sentAt"
+
+    /**
+     * Watch → phone: the watch's offline backlog, one batch (at most [WatchBacklog.MAX_BATCH] readings, oldest first) as a DataItem
+     * holding the compact record text of [WatchBacklog.encode] as UTF-8 bytes under [KEY_PAYLOAD], the cursor the batch was built
+     * from under [KEY_BACKLOG_AFTER] (every record is newer than it) and [KEY_SENT_AT]. Not JSON on purpose: 500 records stay far
+     * below the 100 KB DataItem limit. The phone stores the readings under their original times, deletes the item and answers
+     * with [PATH_WATCH_BACKLOG_ACK]. An older phone ignores the path.
+     */
+    const val PATH_WATCH_BACKLOG = "/bs/watch-backlog"
+    const val KEY_BACKLOG_AFTER = "after"
+
+    /** Phone → watch: the phone's cursor ([KEY_BACKLOG_ACK], epoch ms of the newest watch reading it holds without a gap); [KEY_SENT_AT] makes every ack a changed item. */
+    const val PATH_WATCH_BACKLOG_ACK = "/bs/watch-backlog-ack"
+    const val KEY_BACKLOG_ACK = "ack"
+
+    /** Bumped when a payload changes incompatibly. */
+    const val VERSION = 1
+
+    val json: Json = Json {
+        ignoreUnknownKeys = true
+        encodeDefaults = true
+    }
+
+    /** Serialises a [BatteryState] to the bytes stored in a DataItem. */
+    fun encode(state: BatteryState): ByteArray = json.encodeToString(state).encodeToByteArray()
+
+    /** Parses bytes written by [encode]; returns null for corrupt or foreign data. */
+    fun decodeState(bytes: ByteArray): BatteryState? =
+        runCatching { json.decodeFromString<BatteryState>(bytes.decodeToString()) }.getOrNull()
+
+    /** Serialises a list of device states for [PATH_DEVICES]. */
+    fun encodeDevices(states: List<BatteryState>): ByteArray =
+        json.encodeToString(DeviceList(states)).encodeToByteArray()
+
+    /** Serialises the watch's paired devices for [PATH_WATCH_DEVICES]. */
+    fun encodeWatchDevices(states: List<BatteryState>): ByteArray = encodeDevices(states)
+
+    /** Parses bytes written by [encodeWatchDevices]. */
+    fun decodeWatchDevices(bytes: ByteArray): List<BatteryState> = decodeDevices(bytes)
+
+    /** Serialises the watch's per-app summaries for [PATH_WATCH_APPS], truncated to [WatchAppsLogic.MAX_BYTES]. */
+    fun encodeWatchApps(summaries: List<WatchAppsSummary>): ByteArray =
+        json.encodeToString(WatchAppsPayload(WatchAppsLogic.fit(summaries))).encodeToByteArray()
+
+    /** Parses bytes written by [encodeWatchApps]; empty for corrupt or foreign data. */
+    fun decodeWatchApps(bytes: ByteArray): List<WatchAppsSummary> =
+        runCatching { json.decodeFromString<WatchAppsPayload>(bytes.decodeToString()).summaries }.getOrDefault(emptyList())
+
+    /** Guesses a device kind from its name, for devices without a Bluetooth class (the watch's list). */
+    fun kindFromName(name: String): DeviceKind {
+        val n = name.lowercase()
+        return when {
+            BUDS_WORDS.any { it in n } -> DeviceKind.EARBUDS
+            "pen" in n.split(' ', '-', '_') || "stylus" in n -> DeviceKind.STYLUS
+            CONTROLLER_WORDS.any { it in n } -> DeviceKind.CONTROLLER
+            HEADPHONE_WORDS.any { it in n } -> DeviceKind.HEADPHONES
+            SPEAKER_WORDS.any { it in n } -> DeviceKind.SPEAKER
+            n.startsWith("car ") || n.endsWith(" car") || "carplay" in n -> DeviceKind.CAR
+            else -> DeviceKind.OTHER
+        }
+    }
+
+    private val BUDS_WORDS = listOf("buds", "pods", "earbud", "earfun", "wf-", "tws")
+    private val CONTROLLER_WORDS = listOf("controller", "gamepad", "joy-con", "dualsense", "dualshock", "xbox")
+    private val HEADPHONE_WORDS = listOf("headphone", "headset", "wh-", "xm4", "xm5", "airpods max", "quietcomfort")
+    private val SPEAKER_WORDS = listOf("speaker", "soundbar", "boombox", "jbl", "flip", "charge 5")
+
+    /** Parses bytes written by [encodeDevices]. */
+    fun decodeDevices(bytes: ByteArray): List<BatteryState> =
+        runCatching { json.decodeFromString<DeviceList>(bytes.decodeToString()).devices }.getOrDefault(emptyList())
+}
+
+@Serializable
+private data class DeviceList(val devices: List<BatteryState>)
+
+/** The kind of device a battery belongs to; drives icons and which fields are meaningful. */
+@Serializable
+enum class DeviceKind { PHONE, WATCH, EARBUDS, HEADPHONES, SPEAKER, CAR, CONTROLLER, STYLUS, OTHER }
+
+/** Charging state as the user should see it. */
+@Serializable
+enum class ChargeState { CHARGING, DISCHARGING, FULL, NOT_CHARGING, UNKNOWN }
+
+/**
+ * A point-in-time battery reading for one device, as exchanged between phone and watch.
+ *
+ * @property deviceId stable id: "phone", "watch" or a Bluetooth address.
+ * @property level battery percentage 0..100.
+ * @property currentMa instantaneous current in mA, positive while charging; null if unknown.
+ * @property temperatureC battery temperature in °C; null if the device does not report it.
+ * @property healthPct estimated state of health 0..100; null until enough data exists.
+ * @property minutesToTarget minutes until full (charging) or until the low level (discharging).
+ * @property timestampMs wall-clock time the reading was taken on the source device.
+ */
+@Serializable
+data class BatteryState(
+    val version: Int = Protocol.VERSION,
+    val deviceId: String,
+    val name: String,
+    val kind: DeviceKind,
+    val level: Int,
+    val chargeState: ChargeState,
+    val currentMa: Int? = null,
+    val temperatureC: Float? = null,
+    val voltageMv: Int? = null,
+    val healthPct: Float? = null,
+    val minutesToTarget: Int? = null,
+    val connected: Boolean = true,
+    val timestampMs: Long,
+    /** Earbuds only: per-part levels, when the source reports them (privileged route). */
+    val leftLevel: Int? = null,
+    val rightLevel: Int? = null,
+    val caseLevel: Int? = null,
+    /** Earbuds only: charging flags per part from the privileged route; null when unknown or when the part has no level (the flag is then meaningless). */
+    val leftCharging: Boolean? = null,
+    val rightCharging: Boolean? = null,
+    val caseCharging: Boolean? = null,
+    /** When the per-part values above were read from the collector; they expire after [BudsMerge.PARTS_MAX_AGE_MS]. */
+    val partsAtMs: Long? = null,
+    /**
+     * Earbuds only: the last level each part was seen at and when, kept after the part stops being
+     * reported (a lost or in-ear bud) so the UI can say "not seen · 2h ago, last 64%". Unlike
+     * the current levels above these never expire; null until a part has been seen.
+     */
+    val lastLeftLevel: Int? = null,
+    val lastRightLevel: Int? = null,
+    val lastCaseLevel: Int? = null,
+    val leftSeenMs: Long? = null,
+    val rightSeenMs: Long? = null,
+    val caseSeenMs: Long? = null,
+    /** Next prediction as short text for watch surfaces, e.g. "30% at 23:40". */
+    val nextPrediction: String? = null,
+    /** Phone only, while charging live: when it will be full (see [ChargeEta]); null while holding, at 100 % or before an estimate exists. */
+    val fullAtMs: Long? = null,
+    /** True while the full time carries "~" (fewer than three full charges seen). */
+    val fullApprox: Boolean = true,
+    /**
+     * Watch only: the battery-sync build installed on the watch, so the phone offers
+     * "Send to watch" only when a release is newer. Null from builds before 0.2.
+     */
+    val appVersionCode: Long? = null,
+    val appVersionName: String? = null,
+    /** Watch only: capacity in mAh measured from full charges (see [WatchHealth]); null until measured. */
+    val capacityMah: Double? = null,
+    /** Watch only: how many full charges [capacityMah] averages. */
+    val capacitySamples: Int? = null,
+    /**
+     * Latest reading of the level or parts from any source, link or not: a Bluetooth reading, an
+     * Automate or Shizuku payload (Fast Pair broadcasts reach the phone with no audio link). Null until
+     * a reading that arrived without the link was stored. [timestampMs] stays the last link reading.
+     */
+    val readingAtMs: Long? = null,
+    /**
+     * Watch only (sideload build): whether Android lets the watch app install updates (the one-time adb
+     * grant, see [UpdateRules.ALLOW_INSTALLS_COMMAND]), so the phone shows the command only when needed. Null otherwise.
+     */
+    val appInstallAllowed: Boolean? = null,
+    /**
+     * Watch only: whether the watch app may turn the display for the charging screen (the one-time adb
+     * grant, see [ChargingRotation]). Null from builds without the feature.
+     */
+    val chargingRotationAllowed: Boolean? = null,
+    /** Watch only: whether Auto can read the accelerometer (battery optimisation off, see [ChargingRotation.ALLOW_AUTO_COMMAND]). */
+    val chargingAutoAllowed: Boolean? = null,
+    /** Watch only: quarter turns clockwise the watch has applied for the charging screen right now; null when not turned. */
+    val chargingTurns: Int? = null,
+) {
+    val isCharging: Boolean get() = chargeState == ChargeState.CHARGING || chargeState == ChargeState.FULL
+}

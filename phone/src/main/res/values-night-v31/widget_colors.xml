@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Generated: widget colours = battery tones (DESIGN.md "Battery families"). -->
+<resources>
+    <color name="widget_phone_fill">@android:color/system_accent1_600</color>
+    <color name="widget_phone_track">@android:color/system_accent1_800</color>
+    <color name="widget_phone_on">@android:color/system_accent1_100</color>
+    <color name="widget_phone_sbg">@android:color/system_accent1_100</color>
+    <color name="widget_phone_sglyph">@android:color/system_accent1_800</color>
+    <color name="widget_accessory_fill">@android:color/system_accent3_600</color>
+    <color name="widget_accessory_track">@android:color/system_accent3_800</color>
+    <color name="widget_accessory_on">@android:color/system_accent3_100</color>
+    <color name="widget_accessory_sbg">@android:color/system_accent3_100</color>
+    <color name="widget_accessory_sglyph">@android:color/system_accent3_800</color>
+    <color name="widget_low_fill">#FFBA1A1A</color>
+    <color name="widget_low_track">#FF690005</color>
+    <color name="widget_low_on">#FFFFDAD6</color>
+    <color name="widget_low_sbg">#FFFFDAD6</color>
+    <color name="widget_low_sglyph">#FF690005</color>
+    <color name="widget_stale_fill">@android:color/system_neutral2_600</color>
+    <color name="widget_stale_track">@android:color/system_neutral2_800</color>
+    <color name="widget_stale_on">@android:color/system_neutral2_100</color>
+    <color name="widget_stale_sbg">@android:color/system_neutral2_100</color>
+    <color name="widget_stale_sglyph">@android:color/system_neutral2_800</color>
+    <color name="widget_bg">@android:color/system_accent2_900</color>
+    <color name="widget_on_bg">@android:color/system_accent2_100</color>
+    <!-- Charging fill (is-chg): deeper fill tone plus the stripe tone; tones 60/70 light, 30/40 dark. -->
+    <color name="widget_phone_chgfill">@android:color/system_accent1_700</color>
+    <color name="widget_phone_chgstripe">@android:color/system_accent1_600</color>
+    <color name="widget_accessory_chgfill">@android:color/system_accent3_700</color>
+    <color name="widget_accessory_chgstripe">@android:color/system_accent3_600</color>
+    <color name="widget_low_chgfill">#FF93000A</color>
+    <color name="widget_low_chgstripe">#FFBA1A1A</color>
+    <color name="widget_stale_chgfill">@android:color/system_neutral2_700</color>
+    <color name="widget_stale_chgstripe">@android:color/system_neutral2_600</color>
+</resources>

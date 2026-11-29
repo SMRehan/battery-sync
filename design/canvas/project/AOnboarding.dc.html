@@ -1,0 +1,288 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>First run</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&amp;family=Noto+Nastaliq+Urdu:wght@400..700&amp;family=Roboto+Flex:opsz,wdth,wght@8..144,25..151,100..1000&amp;family=Noto+Emoji:wght@400..700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+
+.b { box-sizing: border-box; position: relative; overflow: hidden; font-family: "Archivo", "Noto Nastaliq Urdu", sans-serif;
+  font-stretch: 100%; -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; font-variant-numeric: tabular-nums; }
+.b *, .b *::before, .b *::after { box-sizing: border-box; }
+.b :where(h1, h2, h3, h4, p, ul, ol, dl, dd, figure) { margin: 0; }
+.b :where(ul, ol) { padding: 0; list-style: none; }
+.b :where(a) { color: inherit; text-decoration: none; }
+.b :where(button) { font: inherit; color: inherit; border: 0; background: none; padding: 0; cursor: pointer; text-align: inherit; }
+.b[data-lang="ur"] { --ul: 1.95; }
+.b svg { flex: none; display: block; }
+.b[dir="rtl"] .mirror { transform: scaleX(-1); }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+/* fill-from-start: the level is a clip of a full-size fill, like Pixel's clip drawable (straight cut edge) */
+.fill { position: relative; isolation: isolate; background: var(--track); color: var(--on); overflow: hidden; }
+.fill::before { content: ""; position: absolute; inset: 0; z-index: -1; background: var(--fill);
+  clip-path: inset(0 calc(100% - var(--lvl, 0) * 1%) 0 0); }
+.b[dir="rtl"] .fill::before { clip-path: inset(0 0 0 calc(100% - var(--lvl, 0) * 1%)); }
+.fam-phone { --fill: var(--ph-fill); --track: var(--ph-track); --on: var(--ph-on); --sbg: var(--ph-sbg); --sglyph: var(--ph-sglyph); }
+.fam-accessory { --fill: var(--ac-fill); --track: var(--ac-track); --on: var(--ac-on); --sbg: var(--ac-sbg); --sglyph: var(--ac-sglyph); }
+.fam-low { --fill: var(--lo-fill); --track: var(--lo-track); --on: var(--lo-on); --sbg: var(--lo-sbg); --sglyph: var(--lo-sglyph); }
+.fam-stale { --fill: var(--st-fill); --track: var(--st-track); --on: var(--st-on); --sbg: var(--st-sbg); --sglyph: var(--st-sglyph); }
+.fam-none { --fill: transparent; --track: var(--surface-container); --on: var(--on-surface-variant); --sbg: var(--on-surface-variant); --sglyph: var(--surface); }
+.sg { flex: none; width: 22px; height: 22px; border-radius: 50%; background: var(--sbg); color: var(--sglyph); display: grid; place-items: center; }
+.sg svg { width: 16px; height: 16px; }
+.sicon { position: relative; display: inline-grid; place-items: center; flex: none; }
+.sicon > svg:first-child { grid-area: 1 / 1; }
+.b .sicon svg.sicon__badge { position: absolute; right: -14%; bottom: -12%; width: 58%; height: 58%; }
+.b .sicon svg.sicon__slash { position: absolute; inset: 0; width: 100%; height: 100%; }
+.b[data-pal="brand"][data-theme="light"] {--primary: #4F6614; --on-primary: #FFFFFF; --primary-container: #D0EE8C; --on-primary-container: #394D00; --inverse-primary: #B5D173; --secondary: #5B614A; --on-secondary: #FFFFFF; --secondary-container: #DFE6C9; --on-secondary-container: #434934; --tertiary: #00687A; --on-tertiary: #FFFFFF; --tertiary-container: #ACEDFF; --on-tertiary-container: #004E5C; --background: #FCF9F3; --on-background: #1B1C18; --surface: #FCF9F3; --on-surface: #1B1C18; --surface-variant: #E3E3D6; --on-surface-variant: #46483E; --surface-tint: #4F6614; --inverse-surface: #30312D; --inverse-on-surface: #F3F1EA; --error: #BA1A1A; --on-error: #FFFFFF; --error-container: #FFDAD6; --on-error-container: #93000A; --outline: #76786D; --outline-variant: #C6C7BA; --scrim: #000000; --surface-bright: #FCF9F3; --surface-dim: #DCDAD4; --surface-container-lowest: #FFFFFF; --surface-container-low: #F6F3ED; --surface-container: #F0EEE8; --surface-container-high: #EAE8E2; --surface-container-highest: #E4E2DC; --ph-fill: #9AB55B; --ph-track: #D0EE8C; --ph-on: #151F00; --ph-sbg: #151F00; --ph-sglyph: #D0EE8C; --ac-fill: #68B6CA; --ac-track: #ACEDFF; --ac-on: #001F26; --ac-sbg: #001F26; --ac-sglyph: #ACEDFF; --lo-fill: #FF897D; --lo-track: #FFDAD6; --lo-on: #410002; --lo-sbg: #410002; --lo-sglyph: #FFDAD6; --st-fill: #ABAC9F; --st-track: #E3E3D6; --st-on: #1A1C14; --st-sbg: #1A1C14; --st-sglyph: #E3E3D6; --heat: #755B00; --on-heat: #FFFFFF; --heat-container: #FFE08E; --on-heat-container: #241A00; --wg-bg: #EEF4D6; --wg-on: #181E0C; --wg-muted: #46483E; --p10: #151F00; --p20: #263500; --p30: #394D00; --p40: #4F6614; --p60: #809A43; --p70: #9AB55B; --p80: #B5D173; --p90: #D0EE8C; --p95: #DEFC99; --t10: #001F26; --t20: #003640; --t30: #004E5C; --t40: #00687A; --t60: #4C9BAF; --t70: #68B6CA; --t80: #84D2E7; --t90: #ACEDFF; --t95: #D8F6FF; --s10: #181E0C; --s20: #2D331F; --s30: #434934; --s40: #5B614A; --s60: #8D947A; --s70: #A8AE94; --s80: #C3C9AE; --s90: #DFE6C9; --s95: #EEF4D6; --n10: #1B1C18; --n20: #30312D; --n30: #474743; --n40: #5F5E5A; --n60: #92918C; --n70: #ACABA6; --n80: #C8C6C1; --n90: #E4E2DC; --n95: #F3F1EA; --nv10: #1A1C14; --nv20: #2F3128; --nv30: #46483E; --nv40: #5D5F55; --nv60: #909286; --nv70: #ABAC9F; --nv80: #C6C7BA; --nv90: #E3E3D6; --nv95: #F1F2E4; color-scheme: light; }
+.b[data-pal="brand"][data-theme="dark"] {--primary: #B5D173; --on-primary: #263500; --primary-container: #394D00; --on-primary-container: #D0EE8C; --inverse-primary: #4F6614; --secondary: #C3C9AE; --on-secondary: #2D331F; --secondary-container: #434934; --on-secondary-container: #DFE6C9; --tertiary: #84D2E7; --on-tertiary: #003640; --tertiary-container: #004E5C; --on-tertiary-container: #ACEDFF; --background: #131410; --on-background: #E4E2DC; --surface: #131410; --on-surface: #E4E2DC; --surface-variant: #46483E; --on-surface-variant: #C6C7BA; --surface-tint: #B5D173; --inverse-surface: #E4E2DC; --inverse-on-surface: #30312D; --error: #FFB4AB; --on-error: #690005; --error-container: #93000A; --on-error-container: #FFDAD6; --outline: #909286; --outline-variant: #46483E; --scrim: #000000; --surface-bright: #393935; --surface-dim: #131410; --surface-container-lowest: #0E0E0B; --surface-container-low: #1B1C18; --surface-container: #1F201C; --surface-container-high: #2A2A27; --surface-container-highest: #353531; --ph-fill: #4F6614; --ph-track: #263500; --ph-on: #D0EE8C; --ph-sbg: #D0EE8C; --ph-sglyph: #263500; --ac-fill: #00687A; --ac-track: #003640; --ac-on: #ACEDFF; --ac-sbg: #ACEDFF; --ac-sglyph: #003640; --lo-fill: #BA1A1A; --lo-track: #690005; --lo-on: #FFDAD6; --lo-sbg: #FFDAD6; --lo-sglyph: #690005; --st-fill: #5D5F55; --st-track: #2F3128; --st-on: #E3E3D6; --st-sbg: #E3E3D6; --st-sglyph: #2F3128; --heat: #EEC139; --on-heat: #3D2F00; --heat-container: #584400; --on-heat-container: #FFE08E; --wg-bg: #181E0C; --wg-on: #DFE6C9; --wg-muted: #C6C7BA; --p10: #151F00; --p20: #263500; --p30: #394D00; --p40: #4F6614; --p60: #809A43; --p70: #9AB55B; --p80: #B5D173; --p90: #D0EE8C; --p95: #DEFC99; --t10: #001F26; --t20: #003640; --t30: #004E5C; --t40: #00687A; --t60: #4C9BAF; --t70: #68B6CA; --t80: #84D2E7; --t90: #ACEDFF; --t95: #D8F6FF; --s10: #181E0C; --s20: #2D331F; --s30: #434934; --s40: #5B614A; --s60: #8D947A; --s70: #A8AE94; --s80: #C3C9AE; --s90: #DFE6C9; --s95: #EEF4D6; --n10: #1B1C18; --n20: #30312D; --n30: #474743; --n40: #5F5E5A; --n60: #92918C; --n70: #ACABA6; --n80: #C8C6C1; --n90: #E4E2DC; --n95: #F3F1EA; --nv10: #1A1C14; --nv20: #2F3128; --nv30: #46483E; --nv40: #5D5F55; --nv60: #909286; --nv70: #ABAC9F; --nv80: #C6C7BA; --nv90: #E3E3D6; --nv95: #F1F2E4; color-scheme: dark; }
+.wear[data-pal="brand"] {--w-background: #000000; --w-on-background: #FFFFFF; --w-surface-container-low: #1B1C18; --w-surface-container: #262622; --w-surface-container-high: #30312D; --w-on-surface: #F3F1EA; --w-on-surface-variant: #C6C7BA; --w-outline: #909286; --w-outline-variant: #46483E; --w-primary: #B5D173; --w-on-primary: #263500; --w-primary-container: #394D00; --w-on-primary-container: #D0EE8C; --w-primary-dim: #9AB55B; --w-tertiary: #84D2E7; --w-on-tertiary: #003640; --w-tertiary-container: #004E5C; --w-on-tertiary-container: #ACEDFF; --w-error: #FFB4AB; --w-on-error: #690005; --w-error-container: #93000A; --w-on-error-container: #FFDAD6; --w-stale: #909286; --w-stale-track: #3A3C33; --w-track: #3B3C38; }
+.b[data-pal="wallBlue"][data-theme="light"] {--primary: #415F91; --on-primary: #FFFFFF; --primary-container: #D6E3FF; --on-primary-container: #274777; --inverse-primary: #AAC7FF; --secondary: #565F71; --on-secondary: #FFFFFF; --secondary-container: #DAE2F9; --on-secondary-container: #3E4759; --tertiary: #705575; --on-tertiary: #FFFFFF; --tertiary-container: #F9D8FD; --on-tertiary-container: #573E5C; --background: #F9F9FF; --on-background: #191C20; --surface: #F9F9FF; --on-surface: #191C20; --surface-variant: #E0E2EC; --on-surface-variant: #44474E; --surface-tint: #415F91; --inverse-surface: #2E3036; --inverse-on-surface: #F0F0F7; --error: #BA1A1A; --on-error: #FFFFFF; --error-container: #FFDAD6; --on-error-container: #93000A; --outline: #74777F; --outline-variant: #C4C6D0; --scrim: #000000; --surface-bright: #F9F9FF; --surface-dim: #D9D9E0; --surface-container-lowest: #FFFFFF; --surface-container-low: #F3F3FA; --surface-container: #EDEDF4; --surface-container-high: #E7E8EE; --surface-container-highest: #E2E2E9; --ph-fill: #8EACE3; --ph-track: #D6E3FF; --ph-on: #001B3E; --ph-sbg: #001B3E; --ph-sglyph: #D6E3FF; --ac-fill: #C0A1C4; --ac-track: #F9D8FD; --ac-on: #28132E; --ac-sbg: #28132E; --ac-sglyph: #F9D8FD; --lo-fill: #FF897D; --lo-track: #FFDAD6; --lo-on: #410002; --lo-sbg: #410002; --lo-sglyph: #FFDAD6; --st-fill: #A9ABB4; --st-track: #E0E2EC; --st-on: #181C22; --st-sbg: #181C22; --st-sglyph: #E0E2EC; --heat: #8E4F00; --on-heat: #FFFFFF; --heat-container: #FFDCC1; --on-heat-container: #2E1500; --wg-bg: #ECF0FF; --wg-on: #131C2B; --wg-muted: #44474E; --p10: #001B3E; --p20: #0A305F; --p30: #274777; --p40: #415F91; --p60: #7491C6; --p70: #8EACE3; --p80: #AAC7FF; --p90: #D6E3FF; --p95: #ECF0FF; --t10: #28132E; --t20: #3F2844; --t30: #573E5C; --t40: #705575; --t60: #A487A9; --t70: #C0A1C4; --t80: #DCBCE0; --t90: #F9D8FD; --t95: #FFEBFE; --s10: #131C2B; --s20: #283141; --s30: #3E4759; --s40: #565F71; --s60: #8891A5; --s70: #A2ABC0; --s80: #BEC6DC; --s90: #DAE2F9; --s95: #ECF0FF; --n10: #191C20; --n20: #2E3036; --n30: #45474C; --n40: #5D5E64; --n60: #8F9097; --n70: #AAABB1; --n80: #C5C6CD; --n90: #E2E2E9; --n95: #F0F0F7; --nv10: #181C22; --nv20: #2D3038; --nv30: #44474E; --nv40: #5B5E66; --nv60: #8E9099; --nv70: #A9ABB4; --nv80: #C4C6D0; --nv90: #E0E2EC; --nv95: #EFF0FA; color-scheme: light; }
+.b[data-pal="wallBlue"][data-theme="dark"] {--primary: #AAC7FF; --on-primary: #0A305F; --primary-container: #274777; --on-primary-container: #D6E3FF; --inverse-primary: #415F91; --secondary: #BEC6DC; --on-secondary: #283141; --secondary-container: #3E4759; --on-secondary-container: #DAE2F9; --tertiary: #DCBCE0; --on-tertiary: #3F2844; --tertiary-container: #573E5C; --on-tertiary-container: #F9D8FD; --background: #111318; --on-background: #E2E2E9; --surface: #111318; --on-surface: #E2E2E9; --surface-variant: #44474E; --on-surface-variant: #C4C6D0; --surface-tint: #AAC7FF; --inverse-surface: #E2E2E9; --inverse-on-surface: #2E3036; --error: #FFB4AB; --on-error: #690005; --error-container: #93000A; --on-error-container: #FFDAD6; --outline: #8E9099; --outline-variant: #44474E; --scrim: #000000; --surface-bright: #37393E; --surface-dim: #111318; --surface-container-lowest: #0C0E13; --surface-container-low: #191C20; --surface-container: #1D2024; --surface-container-high: #282A2F; --surface-container-highest: #33353A; --ph-fill: #415F91; --ph-track: #0A305F; --ph-on: #D6E3FF; --ph-sbg: #D6E3FF; --ph-sglyph: #0A305F; --ac-fill: #705575; --ac-track: #3F2844; --ac-on: #F9D8FD; --ac-sbg: #F9D8FD; --ac-sglyph: #3F2844; --lo-fill: #BA1A1A; --lo-track: #690005; --lo-on: #FFDAD6; --lo-sbg: #FFDAD6; --lo-sglyph: #690005; --st-fill: #5B5E66; --st-track: #2D3038; --st-on: #E0E2EC; --st-sbg: #E0E2EC; --st-sglyph: #2D3038; --heat: #FFB877; --on-heat: #4C2700; --heat-container: #6C3A00; --on-heat-container: #FFDCC1; --wg-bg: #131C2B; --wg-on: #DAE2F9; --wg-muted: #C4C6D0; --p10: #001B3E; --p20: #0A305F; --p30: #274777; --p40: #415F91; --p60: #7491C6; --p70: #8EACE3; --p80: #AAC7FF; --p90: #D6E3FF; --p95: #ECF0FF; --t10: #28132E; --t20: #3F2844; --t30: #573E5C; --t40: #705575; --t60: #A487A9; --t70: #C0A1C4; --t80: #DCBCE0; --t90: #F9D8FD; --t95: #FFEBFE; --s10: #131C2B; --s20: #283141; --s30: #3E4759; --s40: #565F71; --s60: #8891A5; --s70: #A2ABC0; --s80: #BEC6DC; --s90: #DAE2F9; --s95: #ECF0FF; --n10: #191C20; --n20: #2E3036; --n30: #45474C; --n40: #5D5E64; --n60: #8F9097; --n70: #AAABB1; --n80: #C5C6CD; --n90: #E2E2E9; --n95: #F0F0F7; --nv10: #181C22; --nv20: #2D3038; --nv30: #44474E; --nv40: #5B5E66; --nv60: #8E9099; --nv70: #A9ABB4; --nv80: #C4C6D0; --nv90: #E0E2EC; --nv95: #EFF0FA; color-scheme: dark; }
+.wear[data-pal="wallBlue"] {--w-background: #000000; --w-on-background: #FFFFFF; --w-surface-container-low: #191C20; --w-surface-container: #24262B; --w-surface-container-high: #2E3036; --w-on-surface: #F0F0F7; --w-on-surface-variant: #C4C6D0; --w-outline: #8E9099; --w-outline-variant: #44474E; --w-primary: #AAC7FF; --w-on-primary: #0A305F; --w-primary-container: #274777; --w-on-primary-container: #D6E3FF; --w-primary-dim: #8EACE3; --w-tertiary: #DCBCE0; --w-on-tertiary: #3F2844; --w-tertiary-container: #573E5C; --w-on-tertiary-container: #F9D8FD; --w-error: #FFB4AB; --w-on-error: #690005; --w-error-container: #93000A; --w-on-error-container: #FFDAD6; --w-stale: #8E9099; --w-stale-track: #383B43; --w-track: #393B41; }
+.b[data-pal="wallWarm"][data-theme="light"] {--primary: #8E4D2F; --on-primary: #FFFFFF; --primary-container: #FFDBCD; --on-primary-container: #71361A; --inverse-primary: #FFB596; --secondary: #77574A; --on-secondary: #FFFFFF; --secondary-container: #FFDBCD; --on-secondary-container: #5D4034; --tertiary: #675F30; --on-tertiary: #FFFFFF; --tertiary-container: #EFE3A9; --on-tertiary-container: #4E471B; --background: #FFF8F6; --on-background: #231A16; --surface: #FFF8F6; --on-surface: #231A16; --surface-variant: #F5DED5; --on-surface-variant: #53443D; --surface-tint: #8E4D2F; --inverse-surface: #382E2A; --inverse-on-surface: #FFEDE7; --error: #BA1A1A; --on-error: #FFFFFF; --error-container: #FFDAD6; --on-error-container: #93000A; --outline: #85736C; --outline-variant: #D8C2BA; --scrim: #000000; --surface-bright: #FFF8F6; --surface-dim: #E8D6D0; --surface-container-lowest: #FFFFFF; --surface-container-low: #FFF1EC; --surface-container: #FCEAE4; --surface-container-high: #F6E5DE; --surface-container-highest: #F1DFD8; --ph-fill: #E89774; --ph-track: #FFDBCD; --ph-on: #360F00; --ph-sbg: #360F00; --ph-sglyph: #FFDBCD; --ac-fill: #B6AC76; --ac-track: #EFE3A9; --ac-on: #201C00; --ac-sbg: #201C00; --ac-sglyph: #EFE3A9; --lo-fill: #FF897D; --lo-track: #FFDAD6; --lo-on: #410002; --lo-sbg: #410002; --lo-sglyph: #FFDAD6; --st-fill: #BBA79F; --st-track: #F5DED5; --st-on: #251914; --st-sbg: #251914; --st-sglyph: #F5DED5; --heat: #8E4F00; --on-heat: #FFFFFF; --heat-container: #FFDCC1; --on-heat-container: #2E1500; --wg-bg: #FFEDE7; --wg-on: #2C160C; --wg-muted: #53443D; --p10: #360F00; --p20: #542106; --p30: #71361A; --p40: #8E4D2F; --p60: #CA7E5C; --p70: #E89774; --p80: #FFB596; --p90: #FFDBCD; --p95: #FFEDE7; --t10: #201C00; --t20: #373106; --t30: #4E471B; --t40: #675F30; --t60: #9B915E; --t70: #B6AC76; --t80: #D2C78F; --t90: #EFE3A9; --t95: #FDF2B6; --s10: #2C160C; --s20: #442A1F; --s30: #5D4034; --s40: #77574A; --s60: #AD897A; --s70: #C9A393; --s80: #E6BEAD; --s90: #FFDBCD; --s95: #FFEDE7; --n10: #231A16; --n20: #382E2A; --n30: #504440; --n40: #685C57; --n60: #9C8E88; --n70: #B8A8A2; --n80: #D4C3BD; --n90: #F1DFD8; --n95: #FFEDE7; --nv10: #251914; --nv20: #3B2D28; --nv30: #53443D; --nv40: #6B5B54; --nv60: #A08D85; --nv70: #BBA79F; --nv80: #D8C2BA; --nv90: #F5DED5; --nv95: #FFEDE7; color-scheme: light; }
+.b[data-pal="wallWarm"][data-theme="dark"] {--primary: #FFB596; --on-primary: #542106; --primary-container: #71361A; --on-primary-container: #FFDBCD; --inverse-primary: #8E4D2F; --secondary: #E6BEAD; --on-secondary: #442A1F; --secondary-container: #5D4034; --on-secondary-container: #FFDBCD; --tertiary: #D2C78F; --on-tertiary: #373106; --tertiary-container: #4E471B; --on-tertiary-container: #EFE3A9; --background: #1A110E; --on-background: #F1DFD8; --surface: #1A110E; --on-surface: #F1DFD8; --surface-variant: #53443D; --on-surface-variant: #D8C2BA; --surface-tint: #FFB596; --inverse-surface: #F1DFD8; --inverse-on-surface: #382E2A; --error: #FFB4AB; --on-error: #690005; --error-container: #93000A; --on-error-container: #FFDAD6; --outline: #A08D85; --outline-variant: #53443D; --scrim: #000000; --surface-bright: #423733; --surface-dim: #1A110E; --surface-container-lowest: #140C09; --surface-container-low: #231A16; --surface-container: #271E1A; --surface-container-high: #322824; --surface-container-highest: #3D322E; --ph-fill: #8E4D2F; --ph-track: #542106; --ph-on: #FFDBCD; --ph-sbg: #FFDBCD; --ph-sglyph: #542106; --ac-fill: #675F30; --ac-track: #373106; --ac-on: #EFE3A9; --ac-sbg: #EFE3A9; --ac-sglyph: #373106; --lo-fill: #BA1A1A; --lo-track: #690005; --lo-on: #FFDAD6; --lo-sbg: #FFDAD6; --lo-sglyph: #690005; --st-fill: #6B5B54; --st-track: #3B2D28; --st-on: #F5DED5; --st-sbg: #F5DED5; --st-sglyph: #3B2D28; --heat: #FFB877; --on-heat: #4C2700; --heat-container: #6C3A00; --on-heat-container: #FFDCC1; --wg-bg: #2C160C; --wg-on: #FFDBCD; --wg-muted: #D8C2BA; --p10: #360F00; --p20: #542106; --p30: #71361A; --p40: #8E4D2F; --p60: #CA7E5C; --p70: #E89774; --p80: #FFB596; --p90: #FFDBCD; --p95: #FFEDE7; --t10: #201C00; --t20: #373106; --t30: #4E471B; --t40: #675F30; --t60: #9B915E; --t70: #B6AC76; --t80: #D2C78F; --t90: #EFE3A9; --t95: #FDF2B6; --s10: #2C160C; --s20: #442A1F; --s30: #5D4034; --s40: #77574A; --s60: #AD897A; --s70: #C9A393; --s80: #E6BEAD; --s90: #FFDBCD; --s95: #FFEDE7; --n10: #231A16; --n20: #382E2A; --n30: #504440; --n40: #685C57; --n60: #9C8E88; --n70: #B8A8A2; --n80: #D4C3BD; --n90: #F1DFD8; --n95: #FFEDE7; --nv10: #251914; --nv20: #3B2D28; --nv30: #53443D; --nv40: #6B5B54; --nv60: #A08D85; --nv70: #BBA79F; --nv80: #D8C2BA; --nv90: #F5DED5; --nv95: #FFEDE7; color-scheme: dark; }
+.wear[data-pal="wallWarm"] {--w-background: #000000; --w-on-background: #FFFFFF; --w-surface-container-low: #231A16; --w-surface-container: #2D2420; --w-surface-container-high: #382E2A; --w-on-surface: #FFEDE7; --w-on-surface-variant: #D8C2BA; --w-outline: #A08D85; --w-outline-variant: #53443D; --w-primary: #FFB596; --w-on-primary: #542106; --w-primary-container: #71361A; --w-on-primary-container: #FFDBCD; --w-primary-dim: #E89774; --w-tertiary: #D2C78F; --w-on-tertiary: #373106; --w-tertiary-container: #4E471B; --w-on-tertiary-container: #EFE3A9; --w-error: #FFB4AB; --w-on-error: #690005; --w-error-container: #93000A; --w-on-error-container: #FFDAD6; --w-stale: #A08D85; --w-stale-track: #473833; --w-track: #443935; }
+.b[data-text="100"] { --t9: 9px; --t10: 10px; --t11: 11px; --t12: 12px; --t13: 13px; --t14: 14px; --t15: 15px; --t16: 16px; --t17: 17px; --t18: 18px; --t20: 20px; --t22: 22px; --t24: 24px; --t26: 26px; --t28: 28px; --t32: 32px; --t36: 36px; --t40: 40px; --t44: 44px; --t48: 48px; --t56: 56px; --t64: 64px; --t72: 72px; --t88: 88px; }
+.b[data-text="130"] { --t9: 11.7px; --t10: 13px; --t11: 14.3px; --t12: 15.6px; --t13: 17.2px; --t14: 18.8px; --t15: 19.5px; --t16: 20.2px; --t17: 20.9px; --t18: 21.6px; --t20: 23.6px; --t22: 25px; --t24: 26.4px; --t26: 27.6px; --t28: 28.8px; --t32: 32px; --t36: 36px; --t40: 40px; --t44: 44px; --t48: 48px; --t56: 56px; --t64: 64px; --t72: 72px; --t88: 88px; }
+.b[data-text="200"] { --t9: 18px; --t10: 20px; --t11: 22px; --t12: 24px; --t13: 25px; --t14: 26px; --t15: 27px; --t16: 28px; --t17: 29px; --t18: 30px; --t20: 34px; --t22: 35px; --t24: 36px; --t26: 36.7px; --t28: 37.3px; --t32: 39.8px; --t36: 43.3px; --t40: 46.9px; --t44: 50.4px; --t48: 53.9px; --t56: 61px; --t64: 68.1px; --t72: 75.2px; --t88: 89.4px; }
+.wear[data-text="100"] { --t9: 18px; --t10: 20px; --t11: 22px; --t12: 24px; --t13: 26px; --t14: 28px; --t15: 30px; --t16: 32px; --t17: 34px; --t18: 36px; --t20: 40px; --t22: 44px; --t24: 48px; --t26: 52px; --t28: 56px; --t32: 64px; --t36: 72px; --t40: 80px; --t44: 88px; --t48: 96px; --t56: 112px; --t64: 128px; --t72: 144px; --t88: 176px; }
+.wear[data-text="124"] { --t9: 22.3px; --t10: 24.8px; --t11: 27.3px; --t12: 29.8px; --t13: 32.2px; --t14: 34.7px; --t15: 37.2px; --t16: 39.7px; --t17: 42.2px; --t18: 44.6px; --t20: 49.6px; --t22: 54.6px; --t24: 59.5px; --t26: 64.5px; --t28: 69.4px; --t32: 79.4px; --t36: 89.3px; --t40: 99.2px; --t44: 109.1px; --t48: 119px; --t56: 138.9px; --t64: 158.7px; --t72: 178.6px; --t88: 218.2px; }
+
+.scr { width: 412px; height: 915px; display: flex; flex-direction: column; background: var(--surface); color: var(--on-surface); }
+.sb { flex: none; height: 40px; padding: 0 20px 0 24px; display: flex; align-items: center; justify-content: space-between;
+  font: 500 15px/1 "Archivo", sans-serif; font-stretch: 100%; color: var(--on-surface); }
+.sb__icons { display: flex; gap: 6px; align-items: center; }
+.sb__icons svg { width: 16px; height: 16px; }
+.sb__bat { display: inline-flex; align-items: center; gap: 4px; }
+.gest { flex: none; height: 24px; display: flex; align-items: center; justify-content: center; background: inherit; }
+.gest::after { content: ""; width: 108px; height: 4px; border-radius: 2px; background: var(--on-surface); opacity: .5; }
+.body { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; padding: 0 16px; display: flex; flex-direction: column; overflow-wrap: anywhere; }
+.body::-webkit-scrollbar { display: none; }
+.body > * { flex: none; }
+/* top app bars */
+.tab { flex: none; min-height: 64px; display: flex; align-items: center; gap: 4px; padding: 0 4px; }
+.tab__title { flex: 1; min-width: 0; font: 600 var(--t22)/1.25 "Archivo", sans-serif; letter-spacing: -.2px; line-height: var(--ul, 1.25);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 0 4px; }
+.tab--large { flex-direction: column; align-items: stretch; gap: 0; padding: 0 4px; min-height: 0; }
+.tab--large .tab__row { min-height: 64px; display: flex; align-items: center; justify-content: flex-end; gap: 4px; }
+.tab--title { min-height: 80px; padding: 8px 4px 4px 16px; }
+.tab--title h1 { flex: 1; min-width: 0; font: 600 var(--t32)/1.1 "Archivo", sans-serif; font-stretch: 104%; letter-spacing: -.6px; line-height: var(--ul, 1.1); }
+.b[dir="rtl"] .tab--title { padding: 8px 16px 4px 4px; }
+.tab--large h1 { padding: 0 12px 12px; font: 600 var(--t32)/1.1 "Archivo", sans-serif; font-stretch: 104%; letter-spacing: -.6px; line-height: var(--ul, 1.1); }
+.ib { flex: none; width: 48px; height: 48px; border-radius: 50%; display: grid; place-items: center; color: var(--on-surface-variant); }
+.ib--on { color: var(--on-surface); }
+/* text */
+.h2 { font: 600 var(--t16)/1.35 "Archivo", sans-serif; line-height: var(--ul, 1.35); color: var(--on-surface); padding: 24px 4px 10px;
+  display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.h2 small { font: 400 var(--t14)/1.4 "Archivo", sans-serif; color: var(--on-surface-variant); }
+.t-title { font: 600 var(--t16)/1.35 "Archivo", sans-serif; line-height: var(--ul, 1.35); }
+.t-body { font: 400 var(--t16)/1.5 "Archivo", sans-serif; line-height: var(--ul, 1.5); }
+.t-sub { font: 400 var(--t14)/1.43 "Archivo", sans-serif; line-height: var(--ul, 1.43); letter-spacing: .1px; color: var(--on-surface-variant); }
+.t-label { font: 600 var(--t14)/1.43 "Archivo", sans-serif; letter-spacing: .1px; line-height: var(--ul, 1.43); }
+.t-small { font: 600 var(--t12)/1.33 "Archivo", sans-serif; letter-spacing: .3px; line-height: var(--ul, 1.33); }
+.num-hero { font: 600 var(--t88)/1 "Archivo", sans-serif; font-stretch: 112%; letter-spacing: -3px; }
+.num-l { font: 600 var(--t56)/1 "Archivo", sans-serif; font-stretch: 108%; letter-spacing: -1.6px; }
+.num-m { font: 600 var(--t32)/1.12 "Archivo", sans-serif; font-stretch: 104%; letter-spacing: -.6px; }
+.num-s { font: 600 var(--t20)/1.2 "Archivo", sans-serif; font-stretch: 104%; letter-spacing: -.2px; }
+.unit { font-size: .55em; letter-spacing: 0; font-weight: 600; margin-inline-start: 2px; }
+.muted { color: var(--on-surface-variant); }
+/* device pill */
+.dlist { display: flex; flex-direction: column; gap: 6px; }
+.pill { min-height: 68px; border-radius: 20px; padding: 10px 16px; display: flex; align-items: center; gap: 14px; text-align: start; width: 100%; }
+.pill__main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.pill__name { font: 600 var(--t16)/1.35 "Archivo", sans-serif; line-height: var(--ul, 1.35); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pill__line { font: 400 var(--t14)/1.4 "Archivo", sans-serif; line-height: var(--ul, 1.4); display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.pill__line svg { width: 16px; height: 16px; }
+.pill__pct { flex: none; font: 600 var(--t20)/1 "Archivo", sans-serif; font-stretch: 104%; letter-spacing: -.2px; }
+.pill__ic { flex: none; width: 24px; height: 24px; display: grid; place-items: center; --knock: var(--fill); }
+.pill__end { flex: none; display: flex; align-items: center; gap: 10px; }
+/* phone card */
+.pcard { border-radius: 28px; padding: 18px 20px 18px; display: flex; flex-direction: column; gap: 6px; text-align: start; width: 100%; }
+.pcard__top { display: flex; align-items: center; gap: 10px; }
+.pcard__top .t-title { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pcard__row { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.pcard__facts { display: flex; flex-wrap: wrap; gap: 4px 14px; font: 400 var(--t14)/1.4 "Archivo", sans-serif; line-height: var(--ul, 1.4); }
+.pcard__facts span { display: inline-flex; align-items: center; gap: 5px; }
+.pcard__facts svg { width: 16px; height: 16px; }
+.pcard__next { margin-top: 10px; display: flex; align-items: center; gap: 8px; font: 600 var(--t14)/1.4 "Archivo", sans-serif; line-height: var(--ul, 1.4); }
+.pcard__next svg { width: 18px; height: 18px; }
+/* banners and notices */
+.banner { border-radius: 20px; padding: 14px 16px 6px; display: flex; flex-direction: column; gap: 2px; margin-bottom: 12px; }
+.banner__row { display: flex; gap: 12px; align-items: flex-start; }
+.banner__row svg { margin-top: 1px; }
+.banner__text { flex: 1; min-width: 0; }
+.banner__acts { display: flex; justify-content: flex-end; gap: 4px; margin-right: -8px; }
+.banner[data-tone="error"] { background: var(--error-container); color: var(--on-error-container); }
+.banner[data-tone="heat"] { background: var(--heat-container); color: var(--on-heat-container); }
+.banner[data-tone="info"] { background: var(--secondary-container); color: var(--on-secondary-container); }
+.banner .btn--text { color: inherit; }
+/* buttons */
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; padding: 0 24px; border-radius: 999px;
+  font: 600 var(--t14)/1.2 "Archivo", sans-serif; letter-spacing: .1px; white-space: nowrap; }
+.btn svg { width: 18px; height: 18px; }
+.btn--filled { background: var(--primary); color: var(--on-primary); }
+.btn--tonal { background: var(--secondary-container); color: var(--on-secondary-container); }
+.btn--outlined { box-shadow: inset 0 0 0 1px var(--outline); color: var(--primary); }
+.btn--text { color: var(--primary); padding: 0 12px; }
+.btn--block { width: 100%; }
+/* groups / list rows */
+.group { display: flex; flex-direction: column; gap: 2px; border-radius: 20px; overflow: hidden; }
+.row { background: var(--surface-container); min-height: 56px; padding: 12px 16px; display: flex; align-items: center; gap: 14px; text-align: start; width: 100%; }
+.row__main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.row__end { flex: none; display: flex; align-items: center; gap: 8px; color: var(--on-surface-variant); font: 600 var(--t14)/1.3 "Archivo", sans-serif; }
+.row > svg { color: var(--on-surface-variant); }
+.card { background: var(--surface-container); border-radius: 24px; padding: 16px; display: flex; flex-direction: column; gap: 8px; }
+.card--hi { background: var(--surface-container-high); }
+/* chips, segmented, switches */
+.chips { display: flex; gap: 8px; flex-wrap: wrap; }
+.chip { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 14px; border-radius: 10px; font: 600 var(--t14)/1.2 "Archivo", sans-serif;
+  box-shadow: inset 0 0 0 1px var(--outline-variant); color: var(--on-surface-variant); white-space: nowrap; }
+.chip svg { width: 18px; height: 18px; }
+.chip[aria-pressed="true"], .chip[aria-selected="true"] { background: var(--secondary-container); color: var(--on-secondary-container); box-shadow: none; }
+.chiptap { min-height: 48px; display: inline-flex; align-items: center; }
+.tag { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 8px; font: 600 var(--t12)/1.4 "Archivo", sans-serif; letter-spacing: .2px;
+  background: var(--secondary-container); color: var(--on-secondary-container); white-space: nowrap; }
+.tag svg { width: 14px; height: 14px; }
+.tag[data-tone="primary"] { background: var(--primary-container); color: var(--on-primary-container); }
+.tag[data-tone="error"] { background: var(--error-container); color: var(--on-error-container); }
+.tag[data-tone="heat"] { background: var(--heat-container); color: var(--on-heat-container); }
+.seg { display: flex; border-radius: 999px; box-shadow: inset 0 0 0 1px var(--outline); overflow: hidden; }
+.seg__i { flex: 1; min-height: 48px; display: flex; align-items: center; justify-content: center; gap: 6px; font: 600 var(--t14)/1.2 "Archivo", sans-serif;
+  color: var(--on-surface); padding: 0 8px; text-align: center; }
+.seg__i + .seg__i { box-shadow: inset 1px 0 0 var(--outline); }
+.seg__i[aria-selected="true"] { background: var(--secondary-container); color: var(--on-secondary-container); }
+.seg__i svg { width: 18px; height: 18px; }
+.sw { flex: none; width: 52px; height: 32px; border-radius: 16px; position: relative; background: var(--surface-container-highest); box-shadow: inset 0 0 0 2px var(--outline); }
+.sw::after { content: ""; position: absolute; left: 8px; top: 8px; width: 16px; height: 16px; border-radius: 50%; background: var(--outline); }
+.sw[aria-checked="true"] { background: var(--primary); box-shadow: none; }
+.sw[aria-checked="true"]::after { left: 24px; top: 4px; width: 24px; height: 24px; background: var(--on-primary); }
+.b[dir="rtl"] .sw::after { left: auto; right: 8px; }
+.b[dir="rtl"] .sw[aria-checked="true"]::after { right: 24px; }
+.swtap { flex: none; min-width: 52px; min-height: 48px; display: grid; place-items: center; }
+.radio { flex: none; width: 20px; height: 20px; border-radius: 50%; box-shadow: inset 0 0 0 2px var(--on-surface-variant); display: grid; place-items: center; }
+.radio[aria-checked="true"] { box-shadow: inset 0 0 0 2px var(--primary); }
+.radio[aria-checked="true"]::after { content: ""; width: 10px; height: 10px; border-radius: 50%; background: var(--primary); }
+.field { position: relative; border-radius: 4px; box-shadow: inset 0 0 0 1px var(--outline); min-height: 56px; padding: 14px 16px; display: flex; align-items: center; gap: 8px;
+  font: 400 var(--t16)/1.5 "Archivo", sans-serif; background: var(--surface); }
+.field[data-error] { box-shadow: inset 0 0 0 2px var(--error); }
+.field__label { position: absolute; top: -9px; left: 12px; padding: 0 4px; font: 400 var(--t12)/1.4 "Archivo", sans-serif; color: var(--on-surface-variant); background: inherit; }
+.b[dir="rtl"] .field__label { left: auto; right: 12px; }
+.field[data-error] .field__label { color: var(--error); }
+.field__val { flex: 1; min-width: 0; overflow-wrap: anywhere; font-stretch: 100%; letter-spacing: .5px; }
+.fieldhelp { font: 400 var(--t12)/1.4 "Archivo", sans-serif; color: var(--on-surface-variant); padding: 4px 16px 0; }
+.fieldhelp[data-error] { color: var(--error); }
+/* slider */
+.slider { position: relative; height: 44px; display: flex; align-items: center; }
+.slider__track { position: absolute; left: 0; right: 0; height: 16px; border-radius: 8px; background: var(--secondary-container); overflow: hidden; }
+.slider__on { position: absolute; left: 0; top: 0; bottom: 0; background: var(--primary); border-radius: 8px; }
+.slider__thumb { position: absolute; width: 4px; height: 44px; border-radius: 2px; background: var(--primary); transform: translateX(-50%); }
+.b[dir="rtl"] .slider__on { left: auto; right: 0; }
+/* stats */
+.stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.stat { background: var(--surface-container); border-radius: 20px; padding: 14px 16px; display: flex; flex-direction: column; gap: 2px; min-width: 0; text-align: start; }
+.stat[data-tone="heat"] { background: var(--heat-container); color: var(--on-heat-container); }
+.stat[data-tone="heat"] .t-sub { color: inherit; }
+.stat__label { display: flex; align-items: center; gap: 6px; font: 600 var(--t14)/1.3 "Archivo", sans-serif; line-height: var(--ul, 1.3); }
+.stat__label svg { width: 18px; height: 18px; }
+/* prediction rows */
+.pred { background: var(--surface-container); padding: 14px 16px; display: flex; gap: 14px; align-items: flex-start; }
+.pred > svg { margin-top: 2px; color: var(--primary); }
+.pred__main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.pred__track { display: flex; align-items: center; gap: 6px; font: 400 var(--t13)/1.4 "Archivo", sans-serif; color: var(--on-surface-variant); line-height: var(--ul, 1.4); }
+.pred__track svg { width: 14px; height: 14px; }
+/* nav bar */
+.nav { flex: none; height: 80px; display: flex; background: var(--surface-container); padding: 12px 8px 16px; }
+.nav__i { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 4px; font: 600 var(--t12)/1.33 "Archivo", sans-serif; color: var(--on-surface-variant); min-height: 48px; }
+.nav__pill { width: 64px; height: 32px; border-radius: 16px; display: grid; place-items: center; }
+.nav__i[aria-current="page"] { color: var(--on-surface); }
+.nav__i[aria-current="page"] .nav__pill { background: var(--secondary-container); color: var(--on-secondary-container); }
+/* sheet */
+.scrim { position: absolute; inset: 0; background: var(--scrim); opacity: .32; z-index: 5; }
+.sheet { position: absolute; left: 0; right: 0; bottom: 0; z-index: 6; background: var(--surface-container-low); border-radius: 28px 28px 0 0;
+  display: flex; flex-direction: column; max-height: 88%; box-shadow: 0 -2px 16px rgb(0 0 0 / .18); }
+.sheet__grab { align-self: center; width: 32px; height: 4px; border-radius: 2px; background: var(--on-surface-variant); opacity: .4; margin: 16px 0 12px; }
+.sheet__body { padding: 0 20px 8px; overflow-y: auto; scrollbar-width: none; display: flex; flex-direction: column; gap: 10px; min-height: 0; }
+.sheet__title { font: 600 var(--t22)/1.25 "Archivo", sans-serif; letter-spacing: -.2px; line-height: var(--ul, 1.25); }
+/* charts */
+.chart { background: var(--surface-container); border-radius: 24px; padding: 16px 12px 12px; display: flex; flex-direction: column; gap: 8px; }
+.chart svg text { font: 600 11px "Archivo", sans-serif; fill: var(--on-surface-variant); }
+.chart__legend { display: flex; flex-wrap: wrap; gap: 4px 14px; padding: 0 4px; font: 400 var(--t13)/1.4 "Archivo", sans-serif; color: var(--on-surface-variant); }
+.chart__legend span { display: inline-flex; align-items: center; gap: 6px; }
+.key { display: inline-block; width: 18px; height: 0; border-top: 3px solid var(--primary); }
+.key--dash { border-top-style: dashed; }
+.key--dot { border-top-style: dotted; }
+.key--band { height: 10px; border: 0; border-radius: 3px; background: var(--primary-container); }
+/* misc */
+.spacer { height: 16px; }
+.divtxt { padding: 16px 4px 0; }
+.mark { display: block; }
+
+</style>
+</helmet>
+<div class="b scr " data-theme="{{ theme }}" data-pal="{{ pal }}" data-text="{{ text }}" data-lang="{{ lang }}" dir="{{ dir }}" lang="{{ lang }}" data-frame="screen"><div class="sb" aria-hidden="true"><span class="tnum">19:24</span><span class="sb__icons"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 20.5 1.5 9a15 15 0 0 1 21 0z"/></svg><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M21 3v18H3z"/></svg><span class="sb__bat"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="7" y="4" width="10" height="17" rx="2.4"/><path d="M10.5 2.5h3"/><rect x="9.5" y="9" width="5" height="9.5" rx=".8" fill="currentColor" stroke="none"/></svg><span class="tnum">{{ sb }}</span></span></span></div><div style="height:8px"></div><div class="body" data-scroll="body"><sc-if value="{{ st_welcome }}" hint-placeholder-val="{{ true }}">
+<div style="display:grid; place-items:center; padding:12px 0 0"><svg class="mark" width="120" height="120" viewBox="0 0 108 108" role="img" aria-label="battery-sync"><defs><clipPath id="m12s"><path d="M54 0C88 0 108 20 108 54S88 108 54 108 0 88 0 54 20 0 54 0z"/></clipPath><clipPath id="m12a"><rect x="23" y="33" width="62" height="19" rx="9.5"/></clipPath><clipPath id="m12b"><rect x="23" y="56" width="62" height="19" rx="9.5"/></clipPath></defs><g clip-path="url(#m12s)"><rect width="108" height="108" fill="var(--p90)"/><g fill="var(--p80)"><rect x="23" y="33" width="62" height="19" rx="9.5"/></g><rect x="23" y="33" width="47" height="19" fill="var(--p40)" clip-path="url(#m12a)"/><g fill="var(--t80)"><rect x="23" y="56" width="62" height="19" rx="9.5"/></g><rect x="23" y="56" width="28" height="19" fill="var(--t40)" clip-path="url(#m12b)"/></g></svg></div>
+<h1 class="num-m" style="padding:16px 4px 8px">Every battery you carry, in one place</h1>
+<p class="t-body" style="padding:0 4px 20px">Your phone, your watch, earbuds and other Bluetooth devices: level, health, history
+and when each will run out. Worked out on this phone.</p>
+<div class="group">
+<div class="row" style="align-items:flex-start"><svg width="24" height="24" viewBox="0 -960 960 960" fill="currentColor" aria-hidden="true"><path d="M480-80q-83 0-156-31.5T197-197q-54-54-85.5-127T80-480q0-62 17-117.5T146-701l-91-91q-12-12-12-28.5T55-849q12-12 28.5-12t28.5 12l736 736q12 12 12 28t-12 28q-12 12-28.5 12T791-57l-90-89q-48 32-103.5 49T480-80Zm-40-82v-78q-33 0-56.5-23.5T360-320v-40L168-552q-3 18-5.5 36t-2.5 36q0 121 79.5 212T440-162Zm440-318q0 45-10 86.5T843-314q-7 14-22.5 18.5T791-299q-14-8-19.5-24t1.5-31q13-30 20-61.5t7-64.5q0-98-54.5-179T600-776v16q0 33-23.5 56.5T520-680h-60v17q0 14-12 19t-22-5L308-767q-18-18-14.5-43t26.5-36q37-17 77-25.5t83-8.5q83 0 156 31.5T763-763q54 54 85.5 127T880-480Z"/></svg><span class="row__main"><span class="t-title">No internet permission</span><span class="t-sub">Nothing you record leaves your phone and watch.</span></span></div>
+<div class="row" style="align-items:flex-start"><svg width="24" height="24" viewBox="0 -960 960 960" fill="currentColor" aria-hidden="true"><path d="M240-80q-33 0-56.5-23.5T160-160v-400q0-33 23.5-56.5T240-640h40v-80q0-83 58.5-141.5T480-920q83 0 141.5 58.5T680-720v80h40q33 0 56.5 23.5T800-560v400q0 33-23.5 56.5T720-80H240Zm0-80h480v-400H240v400Zm296.5-143.5Q560-327 560-360t-23.5-56.5Q513-440 480-440t-56.5 23.5Q400-393 400-360t23.5 56.5Q447-280 480-280t56.5-23.5ZM360-640h240v-80q0-50-35-85t-85-35q-50 0-85 35t-35 85v80ZM240-160v-400 400Z"/></svg><span class="row__main"><span class="t-title">No account, no ads</span><span class="t-sub">Open it and it works.</span></span></div>
+</div></sc-if><sc-if value="{{ st_nearby }}" hint-placeholder-val="{{ false }}">
+<div style="padding:8px 4px 8px; color:var(--primary)"><svg width="48" height="48" viewBox="0 -960 960 960" fill="currentColor" aria-hidden="true"><path d="M452-332 332-452q-12-12-12-28t12-28l120-120q12-12 28-12t28 12l120 120q12 12 12 28t-12 28L508-332q-12 12-28 12t-28-12Zm84 227q-11 11-26 17t-30 6q-15 0-30-6t-26-17L105-424q-11-11-17-26t-6-30q0-15 6-30t17-26l318-318q12-12 26.5-18t30.5-6q16 0 30.5 6t26.5 18l318 318q11 11 17 26t6 30q0 15-6 30t-17 26L536-105Zm-56-87 288-288-288-288-288 288 288 288Z"/></svg></div>
+<h1 class="num-m" style="padding:0 4px 8px">See your earbuds, headphones and controllers</h1>
+<p class="t-body" style="padding:0 4px 20px">Android calls this permission Nearby devices. battery-sync uses it to read the
+battery level your Bluetooth devices report.</p>
+<div class="group">
+<div class="row" style="align-items:flex-start"><svg width="24" height="24" viewBox="0 -960 960 960" fill="currentColor" aria-hidden="true"><path d="m382-354 339-339q12-12 28-12t28 12q12 12 12 28.5T777-636L410-268q-12 12-28 12t-28-12L182-440q-12-12-11.5-28.5T183-497q12-12 28.5-12t28.5 12l142 143Z"/></svg><span class="row__main"><span class="t-title">What it reads</span><span class="t-sub">Device name, type and battery level, and whether it's connected.</span></span></div>
+<div class="row" style="align-items:flex-start"><svg width="24" height="24" viewBox="0 -960 960 960" fill="currentColor" aria-hidden="true"><path d="M480-424 284-228q-11 11-28 11t-28-11q-11-11-11-28t11-28l196-196-196-196q-11-11-11-28t11-28q11-11 28-11t28 11l196 196 196-196q11-11 28-11t28 11q11 11 11 28t-11 28L536-480l196 196q11 11 11 28t-11 28q-11 11-28 11t-28-11L480-424Z"/></svg><span class="row__main"><span class="t-title">What it doesn't</span><span class="t-sub">Your location, or devices that aren't yours.</span></span></div>
+</div></sc-if><sc-if value="{{ st_notifications }}" hint-placeholder-val="{{ false }}">
+<div style="padding:8px 4px 8px; color:var(--primary)"><svg width="48" height="48" viewBox="0 -960 960 960" fill="currentColor" aria-hidden="true"><path d="M200-200q-17 0-28.5-11.5T160-240q0-17 11.5-28.5T200-280h40v-280q0-83 50-147.5T420-792v-28q0-25 17.5-42.5T480-880q25 0 42.5 17.5T540-820v28q80 20 130 84.5T720-560v280h40q17 0 28.5 11.5T800-240q0 17-11.5 28.5T760-200H200Zm280-300Zm0 420q-33 0-56.5-23.5T400-160h160q0 33-23.5 56.5T480-80ZM320-280h320v-280q0-66-47-113t-113-47q-66 0-113 47t-47 113v280Z"/></svg></div>
+<h1 class="num-m" style="padding:0 4px 8px">Alerts you choose</h1>
+<p class="t-body" style="padding:0 4px 20px">Charge alarm at 80%, low battery, heat while charging, and accessories running low.
+You pick which in Alerts.</p>
+<div class="group">
+<div class="row" style="align-items:flex-start"><svg width="24" height="24" viewBox="0 -960 960 960" fill="currentColor" aria-hidden="true"><path d="M280-40q-33 0-56.5-23.5T200-120v-720q0-33 23.5-56.5T280-920h400q33 0 56.5 23.5T760-840v124q18 7 29 22t11 34v80q0 19-11 34t-29 22v404q0 33-23.5 56.5T680-40H280Zm0-80h400v-720H280v720Zm0 0v-720 720Zm228.5-611.5Q520-743 520-760t-11.5-28.5Q497-800 480-800t-28.5 11.5Q440-777 440-760t11.5 28.5Q463-720 480-720t28.5-11.5Z"/></svg><span class="row__main"><span class="t-title">One quiet notification stays</span><span class="t-sub">Android requires it while battery-sync records. It lists every connected device and the ones that left in the last 6 hours, and never makes a sound.</span></span></div>
+</div></sc-if><sc-if value="{{ st_usage }}" hint-placeholder-val="{{ false }}">
+<div style="padding:8px 4px 8px; color:var(--primary)"><svg width="48" height="48" viewBox="0 -960 960 960" fill="currentColor" aria-hidden="true"><path d="M183.5-183.5Q160-207 160-240t23.5-56.5Q207-320 240-320t56.5 23.5Q320-273 320-240t-23.5 56.5Q273-160 240-160t-56.5-23.5Zm240 0Q400-207 400-240t23.5-56.5Q447-320 480-320t56.5 23.5Q560-273 560-240t-23.5 56.5Q513-160 480-160t-56.5-23.5Zm240 0Q640-207 640-240t23.5-56.5Q687-320 720-320t56.5 23.5Q800-273 800-240t-23.5 56.5Q753-160 720-160t-56.5-23.5Zm-480-240Q160-447 160-480t23.5-56.5Q207-560 240-560t56.5 23.5Q320-513 320-480t-23.5 56.5Q273-400 240-400t-56.5-23.5Zm240 0Q400-447 400-480t23.5-56.5Q447-560 480-560t56.5 23.5Q560-513 560-480t-23.5 56.5Q513-400 480-400t-56.5-23.5Zm240 0Q640-447 640-480t23.5-56.5Q687-560 720-560t56.5 23.5Q800-513 800-480t-23.5 56.5Q753-400 720-400t-56.5-23.5Zm-480-240Q160-687 160-720t23.5-56.5Q207-800 240-800t56.5 23.5Q320-753 320-720t-23.5 56.5Q273-640 240-640t-56.5-23.5Zm240 0Q400-687 400-720t23.5-56.5Q447-800 480-800t56.5 23.5Q560-753 560-720t-23.5 56.5Q513-640 480-640t-56.5-23.5Zm240 0Q640-687 640-720t23.5-56.5Q687-800 720-800t56.5 23.5Q800-753 800-720t-23.5 56.5Q753-640 720-640t-56.5-23.5Z"/></svg></div>
+<h1 class="num-m" style="padding:0 4px 8px">Show which apps use your battery?</h1>
+<p class="t-body" style="padding:0 4px 16px">To split battery use by app, battery-sync needs <b>usage access</b>: a record of which
+apps were open and when.</p>
+<div class="group">
+<div class="row" style="align-items:flex-start"><svg width="24" height="24" viewBox="0 -960 960 960" fill="currentColor" aria-hidden="true"><path d="m382-354 339-339q12-12 28-12t28 12q12 12 12 28.5T777-636L410-268q-12 12-28 12t-28-12L182-440q-12-12-11.5-28.5T183-497q12-12 28.5-12t28.5 12l142 143Z"/></svg><span class="row__main"><span class="t-title">What is read</span><span class="t-sub">App names and the times each app was in use. Combined with battery readings to give per-app use.</span></span></div>
+<div class="row" style="align-items:flex-start"><svg width="24" height="24" viewBox="0 -960 960 960" fill="currentColor" aria-hidden="true"><path d="M240-80q-33 0-56.5-23.5T160-160v-400q0-33 23.5-56.5T240-640h40v-80q0-83 58.5-141.5T480-920q83 0 141.5 58.5T680-720v80h40q33 0 56.5 23.5T800-560v400q0 33-23.5 56.5T720-80H240Zm0-80h480v-400H240v400Zm296.5-143.5Q560-327 560-360t-23.5-56.5Q513-440 480-440t-56.5 23.5Q400-393 400-360t23.5 56.5Q447-280 480-280t56.5-23.5ZM360-640h240v-80q0-50-35-85t-85-35q-50 0-85 35t-35 85v80ZM240-160v-400 400Z"/></svg><span class="row__main"><span class="t-title">Where it goes</span><span class="t-sub">Nowhere. It's stored on this phone only and deleted with the app. battery-sync has no internet permission.</span></span></div>
+<div class="row" style="align-items:flex-start"><svg width="24" height="24" viewBox="0 -960 960 960" fill="currentColor" aria-hidden="true"><path d="M480-424 284-228q-11 11-28 11t-28-11q-11-11-11-28t11-28l196-196-196-196q-11-11-11-28t11-28q11-11 28-11t28 11l196 196 196-196q11-11 28-11t28 11q11 11 11 28t-11 28L536-480l196 196q11 11 11 28t-11 28q-11 11-28 11t-28-11L480-424Z"/></svg><span class="row__main"><span class="t-title">What is not read</span><span class="t-sub">Anything inside apps: messages, browsing, photos or location.</span></span></div>
+</div>
+<p class="t-sub divtxt">Optional. Everything else works without it. Turn it off any time in Android Settings › Usage access.</p></sc-if><sc-if value="{{ st_watch }}" hint-placeholder-val="{{ false }}">
+<div style="display:grid; place-items:center; padding:8px 0 0">
+  <div style="width:168px; height:168px; border-radius:50%; background:#000; display:grid; place-items:center; color:#fff; position:relative">
+    <svg width="150" height="150" viewBox="0 0 150 150" aria-hidden="true"><circle cx="75" cy="75" r="62" fill="none" stroke="var(--n30)" stroke-width="8"/>
+    <circle cx="75" cy="75" r="62" fill="none" stroke="var(--p80)" stroke-width="8" stroke-linecap="round" stroke-dasharray="319.4 389.6" transform="rotate(-90 75 75)"/></svg>
+    <span style="position:absolute; font: 600 34px/1 Archivo; font-stretch:92%">82%</span>
+  </div>
+</div>
+<h1 class="num-m" style="padding:16px 4px 8px">Pixel Watch 2 found</h1>
+<p class="t-body" style="padding:0 4px 20px">Install battery-sync on the watch to see your phone's battery in a complication and a
+tile, and to record the watch's own battery.</p>
+<div class="group"><div class="row" style="align-items:flex-start"><svg width="24" height="24" viewBox="0 -960 960 960" fill="currentColor" aria-hidden="true"><path d="M240-478q0 45 17 87.5t53 78.5l10 10v-58q0-17 11.5-28.5T360-400q17 0 28.5 11.5T400-360v160q0 17-11.5 28.5T360-160H200q-17 0-28.5-11.5T160-200q0-17 11.5-28.5T200-240h70l-16-14q-52-46-73-105t-21-119q0-94 48-170.5T337-766q14-8 29.5-1t20.5 23q5 15-.5 30T367-691q-58 32-92.5 88.5T240-478Zm480-4q0-45-17-87.5T650-648l-10-10v58q0 17-11.5 28.5T600-560q-17 0-28.5-11.5T560-600v-160q0-17 11.5-28.5T600-800h160q17 0 28.5 11.5T800-760q0 17-11.5 28.5T760-720h-70l16 14q49 49 71.5 106.5T800-482q0 94-48 170.5T623-194q-14 8-29.5 1T573-216q-5-15 .5-30t19.5-23q58-32 92.5-88.5T720-482Z"/></svg><span class="row__main"><span class="t-title">Updates within a minute</span><span class="t-sub">Plug in your phone and the watch shows it charging, even while the screen is off.</span></span></div></div></sc-if></div><sc-if value="{{ st_welcome }}" hint-placeholder-val="{{ true }}"><div style="flex:none; display:flex; gap:12px; padding:12px 16px 16px; justify-content:flex-end; flex-wrap:wrap"><a class="btn btn--filled" href="AOnboarding.dc.html">Get started</a></div></sc-if><sc-if value="{{ st_nearby }}" hint-placeholder-val="{{ false }}"><div style="flex:none; display:flex; gap:12px; padding:12px 16px 16px; justify-content:flex-end; flex-wrap:wrap"><button class="btn btn--text" type="button">Skip</button><button class="btn btn--filled" type="button">Allow</button></div></sc-if><sc-if value="{{ st_notifications }}" hint-placeholder-val="{{ false }}"><div style="flex:none; display:flex; gap:12px; padding:12px 16px 16px; justify-content:flex-end; flex-wrap:wrap"><button class="btn btn--text" type="button">Skip</button><button class="btn btn--filled" type="button">Allow notifications</button></div></sc-if><sc-if value="{{ st_usage }}" hint-placeholder-val="{{ false }}"><div style="flex:none; display:flex; gap:12px; padding:12px 16px 16px; justify-content:flex-end; flex-wrap:wrap"><button class="btn btn--text" type="button">Not now</button><button class="btn btn--filled" type="button">Agree and continue</button></div></sc-if><sc-if value="{{ st_watch }}" hint-placeholder-val="{{ false }}"><div style="flex:none; display:flex; gap:12px; padding:12px 16px 16px; justify-content:flex-end; flex-wrap:wrap"><button class="btn btn--text" type="button">Later</button><button class="btn btn--filled" type="button">Install on watch</button></div></sc-if><div class="gest" aria-hidden="true"></div></div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme": {"editor": "enum", "options": ["light", "dark"], "default": "light"}, "colour": {"editor": "enum", "options": ["brand", "wallBlue", "wallWarm"], "default": "brand"}, "text": {"editor": "enum", "options": ["100%", "130%", "200%"], "default": "100%"}, "data": {"editor": "enum", "options": ["demo"], "default": "demo"}, "state": {"editor": "enum", "options": ["welcome", "nearby", "notifications", "usage", "watch"], "default": "welcome"}, "$preview": {"width": 412, "height": 915}}'>
+const V = {"demo|en|welcome": {"s": {"back": "Back", "navDevices": "Devices", "navHistory": "History", "navAlerts": "Alerts", "navLabel": "Main", "devices": "Devices", "settings": "Settings", "otherDevices": "Other devices", "connected": "Connected", "notConnected": "Not connected", "charging": "Charging", "discharging": "Discharging", "charged": "Charged", "onCharger": "on charger", "low": "Low", "left": "Left", "right": "Right", "case": "Case", "health": "Health", "noLevel": "No battery level reported", "batteries": "Batteries", "open": "Open", "refresh": "Refresh", "phone": "Phone", "watch": "Watch", "updated": "Updated", "phoneNotConnected": "Phone not connected", "lastUpdate": "Last update", "noReading": "No reading yet"}, "sb": "82%", "st_welcome": true, "st_nearby": false, "st_notifications": false, "st_usage": false, "st_watch": false}, "demo|en|nearby": {"s": {"back": "Back", "navDevices": "Devices", "navHistory": "History", "navAlerts": "Alerts", "navLabel": "Main", "devices": "Devices", "settings": "Settings", "otherDevices": "Other devices", "connected": "Connected", "notConnected": "Not connected", "charging": "Charging", "discharging": "Discharging", "charged": "Charged", "onCharger": "on charger", "low": "Low", "left": "Left", "right": "Right", "case": "Case", "health": "Health", "noLevel": "No battery level reported", "batteries": "Batteries", "open": "Open", "refresh": "Refresh", "phone": "Phone", "watch": "Watch", "updated": "Updated", "phoneNotConnected": "Phone not connected", "lastUpdate": "Last update", "noReading": "No reading yet"}, "sb": "82%", "st_welcome": false, "st_nearby": true, "st_notifications": false, "st_usage": false, "st_watch": false}, "demo|en|notifications": {"s": {"back": "Back", "navDevices": "Devices", "navHistory": "History", "navAlerts": "Alerts", "navLabel": "Main", "devices": "Devices", "settings": "Settings", "otherDevices": "Other devices", "connected": "Connected", "notConnected": "Not connected", "charging": "Charging", "discharging": "Discharging", "charged": "Charged", "onCharger": "on charger", "low": "Low", "left": "Left", "right": "Right", "case": "Case", "health": "Health", "noLevel": "No battery level reported", "batteries": "Batteries", "open": "Open", "refresh": "Refresh", "phone": "Phone", "watch": "Watch", "updated": "Updated", "phoneNotConnected": "Phone not connected", "lastUpdate": "Last update", "noReading": "No reading yet"}, "sb": "82%", "st_welcome": false, "st_nearby": false, "st_notifications": true, "st_usage": false, "st_watch": false}, "demo|en|usage": {"s": {"back": "Back", "navDevices": "Devices", "navHistory": "History", "navAlerts": "Alerts", "navLabel": "Main", "devices": "Devices", "settings": "Settings", "otherDevices": "Other devices", "connected": "Connected", "notConnected": "Not connected", "charging": "Charging", "discharging": "Discharging", "charged": "Charged", "onCharger": "on charger", "low": "Low", "left": "Left", "right": "Right", "case": "Case", "health": "Health", "noLevel": "No battery level reported", "batteries": "Batteries", "open": "Open", "refresh": "Refresh", "phone": "Phone", "watch": "Watch", "updated": "Updated", "phoneNotConnected": "Phone not connected", "lastUpdate": "Last update", "noReading": "No reading yet"}, "sb": "82%", "st_welcome": false, "st_nearby": false, "st_notifications": false, "st_usage": true, "st_watch": false}, "demo|en|watch": {"s": {"back": "Back", "navDevices": "Devices", "navHistory": "History", "navAlerts": "Alerts", "navLabel": "Main", "devices": "Devices", "settings": "Settings", "otherDevices": "Other devices", "connected": "Connected", "notConnected": "Not connected", "charging": "Charging", "discharging": "Discharging", "charged": "Charged", "onCharger": "on charger", "low": "Low", "left": "Left", "right": "Right", "case": "Case", "health": "Health", "noLevel": "No battery level reported", "batteries": "Batteries", "open": "Open", "refresh": "Refresh", "phone": "Phone", "watch": "Watch", "updated": "Updated", "phoneNotConnected": "Phone not connected", "lastUpdate": "Last update", "noReading": "No reading yet"}, "sb": "82%", "st_welcome": false, "st_nearby": false, "st_notifications": false, "st_usage": false, "st_watch": true}};
+class Component extends DCLogic {
+  renderVals() {
+    const p = this.props;
+    const data = p.data ?? "demo", lang = p.lang ?? "en", state = p.state ?? "welcome";
+    const v = V[data + "|" + lang + "|" + state] ?? V["demo|" + lang + "|" + state] ?? V["demo|en|" + state] ?? Object.values(V)[0];
+    const text = (p.text ?? "100%").replace("%", "");
+    return { ...v, theme: p.theme ?? "light", pal: p.colour ?? "brand", text, data, lang, state, dir: lang === "ur" ? "rtl" : "ltr" };
+  }
+}
+</script>
+</body>
+</html>

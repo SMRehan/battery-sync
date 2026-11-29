@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_label_one">Phone battery</string>
+    <string name="widget_label_small">Phone battery pill</string>
+    <string name="widget_label_pair">Phone and watch</string>
+    <string name="widget_label_row">Batteries row</string>
+    <string name="widget_label_grid">Batteries grid</string>
+    <string name="widget_label_hero">Batteries hero</string>
+    <string name="widget_label_tall">Batteries list</string>
+    <string name="widget_desc_one">Your phone as one filled square</string>
+    <string name="widget_desc_small">Your phone as a pill</string>
+    <string name="widget_desc_pair">Phone and watch side by side</string>
+    <string name="widget_desc_row">One pill per device, side by side</string>
+    <string name="widget_desc_grid">Phone and your three lowest devices</string>
+    <string name="widget_desc_hero">Phone with when it runs out, plus three accessories</string>
+    <string name="widget_desc_tall">Up to four devices with names and status</string>
+
+    <string name="widget_empty">Open battery-sync to add your devices</string>
+
+    <!-- Device type labels on square tiles -->
+    <string name="widget_type_phone">Phone</string>
+    <string name="widget_type_watch">Watch</string>
+    <string name="widget_type_buds">Buds</string>
+    <string name="widget_type_left">Left bud</string>
+    <string name="widget_type_right">Right bud</string>
+    <string name="widget_type_case">Case</string>
+    <string name="widget_type_headphones">Headphones</string>
+    <string name="widget_type_speaker">Speaker</string>
+    <string name="widget_type_car">Car</string>
+    <string name="widget_type_controller">Controller</string>
+    <string name="widget_type_stylus">Stylus</string>
+    <string name="widget_type_other">Bluetooth</string>
+
+    <!-- Status lines and content descriptions -->
+    <string name="widget_left">Left</string>
+    <string name="widget_right">Right</string>
+    <string name="widget_case">Case</string>
+    <string name="widget_line_charging">Charging</string>
+    <string name="widget_line_charged">Charged · on charger</string>
+    <string name="widget_line_connected">Connected</string>
+    <string name="widget_line_low">Low · connected</string>
+    <string name="widget_line_not_connected">Not connected · %1$s</string>
+    <string name="widget_line_in_case">In case · %1$s ago</string>
+    <string name="widget_line_nearby">Nearby · %1$s ago</string>
+    <string name="widget_line_updated">Updated %1$s ago</string>
+    <string name="widget_status_until">Until %1$s</string>
+    <string name="widget_status_full_by">Full by %1$s</string>
+    <string name="widget_status_low">Low</string>
+    <string name="widget_status_on_battery">On battery</string>
+    <string name="widget_status_charging">Charging</string>
+    <string name="widget_status_charged">Charged</string>
+</resources>

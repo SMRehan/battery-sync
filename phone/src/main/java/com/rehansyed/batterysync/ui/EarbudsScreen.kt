@@ -1,0 +1,130 @@
+package com.rehansyed.batterysync.ui
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.unit.dp
+import com.rehansyed.batterysync.R
+import com.rehansyed.batterysync.data.DeviceSettings
+import com.rehansyed.batterysync.shared.AccessoryHealth
+import com.rehansyed.batterysync.shared.BatteryState
+import com.rehansyed.batterysync.shared.BudPart
+import com.rehansyed.batterysync.shared.BudsText
+import com.rehansyed.batterysync.shared.DisplayRules
+import com.rehansyed.batterysync.ui.theme.BatteryType
+import com.rehansyed.batterysync.ui.theme.DeviceRowShape
+import com.rehansyed.batterysync.ui.theme.LocalBatteryColors
+import com.rehansyed.batterysync.ui.theme.roles
+import kotlinx.coroutines.launch
+
+/** One part of the earbuds (left, right, both, case) as a fill pill; [detail] is a second line ("2h ago, last 64%"). */
+internal data class Part(val label: String, val level: Int?, val icon: Int, val detail: String? = null)
+
+/**
+ * Left and right merge into one pill (the lower level) by the Pixel rule in [DisplayRules.mergeBuds].
+ * With one bud known, or once a bud was seen before, both sides show so left and right stay
+ * symmetric; a bud with no level reads "Not seen" and, if it was seen before, says when and at
+ * what level. A charging flag without a level is ignored.
+ */
+internal fun budParts(s: BatteryState, now: Long): List<Part> {
+    val l = BudsText.level(s, BudPart.LEFT)
+    val r = BudsText.level(s, BudPart.RIGHT)
+    val parts = mutableListOf<Part>()
+    if (l != null && r != null) {
+        if (DisplayRules.mergeBuds(l, r, s.isCharging, s.isCharging)) parts += Part("Earbuds", minOf(l, r), R.drawable.ic_bs_buds)
+        else { parts += Part("Left", l, R.drawable.ic_bs_budl); parts += Part("Right", r, R.drawable.ic_bs_budr) }
+    } else if (BudsText.hasBudHistory(s)) {
+        parts += Part("Left", l, R.drawable.ic_bs_budl, if (l == null) BudsText.lastSeenDetail(s, BudPart.LEFT, now) else null)
+        parts += Part("Right", r, R.drawable.ic_bs_budr, if (r == null) BudsText.lastSeenDetail(s, BudPart.RIGHT, now) else null)
+    }
+    BudsText.level(s, BudPart.CASE)?.let { parts += Part("Case", it, R.drawable.ic_bs_case) }
+    return parts
+}
+
+@Composable
+private fun PartPill(p: Part, s: BatteryState, now: Long) {
+    val level = p.level
+    val roles = LocalBatteryColors.current.roles(DisplayRules.family(s.copy(level = level ?: s.level), now.takeIf { level != null } ?: Long.MAX_VALUE))
+    FillBox(level ?: 0, roles, DeviceRowShape, Modifier.fillMaxWidth().heightIn(min = 56.dp)
+        .clearAndSetSemantics { contentDescription = if (level != null) "${p.label} $level%" else "${p.label}, not seen" + (p.detail?.let { ", $it" } ?: "") }) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            Icon(painterResource(p.icon), null, tint = roles.content)
+            Column(Modifier.weight(1f)) {
+                Text(p.label, style = BatteryType.titleMedium, color = roles.content)
+                p.detail?.let { Text(it, style = BatteryType.bodyMedium, color = roles.content) }
+            }
+            Text(BudsText.sideValue(level), style = BatteryType.titleMedium, color = roles.content)
+        }
+    }
+}
+
+/** Earbuds: left, right and case, health against rated life, what is coming up, settings. */
+@Composable
+fun EarbudsScreen(vm: AppViewModel, deviceId: String, onBack: () -> Unit) {
+    RefreshOnOpen()
+    val devices by vm.devices.collectAsState()
+    val now by vm.now.collectAsState()
+    val entity by rememberDeviceEntity(deviceId)
+    val s = devices.firstOrNull { it.deviceId == deviceId } ?: return
+    val points by rememberLevelPoints(deviceId, s.timestampMs)
+    val week by vm.readings(deviceId, remember { System.currentTimeMillis() - 7 * 24 * 3_600_000L }).collectAsState(emptyList())
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var sheet by remember { mutableStateOf(false) }
+    val parts = budParts(s, now)
+    // Placeholder until the prediction track record exists: "Learning: N more days".
+    val daysSeen = points.firstOrNull()?.let { ((now - it.timestampMs) / (24 * 3_600_000L)).toInt() } ?: 0
+    val learning = "Learning: ${(7 - daysSeen).coerceAtLeast(1)} more days"
+
+    LazyColumn(contentPadding = deviceScreenPadding, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        item { DeviceHero(s, now) }
+        item { SourceNote(com.rehansyed.batterysync.shared.ReadingSource.BLUETOOTH, "Bluetooth level only.", "No health or temperature from the device; history is built from the levels battery-sync sees.") }
+        if (parts.isNotEmpty()) items(parts.size) { PartPill(parts[it], s, now) }
+        item { DeviceSection("Coming up") }
+        item { PredictionRow(R.drawable.ic_bs_clock, s.nextPrediction ?: "No prediction yet", null, learning) }
+        item { DeviceSection("Health") }
+        item { AccessoryHealthCard(points, entity?.ratedHours, entity?.designCapacityMah) { sheet = true } }
+        item { CycleChart(remember(points) { AccessoryHealth().cycles(points) }, entity?.ratedHours, "Listening time per full charge") }
+        item { DeviceSection("Last 7 days") }
+        item { WeekLows(week) }
+        item { DeviceSection("On this phone") }
+        item { DeviceSettingsGroup(deviceId, entity, s.kind, week.lastOrNull()?.source, showTypeAndSource = true, onHidden = onBack) }
+        item { DeviceSection("Where these numbers come from") }
+        item {
+            Text("Left, right and case levels come from the buds' Fast Pair broadcasts, so they can lag a few minutes.",
+                style = BatteryType.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+    if (sheet) RatedLifeSheet(
+        deviceName = s.name, ratedHours = entity?.ratedHours, designMah = entity?.designCapacityMah,
+        onSave = { hours, mah ->
+            scope.launch {
+                DeviceSettings.get(context).setRatedHours(deviceId, hours)
+                DeviceSettings.get(context).setDesignCapacityMah(deviceId, mah)
+            }
+            sheet = false
+        },
+        onDismiss = { sheet = false },
+    )
+}

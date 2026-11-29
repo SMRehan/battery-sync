@@ -1,0 +1,76 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Generated: static picker preview for the tall widget with sample data (see widget_*_info.xml previewLayout). -->
+<LinearLayout xmlns:tools="http://schemas.android.com/tools" tools:ignore="HardcodedText,UseCompoundDrawables,ContentDescription" xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="match_parent" android:background="@drawable/widget_bg" android:orientation="vertical" android:padding="8dp">
+    <FrameLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_margin="2dp" android:layout_weight="1">
+        <FrameLayout android:layout_width="match_parent" android:layout_height="match_parent" android:background="@drawable/widget_track_phone">
+            <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="horizontal" android:weightSum="100">
+                <FrameLayout android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="82" android:background="@drawable/widget_preview_fill_phone_start" />
+            </LinearLayout>
+            <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:gravity="center" android:orientation="horizontal" android:paddingStart="10dp" android:paddingEnd="12dp">
+                <FrameLayout android:layout_width="28dp" android:layout_height="28dp">
+                    <ImageView android:layout_width="22dp" android:layout_height="22dp" android:layout_gravity="center" android:importantForAccessibility="no" android:scaleType="fitCenter" android:src="@drawable/ic_bs_phone" android:tint="@color/widget_phone_on" />
+                </FrameLayout>
+                <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_marginStart="6dp" android:layout_marginEnd="6dp" android:layout_weight="1" android:orientation="vertical">
+                    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:fontFamily="@font/widget_archivo_semibold" android:ellipsize="end" android:maxLines="1" android:text="Pixel 8" android:textColor="@color/widget_phone_on" android:textSize="14sp" />
+                    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:fontFamily="@font/widget_archivo_regular" android:ellipsize="end" android:maxLines="1" android:text="Until 23:40" android:textColor="@color/widget_phone_on" android:textSize="12sp" />
+                </LinearLayout>
+                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:fontFamily="@font/widget_archivo_semibold" android:includeFontPadding="false" android:maxLines="1" android:text="82%" android:textColor="@color/widget_phone_on" android:textSize="16sp" />
+            </LinearLayout>
+        </FrameLayout>
+    </FrameLayout>
+    <FrameLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_margin="2dp" android:layout_weight="1">
+        <FrameLayout android:layout_width="match_parent" android:layout_height="match_parent" android:background="@drawable/widget_track_accessory">
+            <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="horizontal" android:weightSum="100">
+                <FrameLayout android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="100" android:background="@drawable/widget_preview_fill_accessory_full" />
+            </LinearLayout>
+            <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:gravity="center" android:orientation="horizontal" android:paddingStart="10dp" android:paddingEnd="12dp">
+                <FrameLayout android:layout_width="28dp" android:layout_height="28dp">
+                    <ImageView android:layout_width="22dp" android:layout_height="22dp" android:layout_gravity="center" android:importantForAccessibility="no" android:scaleType="fitCenter" android:src="@drawable/ic_bs_watch" android:tint="@color/widget_accessory_on" />
+                </FrameLayout>
+                <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_marginStart="6dp" android:layout_marginEnd="6dp" android:layout_weight="1" android:orientation="vertical">
+                    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:fontFamily="@font/widget_archivo_semibold" android:ellipsize="end" android:maxLines="1" android:text="Watch" android:textColor="@color/widget_accessory_on" android:textSize="14sp" />
+                    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:fontFamily="@font/widget_archivo_regular" android:ellipsize="end" android:maxLines="1" android:text="Connected" android:textColor="@color/widget_accessory_on" android:textSize="12sp" />
+                </LinearLayout>
+                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:fontFamily="@font/widget_archivo_semibold" android:includeFontPadding="false" android:maxLines="1" android:text="100%" android:textColor="@color/widget_accessory_on" android:textSize="16sp" />
+            </LinearLayout>
+        </FrameLayout>
+    </FrameLayout>
+    <FrameLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_margin="2dp" android:layout_weight="1">
+        <FrameLayout android:layout_width="match_parent" android:layout_height="match_parent" android:background="@drawable/widget_track_accessory">
+            <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="horizontal" android:weightSum="100">
+                <FrameLayout android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="58" android:background="@drawable/widget_preview_fill_accessory_start" />
+            </LinearLayout>
+            <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:gravity="center" android:orientation="horizontal" android:paddingStart="10dp" android:paddingEnd="12dp">
+                <FrameLayout android:layout_width="28dp" android:layout_height="28dp">
+                    <ImageView android:layout_width="22dp" android:layout_height="22dp" android:layout_gravity="center" android:importantForAccessibility="no" android:scaleType="fitCenter" android:src="@drawable/ic_bs_buds" android:tint="@color/widget_accessory_on" />
+                </FrameLayout>
+                <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_marginStart="6dp" android:layout_marginEnd="6dp" android:layout_weight="1" android:orientation="vertical">
+                    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:fontFamily="@font/widget_archivo_semibold" android:ellipsize="end" android:maxLines="1" android:text="Buds" android:textColor="@color/widget_accessory_on" android:textSize="14sp" />
+                    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:fontFamily="@font/widget_archivo_regular" android:ellipsize="end" android:maxLines="1" android:text="Connected" android:textColor="@color/widget_accessory_on" android:textSize="12sp" />
+                </LinearLayout>
+                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:fontFamily="@font/widget_archivo_semibold" android:includeFontPadding="false" android:maxLines="1" android:text="58%" android:textColor="@color/widget_accessory_on" android:textSize="16sp" />
+            </LinearLayout>
+        </FrameLayout>
+    </FrameLayout>
+    <FrameLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_margin="2dp" android:layout_weight="1">
+        <FrameLayout android:layout_width="match_parent" android:layout_height="match_parent" android:background="@drawable/widget_track_low">
+            <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="horizontal" android:weightSum="100">
+                <FrameLayout android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="12" android:background="@drawable/widget_preview_fill_low_start" />
+            </LinearLayout>
+            <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:gravity="center" android:orientation="horizontal" android:paddingStart="10dp" android:paddingEnd="12dp">
+                <FrameLayout android:layout_width="28dp" android:layout_height="28dp">
+                    <ImageView android:layout_width="22dp" android:layout_height="22dp" android:layout_gravity="center" android:importantForAccessibility="no" android:scaleType="fitCenter" android:src="@drawable/ic_bs_controller" android:tint="@color/widget_low_on" />
+                    <FrameLayout android:layout_width="15dp" android:layout_height="15dp" android:layout_gravity="bottom|end">
+                        <ImageView android:layout_width="match_parent" android:layout_height="match_parent" android:importantForAccessibility="no" android:src="@drawable/widget_badge_circle" android:tint="@color/widget_low_sbg" />
+                        <ImageView android:layout_width="11dp" android:layout_height="11dp" android:layout_gravity="center" android:importantForAccessibility="no" android:src="@drawable/ic_bs_low" android:tint="@color/widget_low_sglyph" />
+                    </FrameLayout>
+                </FrameLayout>
+                <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_marginStart="6dp" android:layout_marginEnd="6dp" android:layout_weight="1" android:orientation="vertical">
+                    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:fontFamily="@font/widget_archivo_semibold" android:ellipsize="end" android:maxLines="1" android:text="Controller" android:textColor="@color/widget_low_on" android:textSize="14sp" />
+                    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:fontFamily="@font/widget_archivo_regular" android:ellipsize="end" android:maxLines="1" android:text="Low battery" android:textColor="@color/widget_low_on" android:textSize="12sp" />
+                </LinearLayout>
+                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:fontFamily="@font/widget_archivo_semibold" android:includeFontPadding="false" android:maxLines="1" android:text="12%" android:textColor="@color/widget_low_on" android:textSize="16sp" />
+            </LinearLayout>
+        </FrameLayout>
+    </FrameLayout>
+</LinearLayout>

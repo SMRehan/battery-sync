@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">battery-sync</string>
+    <string name="channel_status">Battery status</string>
+    <string name="channel_status_desc">The ongoing battery summary while battery-sync is monitoring.</string>
+    <string name="channel_status_hidden">Battery status (hidden)</string>
+    <string name="channel_status_hidden_desc">The one-line battery status shown while \"Hide for 1 h\" is on.</string>
+    <string name="channel_alerts">Battery alerts</string>
+    <string name="channel_alerts_desc">Charge level reached, low battery and heat warnings.</string>
+    <string name="channel_summaries">Summaries</string>
+    <string name="channel_summaries_sound">Summaries (with sound)</string>
+    <string name="channel_summaries_desc">Daily and weekly battery summaries, if you turn them on.</string>
+    <string name="action_skip_alarm">Skip alarm</string>
+</resources>

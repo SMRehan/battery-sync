@@ -1,0 +1,528 @@
+{
+  "v": 3,
+  "createdOnFiles": {
+    "v": 1,
+    "at": "2026-11-28T19:30:00Z"
+  },
+  "title": "battery-sync design",
+  "launch": {
+    "view": "canvas",
+    "page": "phone"
+  },
+  "pages": [
+    {
+      "id": "phone",
+      "name": "Phone app"
+    },
+    {
+      "id": "states",
+      "name": "Phone app: states and flows"
+    },
+    {
+      "id": "widgets",
+      "name": "Home-screen widgets"
+    },
+    {
+      "id": "watch",
+      "name": "Watch: complications, tile, app"
+    },
+    {
+      "id": "icons",
+      "name": "Icons and app icon"
+    },
+    {
+      "id": "dark",
+      "name": "Dark theme"
+    },
+    {
+      "id": "stress",
+      "name": "Stress tests: worst case, 200% text, Urdu"
+    }
+  ],
+  "boards": {
+    "AHome.dc.html": {
+      "x": 0,
+      "y": 0,
+      "w": 412,
+      "h": 915,
+      "title": "Devices",
+      "page": "phone"
+    },
+    "APhone.dc.html": {
+      "x": 492,
+      "y": 0,
+      "w": 412,
+      "h": 915,
+      "title": "Phone",
+      "page": "phone"
+    },
+    "AHealth.dc.html": {
+      "x": 984,
+      "y": 0,
+      "w": 412,
+      "h": 915,
+      "title": "Battery health",
+      "page": "phone"
+    },
+    "AWatch.dc.html": {
+      "x": 1476,
+      "y": 0,
+      "w": 412,
+      "h": 915,
+      "title": "Watch",
+      "page": "phone"
+    },
+    "ABuds.dc.html": {
+      "x": 1968,
+      "y": 0,
+      "w": 412,
+      "h": 915,
+      "title": "Earbuds",
+      "page": "phone"
+    },
+    "ADevice.dc.html": {
+      "x": 2460,
+      "y": 0,
+      "w": 412,
+      "h": 915,
+      "title": "Other device",
+      "page": "phone"
+    },
+    "AHistory.dc.html": {
+      "x": 0,
+      "y": 1075,
+      "w": 412,
+      "h": 915,
+      "title": "History",
+      "page": "phone"
+    },
+    "AAlerts.dc.html": {
+      "x": 492,
+      "y": 1075,
+      "w": 412,
+      "h": 915,
+      "title": "Alerts and tips",
+      "page": "phone"
+    },
+    "ASettings.dc.html": {
+      "x": 984,
+      "y": 1075,
+      "w": 412,
+      "h": 915,
+      "title": "Settings",
+      "page": "phone"
+    },
+    "ASource.dc.html": {
+      "x": 1476,
+      "y": 1075,
+      "w": 412,
+      "h": 915,
+      "title": "Data source",
+      "page": "phone"
+    },
+    "AOnboarding.dc.html": {
+      "x": 1968,
+      "y": 1075,
+      "w": 412,
+      "h": 915,
+      "title": "First run",
+      "page": "phone"
+    },
+    "AShade.dc.html": {
+      "x": 2460,
+      "y": 1075,
+      "w": 412,
+      "h": 915,
+      "title": "Notifications",
+      "page": "phone"
+    },
+    "CPhoneDarkA.dc.html": {
+      "x": 0,
+      "y": 2290,
+      "w": 2712,
+      "h": 959,
+      "title": "Dark: Devices to Other device",
+      "page": "phone"
+    },
+    "CPhoneDarkB.dc.html": {
+      "x": 0,
+      "y": 3549,
+      "w": 2712,
+      "h": 959,
+      "title": "Dark: History to Notification",
+      "page": "phone"
+    },
+    "CFlowOnboarding.dc.html": {
+      "x": 0,
+      "y": 0,
+      "w": 2252,
+      "h": 959,
+      "title": "First run: welcome to watch",
+      "page": "states"
+    },
+    "CHomeStates.dc.html": {
+      "x": 0,
+      "y": 1259,
+      "w": 2252,
+      "h": 959,
+      "title": "Devices: states",
+      "page": "states"
+    },
+    "CPhoneStates.dc.html": {
+      "x": 0,
+      "y": 2518,
+      "w": 2252,
+      "h": 959,
+      "title": "Phone and health: states",
+      "page": "states"
+    },
+    "CSourceStates.dc.html": {
+      "x": 0,
+      "y": 3777,
+      "w": 2252,
+      "h": 959,
+      "title": "Data source: status banners",
+      "page": "states"
+    },
+    "CShadeStates.dc.html": {
+      "x": 0,
+      "y": 5036,
+      "w": 2712,
+      "h": 959,
+      "title": "Notifications",
+      "page": "states"
+    },
+    "CDeviceHealth.dc.html": {
+      "x": 0,
+      "y": 6295,
+      "w": 2252,
+      "h": 959,
+      "title": "Health for every device: watch, earbuds, headphones",
+      "page": "states"
+    },
+    "AWidgets.dc.html": {
+      "x": 0,
+      "y": 0,
+      "w": 412,
+      "h": 915,
+      "title": "Widgets on the home screen",
+      "page": "widgets"
+    },
+    "AWidgets2.dc.html": {
+      "x": 492,
+      "y": 0,
+      "w": 412,
+      "h": 915,
+      "title": "Widgets: 1x1, 2x1 phone + watch, 2x2",
+      "page": "widgets"
+    },
+    "CWidgetStates.dc.html": {
+      "x": 0,
+      "y": 1215,
+      "w": 2252,
+      "h": 959,
+      "title": "Widgets: states",
+      "page": "widgets"
+    },
+    "CWidgetColours.dc.html": {
+      "x": 0,
+      "y": 2474,
+      "w": 2252,
+      "h": 959,
+      "title": "Widgets in three wallpapers, light and dark",
+      "page": "widgets"
+    },
+    "CWidgetsDark.dc.html": {
+      "x": 0,
+      "y": 3733,
+      "w": 2252,
+      "h": 959,
+      "title": "Widgets, dark",
+      "page": "widgets"
+    },
+    "CWidgets2States.dc.html": {
+      "x": 0,
+      "y": 4992,
+      "w": 2252,
+      "h": 959,
+      "title": "Small widgets: states",
+      "page": "widgets"
+    },
+    "WFace.dc.html": {
+      "x": 0,
+      "y": 0,
+      "w": 384,
+      "h": 384,
+      "title": "Complications on a watch face",
+      "page": "watch"
+    },
+    "WComplications.dc.html": {
+      "x": 464,
+      "y": 0,
+      "w": 2300,
+      "h": 1530,
+      "title": "Complication types and states",
+      "page": "watch"
+    },
+    "WTile.dc.html": {
+      "x": 2844,
+      "y": 0,
+      "w": 384,
+      "h": 384,
+      "title": "Tile: all devices",
+      "page": "watch"
+    },
+    "WApp.dc.html": {
+      "x": 3308,
+      "y": 0,
+      "w": 384,
+      "h": 384,
+      "title": "Watch app",
+      "page": "watch"
+    },
+    "WTilePhone.dc.html": {
+      "x": 3772,
+      "y": 0,
+      "w": 384,
+      "h": 384,
+      "title": "Tile: phone",
+      "page": "watch"
+    },
+    "WAppPhone.dc.html": {
+      "x": 4236,
+      "y": 0,
+      "w": 384,
+      "h": 384,
+      "title": "Watch app: phone",
+      "page": "watch"
+    },
+    "WMyFace.dc.html": {
+      "x": 0,
+      "y": 1690,
+      "w": 384,
+      "h": 384,
+      "title": "Complications on a face like yours",
+      "page": "watch"
+    },
+    "CFaceStates.dc.html": {
+      "x": 0,
+      "y": 2374,
+      "w": 2112,
+      "h": 428,
+      "title": "Complications on a face: states",
+      "page": "watch"
+    },
+    "CTileAppStates.dc.html": {
+      "x": 0,
+      "y": 3102,
+      "w": 2112,
+      "h": 428,
+      "title": "Tile and app: states",
+      "page": "watch"
+    },
+    "CWatchPhone.dc.html": {
+      "x": 0,
+      "y": 3830,
+      "w": 2544,
+      "h": 428,
+      "title": "Phone on the watch: tile and app screen",
+      "page": "watch"
+    },
+    "CMyFaceStates.dc.html": {
+      "x": 0,
+      "y": 4558,
+      "w": 2544,
+      "h": 428,
+      "title": "Your face's slot types: edge arc, curved text, squares, icon row",
+      "page": "watch"
+    },
+    "IIcons.dc.html": {
+      "x": 0,
+      "y": 0,
+      "w": 1320,
+      "h": 980,
+      "title": "Icon set",
+      "page": "icons"
+    },
+    "IAppIcon.dc.html": {
+      "x": 1400,
+      "y": 0,
+      "w": 1320,
+      "h": 760,
+      "title": "App icon",
+      "page": "icons"
+    },
+    "CIconsDark.dc.html": {
+      "x": 0,
+      "y": 1280,
+      "w": 2688,
+      "h": 1024,
+      "title": "Icons and app icon, dark",
+      "page": "icons"
+    },
+    "CDarkPhone.dc.html": {
+      "x": 0,
+      "y": 0,
+      "w": 2252,
+      "h": 959,
+      "title": "Dark: main screens",
+      "page": "dark"
+    },
+    "CDarkMore.dc.html": {
+      "x": 0,
+      "y": 1259,
+      "w": 3172,
+      "h": 959,
+      "title": "Dark: details, settings, first run",
+      "page": "dark"
+    },
+    "CDarkWallpapers.dc.html": {
+      "x": 0,
+      "y": 2518,
+      "w": 2252,
+      "h": 959,
+      "title": "Dark: Devices in three wallpapers",
+      "page": "dark"
+    },
+    "CStressWorst.dc.html": {
+      "x": 0,
+      "y": 0,
+      "w": 3172,
+      "h": 959,
+      "title": "Worst case: long names, critical and hot, split buds, stale",
+      "page": "stress"
+    },
+    "CStressText.dc.html": {
+      "x": 0,
+      "y": 1259,
+      "w": 2712,
+      "h": 959,
+      "title": "200% text (Android 14 non-linear scaling)",
+      "page": "stress"
+    },
+    "CStressOne.dc.html": {
+      "x": 0,
+      "y": 2518,
+      "w": 2712,
+      "h": 959,
+      "title": "One device: only the phone, first day",
+      "page": "stress"
+    },
+    "CStressUrdu.dc.html": {
+      "x": 0,
+      "y": 3777,
+      "w": 2196,
+      "h": 959,
+      "title": "Urdu, right to left",
+      "page": "stress"
+    }
+  },
+  "order": [
+    "AHome.dc.html",
+    "APhone.dc.html",
+    "AHealth.dc.html",
+    "AWatch.dc.html",
+    "ABuds.dc.html",
+    "ADevice.dc.html",
+    "AHistory.dc.html",
+    "AAlerts.dc.html",
+    "ASettings.dc.html",
+    "ASource.dc.html",
+    "AOnboarding.dc.html",
+    "AShade.dc.html",
+    "CPhoneDarkA.dc.html",
+    "CPhoneDarkB.dc.html",
+    "CFlowOnboarding.dc.html",
+    "CHomeStates.dc.html",
+    "CPhoneStates.dc.html",
+    "CSourceStates.dc.html",
+    "CShadeStates.dc.html",
+    "CDeviceHealth.dc.html",
+    "AWidgets.dc.html",
+    "AWidgets2.dc.html",
+    "CWidgetStates.dc.html",
+    "CWidgetColours.dc.html",
+    "CWidgetsDark.dc.html",
+    "CWidgets2States.dc.html",
+    "WFace.dc.html",
+    "WComplications.dc.html",
+    "WTile.dc.html",
+    "WApp.dc.html",
+    "WTilePhone.dc.html",
+    "WAppPhone.dc.html",
+    "WMyFace.dc.html",
+    "CFaceStates.dc.html",
+    "CTileAppStates.dc.html",
+    "CWatchPhone.dc.html",
+    "CMyFaceStates.dc.html",
+    "IIcons.dc.html",
+    "IAppIcon.dc.html",
+    "CIconsDark.dc.html",
+    "CDarkPhone.dc.html",
+    "CDarkMore.dc.html",
+    "CDarkWallpapers.dc.html",
+    "CStressWorst.dc.html",
+    "CStressText.dc.html",
+    "CStressOne.dc.html",
+    "CStressUrdu.dc.html"
+  ],
+  "notes": {
+    "t-phone": {
+      "x": 0,
+      "y": -300,
+      "text": "Phone app",
+      "kind": "title1",
+      "maxW": 2872,
+      "page": "phone"
+    },
+    "t-states": {
+      "x": 0,
+      "y": -300,
+      "text": "Phone app: states and flows",
+      "kind": "title1",
+      "maxW": 2712,
+      "page": "states"
+    },
+    "t-widgets": {
+      "x": 0,
+      "y": -300,
+      "text": "Home-screen widgets",
+      "kind": "title1",
+      "maxW": 2252,
+      "page": "widgets"
+    },
+    "t-watch": {
+      "x": 0,
+      "y": -300,
+      "text": "Watch: complications, tile, app",
+      "kind": "title1",
+      "maxW": 4620,
+      "page": "watch"
+    },
+    "t-icons": {
+      "x": 0,
+      "y": -300,
+      "text": "Icons and app icon",
+      "kind": "title1",
+      "maxW": 2720,
+      "page": "icons"
+    },
+    "t-dark": {
+      "x": 0,
+      "y": -300,
+      "text": "Dark theme",
+      "kind": "title1",
+      "maxW": 3172,
+      "page": "dark"
+    },
+    "t-stress": {
+      "x": 0,
+      "y": -300,
+      "text": "Stress tests: worst case, 200% text, Urdu",
+      "kind": "title1",
+      "maxW": 3172,
+      "page": "stress"
+    }
+  },
+  "designSystems": []
+}

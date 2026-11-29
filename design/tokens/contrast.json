@@ -1,0 +1,1895 @@
+{
+  "fails": [],
+  "schemes": {
+    "brand/light": [
+      {
+        "pair": "onSurface/surface",
+        "fg": "#1B1C18",
+        "bg": "#FCF9F3",
+        "ratio": 16.3,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "onSurfaceVariant/surface",
+        "fg": "#46483E",
+        "bg": "#FCF9F3",
+        "ratio": 8.85,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "onSurfaceVariant/surfaceContainer",
+        "fg": "#46483E",
+        "bg": "#F0EEE8",
+        "ratio": 8.02,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "onSurfaceVariant/surfaceContainerHigh",
+        "fg": "#46483E",
+        "bg": "#EAE8E2",
+        "ratio": 7.59,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "onSurface/surfaceContainerHighest",
+        "fg": "#1B1C18",
+        "bg": "#E4E2DC",
+        "ratio": 13.22,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "primary/surface",
+        "fg": "#4F6614",
+        "bg": "#FCF9F3",
+        "ratio": 6.16,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "primary/surfaceContainer",
+        "fg": "#4F6614",
+        "bg": "#F0EEE8",
+        "ratio": 5.58,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "onPrimary/primary",
+        "fg": "#FFFFFF",
+        "bg": "#4F6614",
+        "ratio": 6.48,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "onPrimaryContainer/primaryContainer",
+        "fg": "#394D00",
+        "bg": "#D0EE8C",
+        "ratio": 7.29,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "onSecondaryContainer/secondaryContainer",
+        "fg": "#434934",
+        "bg": "#DFE6C9",
+        "ratio": 7.27,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "onTertiaryContainer/tertiaryContainer",
+        "fg": "#004E5C",
+        "bg": "#ACEDFF",
+        "ratio": 7.27,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "error/surface",
+        "fg": "#BA1A1A",
+        "bg": "#FCF9F3",
+        "ratio": 6.15,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "onErrorContainer/errorContainer",
+        "fg": "#93000A",
+        "bg": "#FFDAD6",
+        "ratio": 7.24,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "outline/surface (control boundary)",
+        "fg": "#76786D",
+        "bg": "#FCF9F3",
+        "ratio": 4.27,
+        "need": 3.0,
+        "pass": true
+      },
+      {
+        "pair": "heat/surface",
+        "fg": "#755B00",
+        "bg": "#FCF9F3",
+        "ratio": 6.14,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "onHeatContainer/heatContainer",
+        "fg": "#241A00",
+        "bg": "#FFE08E",
+        "ratio": 13.33,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "widget content/background",
+        "fg": "#181E0C",
+        "bg": "#EEF4D6",
+        "ratio": 15.08,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "widget contentMuted/background",
+        "fg": "#46483E",
+        "bg": "#EEF4D6",
+        "ratio": 8.22,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "battery.phone content/fill",
+        "fg": "#151F00",
+        "bg": "#9AB55B",
+        "ratio": 7.44,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "battery.phone content/track",
+        "fg": "#151F00",
+        "bg": "#D0EE8C",
+        "ratio": 13.27,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "battery.phone statusGlyph/statusBg",
+        "fg": "#D0EE8C",
+        "bg": "#151F00",
+        "ratio": 13.27,
+        "need": 3.0,
+        "pass": true
+      },
+      {
+        "pair": "battery.phone fill/track (bar, supplementary)",
+        "fg": "#9AB55B",
+        "bg": "#D0EE8C",
+        "ratio": 1.78,
+        "need": 1.5,
+        "pass": true
+      },
+      {
+        "pair": "battery.accessory content/fill",
+        "fg": "#001F26",
+        "bg": "#68B6CA",
+        "ratio": 7.46,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "battery.accessory content/track",
+        "fg": "#001F26",
+        "bg": "#ACEDFF",
+        "ratio": 13.33,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "battery.accessory statusGlyph/statusBg",
+        "fg": "#ACEDFF",
+        "bg": "#001F26",
+        "ratio": 13.33,
+        "need": 3.0,
+        "pass": true
+      },
+      {
+        "pair": "battery.accessory fill/track (bar, supplementary)",
+        "fg": "#68B6CA",
+        "bg": "#ACEDFF",
+        "ratio": 1.79,
+        "need": 1.5,
+        "pass": true
+      },
+      {
+        "pair": "battery.low content/fill",
+        "fg": "#410002",
+        "bg": "#FF897D",
+        "ratio": 7.45,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "battery.low content/track",
+        "fg": "#410002",
+        "bg": "#FFDAD6",
+        "ratio": 13.26,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "battery.low statusGlyph/statusBg",
+        "fg": "#FFDAD6",
+        "bg": "#410002",
+        "ratio": 13.26,
+        "need": 3.0,
+        "pass": true
+      },
+      {
+        "pair": "battery.low fill/track (bar, supplementary)",
+        "fg": "#FF897D",
+        "bg": "#FFDAD6",
+        "ratio": 1.78,
+        "need": 1.5,
+        "pass": true
+      },
+      {
+        "pair": "battery.stale content/fill",
+        "fg": "#1A1C14",
+        "bg": "#ABAC9F",
+        "ratio": 7.49,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "battery.stale content/track",
+        "fg": "#1A1C14",
+        "bg": "#E3E3D6",
+        "ratio": 13.3,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "battery.stale statusGlyph/statusBg",
+        "fg": "#E3E3D6",
+        "bg": "#1A1C14",
+        "ratio": 13.3,
+        "need": 3.0,
+        "pass": true
+      },
+      {
+        "pair": "battery.stale fill/track (bar, supplementary)",
+        "fg": "#ABAC9F",
+        "bg": "#E3E3D6",
+        "ratio": 1.78,
+        "need": 1.5,
+        "pass": true
+      }
+    ],
+    "brand/dark": [
+      {
+        "pair": "onSurface/surface",
+        "fg": "#E4E2DC",
+        "bg": "#131410",
+        "ratio": 14.28,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "onSurfaceVariant/surface",
+        "fg": "#C6C7BA",
+        "bg": "#131410",
+        "ratio": 10.82,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "onSurfaceVariant/surfaceContainer",
+        "fg": "#C6C7BA",
+        "bg": "#1F201C",
+        "ratio": 9.58,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "onSurfaceVariant/surfaceContainerHigh",
+        "fg": "#C6C7BA",
+        "bg": "#2A2A27",
+        "ratio": 8.42,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "onSurface/surfaceContainerHighest",
+        "fg": "#E4E2DC",
+        "bg": "#353531",
+        "ratio": 9.51,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "primary/surface",
+        "fg": "#B5D173",
+        "bg": "#131410",
+        "ratio": 10.86,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "primary/surfaceContainer",
+        "fg": "#B5D173",
+        "bg": "#1F201C",
+        "ratio": 9.62,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "onPrimary/primary",
+        "fg": "#263500",
+        "bg": "#B5D173",
+        "ratio": 7.75,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "onPrimaryContainer/primaryContainer",
+        "fg": "#D0EE8C",
+        "bg": "#394D00",
+        "ratio": 7.29,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "onSecondaryContainer/secondaryContainer",
+        "fg": "#DFE6C9",
+        "bg": "#434934",
+        "ratio": 7.27,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "onTertiaryContainer/tertiaryContainer",
+        "fg": "#ACEDFF",
+        "bg": "#004E5C",
+        "ratio": 7.27,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "error/surface",
+        "fg": "#FFB4AB",
+        "bg": "#131410",
+        "ratio": 10.9,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "onErrorContainer/errorContainer",
+        "fg": "#FFDAD6",
+        "bg": "#93000A",
+        "ratio": 7.24,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "outline/surface (control boundary)",
+        "fg": "#909286",
+        "bg": "#131410",
+        "ratio": 5.85,
+        "need": 3.0,
+        "pass": true
+      },
+      {
+        "pair": "heat/surface",
+        "fg": "#EEC139",
+        "bg": "#131410",
+        "ratio": 10.85,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "onHeatContainer/heatContainer",
+        "fg": "#FFE08E",
+        "bg": "#584400",
+        "ratio": 7.27,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "widget content/background",
+        "fg": "#DFE6C9",
+        "bg": "#181E0C",
+        "ratio": 13.25,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "widget contentMuted/background",
+        "fg": "#C6C7BA",
+        "bg": "#181E0C",
+        "ratio": 9.98,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "battery.phone content/fill",
+        "fg": "#D0EE8C",
+        "bg": "#4F6614",
+        "ratio": 5.02,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "battery.phone content/track",
+        "fg": "#D0EE8C",
+        "bg": "#263500",
+        "ratio": 10.23,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "battery.phone statusGlyph/statusBg",
+        "fg": "#263500",
+        "bg": "#D0EE8C",
+        "ratio": 10.23,
+        "need": 3.0,
+        "pass": true
+      },
+      {
+        "pair": "battery.phone fill/track (bar, supplementary)",
+        "fg": "#4F6614",
+        "bg": "#263500",
+        "ratio": 2.04,
+        "need": 1.5,
+        "pass": true
+      },
+      {
+        "pair": "battery.accessory content/fill",
+        "fg": "#ACEDFF",
+        "bg": "#00687A",
+        "ratio": 5.0,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "battery.accessory content/track",
+        "fg": "#ACEDFF",
+        "bg": "#003640",
+        "ratio": 10.18,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "battery.accessory statusGlyph/statusBg",
+        "fg": "#003640",
+        "bg": "#ACEDFF",
+        "ratio": 10.18,
+        "need": 3.0,
+        "pass": true
+      },
+      {
+        "pair": "battery.accessory fill/track (bar, supplementary)",
+        "fg": "#00687A",
+        "bg": "#003640",
+        "ratio": 2.04,
+        "need": 1.5,
+        "pass": true
+      },
+      {
+        "pair": "battery.low content/fill",
+        "fg": "#FFDAD6",
+        "bg": "#BA1A1A",
+        "ratio": 5.0,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "battery.low content/track",
+        "fg": "#FFDAD6",
+        "bg": "#690005",
+        "ratio": 10.14,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "battery.low statusGlyph/statusBg",
+        "fg": "#690005",
+        "bg": "#FFDAD6",
+        "ratio": 10.14,
+        "need": 3.0,
+        "pass": true
+      },
+      {
+        "pair": "battery.low fill/track (bar, supplementary)",
+        "fg": "#BA1A1A",
+        "bg": "#690005",
+        "ratio": 2.03,
+        "need": 1.5,
+        "pass": true
+      },
+      {
+        "pair": "battery.stale content/fill",
+        "fg": "#E3E3D6",
+        "bg": "#5D5F55",
+        "ratio": 5.02,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "battery.stale content/track",
+        "fg": "#E3E3D6",
+        "bg": "#2F3128",
+        "ratio": 10.2,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "battery.stale statusGlyph/statusBg",
+        "fg": "#2F3128",
+        "bg": "#E3E3D6",
+        "ratio": 10.2,
+        "need": 3.0,
+        "pass": true
+      },
+      {
+        "pair": "battery.stale fill/track (bar, supplementary)",
+        "fg": "#5D5F55",
+        "bg": "#2F3128",
+        "ratio": 2.03,
+        "need": 1.5,
+        "pass": true
+      }
+    ],
+    "brand/wear": [
+      {
+        "pair": "onSurface/background",
+        "fg": "#F3F1EA",
+        "bg": "#000000",
+        "ratio": 18.58,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "onSurfaceVariant/surfaceContainer",
+        "fg": "#C6C7BA",
+        "bg": "#262622",
+        "ratio": 8.88,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "onSurface/surfaceContainer",
+        "fg": "#F3F1EA",
+        "bg": "#262622",
+        "ratio": 13.44,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "primary/background",
+        "fg": "#B5D173",
+        "bg": "#000000",
+        "ratio": 12.33,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "primary/surfaceContainer",
+        "fg": "#B5D173",
+        "bg": "#262622",
+        "ratio": 8.92,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "tertiary/surfaceContainer",
+        "fg": "#84D2E7",
+        "bg": "#262622",
+        "ratio": 8.93,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "onPrimary/primary",
+        "fg": "#263500",
+        "bg": "#B5D173",
+        "ratio": 7.75,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "error/surfaceContainer",
+        "fg": "#FFB4AB",
+        "bg": "#262622",
+        "ratio": 8.94,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "stale/background",
+        "fg": "#909286",
+        "bg": "#000000",
+        "ratio": 6.64,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "primary arc/track",
+        "fg": "#B5D173",
+        "bg": "#3B3C38",
+        "ratio": 6.53,
+        "need": 3.0,
+        "pass": true
+      }
+    ],
+    "wallBlue/light": [
+      {
+        "pair": "onSurface/surface",
+        "fg": "#191C20",
+        "bg": "#F9F9FF",
+        "ratio": 16.3,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "onSurfaceVariant/surface",
+        "fg": "#44474E",
+        "bg": "#F9F9FF",
+        "ratio": 8.87,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "onSurfaceVariant/surfaceContainer",
+        "fg": "#44474E",
+        "bg": "#EDEDF4",
+        "ratio": 7.98,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "onSurfaceVariant/surfaceContainerHigh",
+        "fg": "#44474E",
+        "bg": "#E7E8EE",
+        "ratio": 7.61,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "onSurface/surfaceContainerHighest",
+        "fg": "#191C20",
+        "bg": "#E2E2E9",
+        "ratio": 13.26,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "primary/surface",
+        "fg": "#415F91",
+        "bg": "#F9F9FF",
+        "ratio": 6.12,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "primary/surfaceContainer",
+        "fg": "#415F91",
+        "bg": "#EDEDF4",
+        "ratio": 5.51,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "onPrimary/primary",
+        "fg": "#FFFFFF",
+        "bg": "#415F91",
+        "ratio": 6.42,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "onPrimaryContainer/primaryContainer",
+        "fg": "#274777",
+        "bg": "#D6E3FF",
+        "ratio": 7.23,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "onSecondaryContainer/secondaryContainer",
+        "fg": "#3E4759",
+        "bg": "#DAE2F9",
+        "ratio": 7.21,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "onTertiaryContainer/tertiaryContainer",
+        "fg": "#573E5C",
+        "bg": "#F9D8FD",
+        "ratio": 7.23,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "error/surface",
+        "fg": "#BA1A1A",
+        "bg": "#F9F9FF",
+        "ratio": 6.16,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "onErrorContainer/errorContainer",
+        "fg": "#93000A",
+        "bg": "#FFDAD6",
+        "ratio": 7.24,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "outline/surface (control boundary)",
+        "fg": "#74777F",
+        "bg": "#F9F9FF",
+        "ratio": 4.27,
+        "need": 3.0,
+        "pass": true
+      },
+      {
+        "pair": "heat/surface",
+        "fg": "#8E4F00",
+        "bg": "#F9F9FF",
+        "ratio": 6.13,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "onHeatContainer/heatContainer",
+        "fg": "#2E1500",
+        "bg": "#FFDCC1",
+        "ratio": 13.29,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "widget content/background",
+        "fg": "#131C2B",
+        "bg": "#ECF0FF",
+        "ratio": 15.04,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "widget contentMuted/background",
+        "fg": "#44474E",
+        "bg": "#ECF0FF",
+        "ratio": 8.19,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "battery.phone content/fill",
+        "fg": "#001B3E",
+        "bg": "#8EACE3",
+        "ratio": 7.47,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "battery.phone content/track",
+        "fg": "#001B3E",
+        "bg": "#D6E3FF",
+        "ratio": 13.28,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "battery.phone statusGlyph/statusBg",
+        "fg": "#D6E3FF",
+        "bg": "#001B3E",
+        "ratio": 13.28,
+        "need": 3.0,
+        "pass": true
+      },
+      {
+        "pair": "battery.phone fill/track (bar, supplementary)",
+        "fg": "#8EACE3",
+        "bg": "#D6E3FF",
+        "ratio": 1.78,
+        "need": 1.5,
+        "pass": true
+      },
+      {
+        "pair": "battery.accessory content/fill",
+        "fg": "#28132E",
+        "bg": "#C0A1C4",
+        "ratio": 7.47,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "battery.accessory content/track",
+        "fg": "#28132E",
+        "bg": "#F9D8FD",
+        "ratio": 13.3,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "battery.accessory statusGlyph/statusBg",
+        "fg": "#F9D8FD",
+        "bg": "#28132E",
+        "ratio": 13.3,
+        "need": 3.0,
+        "pass": true
+      },
+      {
+        "pair": "battery.accessory fill/track (bar, supplementary)",
+        "fg": "#C0A1C4",
+        "bg": "#F9D8FD",
+        "ratio": 1.78,
+        "need": 1.5,
+        "pass": true
+      },
+      {
+        "pair": "battery.low content/fill",
+        "fg": "#410002",
+        "bg": "#FF897D",
+        "ratio": 7.45,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "battery.low content/track",
+        "fg": "#410002",
+        "bg": "#FFDAD6",
+        "ratio": 13.26,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "battery.low statusGlyph/statusBg",
+        "fg": "#FFDAD6",
+        "bg": "#410002",
+        "ratio": 13.26,
+        "need": 3.0,
+        "pass": true
+      },
+      {
+        "pair": "battery.low fill/track (bar, supplementary)",
+        "fg": "#FF897D",
+        "bg": "#FFDAD6",
+        "ratio": 1.78,
+        "need": 1.5,
+        "pass": true
+      },
+      {
+        "pair": "battery.stale content/fill",
+        "fg": "#181C22",
+        "bg": "#A9ABB4",
+        "ratio": 7.47,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "battery.stale content/track",
+        "fg": "#181C22",
+        "bg": "#E0E2EC",
+        "ratio": 13.24,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "battery.stale statusGlyph/statusBg",
+        "fg": "#E0E2EC",
+        "bg": "#181C22",
+        "ratio": 13.24,
+        "need": 3.0,
+        "pass": true
+      },
+      {
+        "pair": "battery.stale fill/track (bar, supplementary)",
+        "fg": "#A9ABB4",
+        "bg": "#E0E2EC",
+        "ratio": 1.77,
+        "need": 1.5,
+        "pass": true
+      }
+    ],
+    "wallBlue/dark": [
+      {
+        "pair": "onSurface/surface",
+        "fg": "#E2E2E9",
+        "bg": "#111318",
+        "ratio": 14.41,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "onSurfaceVariant/surface",
+        "fg": "#C4C6D0",
+        "bg": "#111318",
+        "ratio": 10.91,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "onSurfaceVariant/surfaceContainer",
+        "fg": "#C4C6D0",
+        "bg": "#1D2024",
+        "ratio": 9.6,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "onSurfaceVariant/surfaceContainerHigh",
+        "fg": "#C4C6D0",
+        "bg": "#282A2F",
+        "ratio": 8.43,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "onSurface/surfaceContainerHighest",
+        "fg": "#E2E2E9",
+        "bg": "#33353A",
+        "ratio": 9.52,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "primary/surface",
+        "fg": "#AAC7FF",
+        "bg": "#111318",
+        "ratio": 10.9,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "primary/surfaceContainer",
+        "fg": "#AAC7FF",
+        "bg": "#1D2024",
+        "ratio": 9.59,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "onPrimary/primary",
+        "fg": "#0A305F",
+        "bg": "#AAC7FF",
+        "ratio": 7.7,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "onPrimaryContainer/primaryContainer",
+        "fg": "#D6E3FF",
+        "bg": "#274777",
+        "ratio": 7.23,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "onSecondaryContainer/secondaryContainer",
+        "fg": "#DAE2F9",
+        "bg": "#3E4759",
+        "ratio": 7.21,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "onTertiaryContainer/tertiaryContainer",
+        "fg": "#F9D8FD",
+        "bg": "#573E5C",
+        "ratio": 7.23,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "error/surface",
+        "fg": "#FFB4AB",
+        "bg": "#111318",
+        "ratio": 10.94,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "onErrorContainer/errorContainer",
+        "fg": "#FFDAD6",
+        "bg": "#93000A",
+        "ratio": 7.24,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "outline/surface (control boundary)",
+        "fg": "#8E9099",
+        "bg": "#111318",
+        "ratio": 5.84,
+        "need": 3.0,
+        "pass": true
+      },
+      {
+        "pair": "heat/surface",
+        "fg": "#FFB877",
+        "bg": "#111318",
+        "ratio": 10.95,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "onHeatContainer/heatContainer",
+        "fg": "#FFDCC1",
+        "bg": "#6C3A00",
+        "ratio": 7.25,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "widget content/background",
+        "fg": "#DAE2F9",
+        "bg": "#131C2B",
+        "ratio": 13.21,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "widget contentMuted/background",
+        "fg": "#C4C6D0",
+        "bg": "#131C2B",
+        "ratio": 10.04,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "battery.phone content/fill",
+        "fg": "#D6E3FF",
+        "bg": "#415F91",
+        "ratio": 4.98,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "battery.phone content/track",
+        "fg": "#D6E3FF",
+        "bg": "#0A305F",
+        "ratio": 10.18,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "battery.phone statusGlyph/statusBg",
+        "fg": "#0A305F",
+        "bg": "#D6E3FF",
+        "ratio": 10.18,
+        "need": 3.0,
+        "pass": true
+      },
+      {
+        "pair": "battery.phone fill/track (bar, supplementary)",
+        "fg": "#415F91",
+        "bg": "#0A305F",
+        "ratio": 2.04,
+        "need": 1.5,
+        "pass": true
+      },
+      {
+        "pair": "battery.accessory content/fill",
+        "fg": "#F9D8FD",
+        "bg": "#705575",
+        "ratio": 5.01,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "battery.accessory content/track",
+        "fg": "#F9D8FD",
+        "bg": "#3F2844",
+        "ratio": 10.18,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "battery.accessory statusGlyph/statusBg",
+        "fg": "#3F2844",
+        "bg": "#F9D8FD",
+        "ratio": 10.18,
+        "need": 3.0,
+        "pass": true
+      },
+      {
+        "pair": "battery.accessory fill/track (bar, supplementary)",
+        "fg": "#705575",
+        "bg": "#3F2844",
+        "ratio": 2.03,
+        "need": 1.5,
+        "pass": true
+      },
+      {
+        "pair": "battery.low content/fill",
+        "fg": "#FFDAD6",
+        "bg": "#BA1A1A",
+        "ratio": 5.0,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "battery.low content/track",
+        "fg": "#FFDAD6",
+        "bg": "#690005",
+        "ratio": 10.14,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "battery.low statusGlyph/statusBg",
+        "fg": "#690005",
+        "bg": "#FFDAD6",
+        "ratio": 10.14,
+        "need": 3.0,
+        "pass": true
+      },
+      {
+        "pair": "battery.low fill/track (bar, supplementary)",
+        "fg": "#BA1A1A",
+        "bg": "#690005",
+        "ratio": 2.03,
+        "need": 1.5,
+        "pass": true
+      },
+      {
+        "pair": "battery.stale content/fill",
+        "fg": "#E0E2EC",
+        "bg": "#5B5E66",
+        "ratio": 5.02,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "battery.stale content/track",
+        "fg": "#E0E2EC",
+        "bg": "#2D3038",
+        "ratio": 10.22,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "battery.stale statusGlyph/statusBg",
+        "fg": "#2D3038",
+        "bg": "#E0E2EC",
+        "ratio": 10.22,
+        "need": 3.0,
+        "pass": true
+      },
+      {
+        "pair": "battery.stale fill/track (bar, supplementary)",
+        "fg": "#5B5E66",
+        "bg": "#2D3038",
+        "ratio": 2.03,
+        "need": 1.5,
+        "pass": true
+      }
+    ],
+    "wallBlue/wear": [
+      {
+        "pair": "onSurface/background",
+        "fg": "#F0F0F7",
+        "bg": "#000000",
+        "ratio": 18.51,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "onSurfaceVariant/surfaceContainer",
+        "fg": "#C4C6D0",
+        "bg": "#24262B",
+        "ratio": 8.89,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "onSurface/surfaceContainer",
+        "fg": "#F0F0F7",
+        "bg": "#24262B",
+        "ratio": 13.35,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "primary/background",
+        "fg": "#AAC7FF",
+        "bg": "#000000",
+        "ratio": 12.32,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "primary/surfaceContainer",
+        "fg": "#AAC7FF",
+        "bg": "#24262B",
+        "ratio": 8.88,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "tertiary/surfaceContainer",
+        "fg": "#DCBCE0",
+        "bg": "#24262B",
+        "ratio": 8.88,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "onPrimary/primary",
+        "fg": "#0A305F",
+        "bg": "#AAC7FF",
+        "ratio": 7.7,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "error/surfaceContainer",
+        "fg": "#FFB4AB",
+        "bg": "#24262B",
+        "ratio": 8.92,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "stale/background",
+        "fg": "#8E9099",
+        "bg": "#000000",
+        "ratio": 6.6,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "primary arc/track",
+        "fg": "#AAC7FF",
+        "bg": "#393B41",
+        "ratio": 6.57,
+        "need": 3.0,
+        "pass": true
+      }
+    ],
+    "wallWarm/light": [
+      {
+        "pair": "onSurface/surface",
+        "fg": "#231A16",
+        "bg": "#FFF8F6",
+        "ratio": 16.26,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "onSurfaceVariant/surface",
+        "fg": "#53443D",
+        "bg": "#FFF8F6",
+        "ratio": 8.85,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "onSurfaceVariant/surfaceContainer",
+        "fg": "#53443D",
+        "bg": "#FCEAE4",
+        "ratio": 7.97,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "onSurfaceVariant/surfaceContainerHigh",
+        "fg": "#53443D",
+        "bg": "#F6E5DE",
+        "ratio": 7.6,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "onSurface/surfaceContainerHighest",
+        "fg": "#231A16",
+        "bg": "#F1DFD8",
+        "ratio": 13.23,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "primary/surface",
+        "fg": "#8E4D2F",
+        "bg": "#FFF8F6",
+        "ratio": 6.15,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "primary/surfaceContainer",
+        "fg": "#8E4D2F",
+        "bg": "#FCEAE4",
+        "ratio": 5.54,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "onPrimary/primary",
+        "fg": "#FFFFFF",
+        "bg": "#8E4D2F",
+        "ratio": 6.46,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "onPrimaryContainer/primaryContainer",
+        "fg": "#71361A",
+        "bg": "#FFDBCD",
+        "ratio": 7.25,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "onSecondaryContainer/secondaryContainer",
+        "fg": "#5D4034",
+        "bg": "#FFDBCD",
+        "ratio": 7.23,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "onTertiaryContainer/tertiaryContainer",
+        "fg": "#4E471B",
+        "bg": "#EFE3A9",
+        "ratio": 7.24,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "error/surface",
+        "fg": "#BA1A1A",
+        "bg": "#FFF8F6",
+        "ratio": 6.16,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "onErrorContainer/errorContainer",
+        "fg": "#93000A",
+        "bg": "#FFDAD6",
+        "ratio": 7.24,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "outline/surface (control boundary)",
+        "fg": "#85736C",
+        "bg": "#FFF8F6",
+        "ratio": 4.29,
+        "need": 3.0,
+        "pass": true
+      },
+      {
+        "pair": "heat/surface",
+        "fg": "#8E4F00",
+        "bg": "#FFF8F6",
+        "ratio": 6.12,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "onHeatContainer/heatContainer",
+        "fg": "#2E1500",
+        "bg": "#FFDCC1",
+        "ratio": 13.29,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "widget content/background",
+        "fg": "#2C160C",
+        "bg": "#FFEDE7",
+        "ratio": 15.09,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "widget contentMuted/background",
+        "fg": "#53443D",
+        "bg": "#FFEDE7",
+        "ratio": 8.19,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "battery.phone content/fill",
+        "fg": "#360F00",
+        "bg": "#E89774",
+        "ratio": 7.44,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "battery.phone content/track",
+        "fg": "#360F00",
+        "bg": "#FFDBCD",
+        "ratio": 13.28,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "battery.phone statusGlyph/statusBg",
+        "fg": "#FFDBCD",
+        "bg": "#360F00",
+        "ratio": 13.28,
+        "need": 3.0,
+        "pass": true
+      },
+      {
+        "pair": "battery.phone fill/track (bar, supplementary)",
+        "fg": "#E89774",
+        "bg": "#FFDBCD",
+        "ratio": 1.79,
+        "need": 1.5,
+        "pass": true
+      },
+      {
+        "pair": "battery.accessory content/fill",
+        "fg": "#201C00",
+        "bg": "#B6AC76",
+        "ratio": 7.46,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "battery.accessory content/track",
+        "fg": "#201C00",
+        "bg": "#EFE3A9",
+        "ratio": 13.22,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "battery.accessory statusGlyph/statusBg",
+        "fg": "#EFE3A9",
+        "bg": "#201C00",
+        "ratio": 13.22,
+        "need": 3.0,
+        "pass": true
+      },
+      {
+        "pair": "battery.accessory fill/track (bar, supplementary)",
+        "fg": "#B6AC76",
+        "bg": "#EFE3A9",
+        "ratio": 1.77,
+        "need": 1.5,
+        "pass": true
+      },
+      {
+        "pair": "battery.low content/fill",
+        "fg": "#410002",
+        "bg": "#FF897D",
+        "ratio": 7.45,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "battery.low content/track",
+        "fg": "#410002",
+        "bg": "#FFDAD6",
+        "ratio": 13.26,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "battery.low statusGlyph/statusBg",
+        "fg": "#FFDAD6",
+        "bg": "#410002",
+        "ratio": 13.26,
+        "need": 3.0,
+        "pass": true
+      },
+      {
+        "pair": "battery.low fill/track (bar, supplementary)",
+        "fg": "#FF897D",
+        "bg": "#FFDAD6",
+        "ratio": 1.78,
+        "need": 1.5,
+        "pass": true
+      },
+      {
+        "pair": "battery.stale content/fill",
+        "fg": "#251914",
+        "bg": "#BBA79F",
+        "ratio": 7.44,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "battery.stale content/track",
+        "fg": "#251914",
+        "bg": "#F5DED5",
+        "ratio": 13.27,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "battery.stale statusGlyph/statusBg",
+        "fg": "#F5DED5",
+        "bg": "#251914",
+        "ratio": 13.27,
+        "need": 3.0,
+        "pass": true
+      },
+      {
+        "pair": "battery.stale fill/track (bar, supplementary)",
+        "fg": "#BBA79F",
+        "bg": "#F5DED5",
+        "ratio": 1.78,
+        "need": 1.5,
+        "pass": true
+      }
+    ],
+    "wallWarm/dark": [
+      {
+        "pair": "onSurface/surface",
+        "fg": "#F1DFD8",
+        "bg": "#1A110E",
+        "ratio": 14.41,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "onSurfaceVariant/surface",
+        "fg": "#D8C2BA",
+        "bg": "#1A110E",
+        "ratio": 10.92,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "onSurfaceVariant/surfaceContainer",
+        "fg": "#D8C2BA",
+        "bg": "#271E1A",
+        "ratio": 9.59,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "onSurfaceVariant/surfaceContainerHigh",
+        "fg": "#D8C2BA",
+        "bg": "#322824",
+        "ratio": 8.43,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "onSurface/surfaceContainerHighest",
+        "fg": "#F1DFD8",
+        "bg": "#3D322E",
+        "ratio": 9.61,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "primary/surface",
+        "fg": "#FFB596",
+        "bg": "#1A110E",
+        "ratio": 10.88,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "primary/surfaceContainer",
+        "fg": "#FFB596",
+        "bg": "#271E1A",
+        "ratio": 9.56,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "onPrimary/primary",
+        "fg": "#542106",
+        "bg": "#FFB596",
+        "ratio": 7.7,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "onPrimaryContainer/primaryContainer",
+        "fg": "#FFDBCD",
+        "bg": "#71361A",
+        "ratio": 7.25,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "onSecondaryContainer/secondaryContainer",
+        "fg": "#FFDBCD",
+        "bg": "#5D4034",
+        "ratio": 7.23,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "onTertiaryContainer/tertiaryContainer",
+        "fg": "#EFE3A9",
+        "bg": "#4E471B",
+        "ratio": 7.24,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "error/surface",
+        "fg": "#FFB4AB",
+        "bg": "#1A110E",
+        "ratio": 10.94,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "onErrorContainer/errorContainer",
+        "fg": "#FFDAD6",
+        "bg": "#93000A",
+        "ratio": 7.24,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "outline/surface (control boundary)",
+        "fg": "#A08D85",
+        "bg": "#1A110E",
+        "ratio": 5.88,
+        "need": 3.0,
+        "pass": true
+      },
+      {
+        "pair": "heat/surface",
+        "fg": "#FFB877",
+        "bg": "#1A110E",
+        "ratio": 10.95,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "onHeatContainer/heatContainer",
+        "fg": "#FFDCC1",
+        "bg": "#6C3A00",
+        "ratio": 7.25,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "widget content/background",
+        "fg": "#FFDBCD",
+        "bg": "#2C160C",
+        "ratio": 13.26,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "widget contentMuted/background",
+        "fg": "#D8C2BA",
+        "bg": "#2C160C",
+        "ratio": 10.06,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "battery.phone content/fill",
+        "fg": "#FFDBCD",
+        "bg": "#8E4D2F",
+        "ratio": 5.0,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "battery.phone content/track",
+        "fg": "#FFDBCD",
+        "bg": "#542106",
+        "ratio": 10.18,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "battery.phone statusGlyph/statusBg",
+        "fg": "#542106",
+        "bg": "#FFDBCD",
+        "ratio": 10.18,
+        "need": 3.0,
+        "pass": true
+      },
+      {
+        "pair": "battery.phone fill/track (bar, supplementary)",
+        "fg": "#8E4D2F",
+        "bg": "#542106",
+        "ratio": 2.04,
+        "need": 1.5,
+        "pass": true
+      },
+      {
+        "pair": "battery.accessory content/fill",
+        "fg": "#EFE3A9",
+        "bg": "#675F30",
+        "ratio": 4.98,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "battery.accessory content/track",
+        "fg": "#EFE3A9",
+        "bg": "#373106",
+        "ratio": 10.12,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "battery.accessory statusGlyph/statusBg",
+        "fg": "#373106",
+        "bg": "#EFE3A9",
+        "ratio": 10.12,
+        "need": 3.0,
+        "pass": true
+      },
+      {
+        "pair": "battery.accessory fill/track (bar, supplementary)",
+        "fg": "#675F30",
+        "bg": "#373106",
+        "ratio": 2.03,
+        "need": 1.5,
+        "pass": true
+      },
+      {
+        "pair": "battery.low content/fill",
+        "fg": "#FFDAD6",
+        "bg": "#BA1A1A",
+        "ratio": 5.0,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "battery.low content/track",
+        "fg": "#FFDAD6",
+        "bg": "#690005",
+        "ratio": 10.14,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "battery.low statusGlyph/statusBg",
+        "fg": "#690005",
+        "bg": "#FFDAD6",
+        "ratio": 10.14,
+        "need": 3.0,
+        "pass": true
+      },
+      {
+        "pair": "battery.low fill/track (bar, supplementary)",
+        "fg": "#BA1A1A",
+        "bg": "#690005",
+        "ratio": 2.03,
+        "need": 1.5,
+        "pass": true
+      },
+      {
+        "pair": "battery.stale content/fill",
+        "fg": "#F5DED5",
+        "bg": "#6B5B54",
+        "ratio": 5.01,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "battery.stale content/track",
+        "fg": "#F5DED5",
+        "bg": "#3B2D28",
+        "ratio": 10.23,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "battery.stale statusGlyph/statusBg",
+        "fg": "#3B2D28",
+        "bg": "#F5DED5",
+        "ratio": 10.23,
+        "need": 3.0,
+        "pass": true
+      },
+      {
+        "pair": "battery.stale fill/track (bar, supplementary)",
+        "fg": "#6B5B54",
+        "bg": "#3B2D28",
+        "ratio": 2.04,
+        "need": 1.5,
+        "pass": true
+      }
+    ],
+    "wallWarm/wear": [
+      {
+        "pair": "onSurface/background",
+        "fg": "#FFEDE7",
+        "bg": "#000000",
+        "ratio": 18.52,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "onSurfaceVariant/surfaceContainer",
+        "fg": "#D8C2BA",
+        "bg": "#2D2420",
+        "ratio": 8.92,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "onSurface/surfaceContainer",
+        "fg": "#FFEDE7",
+        "bg": "#2D2420",
+        "ratio": 13.37,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "primary/background",
+        "fg": "#FFB596",
+        "bg": "#000000",
+        "ratio": 12.3,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "primary/surfaceContainer",
+        "fg": "#FFB596",
+        "bg": "#2D2420",
+        "ratio": 8.88,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "tertiary/surfaceContainer",
+        "fg": "#D2C78F",
+        "bg": "#2D2420",
+        "ratio": 8.89,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "onPrimary/primary",
+        "fg": "#542106",
+        "bg": "#FFB596",
+        "ratio": 7.7,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "error/surfaceContainer",
+        "fg": "#FFB4AB",
+        "bg": "#2D2420",
+        "ratio": 8.93,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "stale/background",
+        "fg": "#A08D85",
+        "bg": "#000000",
+        "ratio": 6.64,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "primary arc/track",
+        "fg": "#FFB596",
+        "bg": "#443935",
+        "ratio": 6.54,
+        "need": 3.0,
+        "pass": true
+      }
+    ]
+  }
+}
