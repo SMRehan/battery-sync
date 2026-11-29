@@ -44,11 +44,14 @@ private sealed interface Screen {
     data object Phone : Screen
     data object Health : Screen
     data object DataSource : Screen
+    data object HomeAssistant : Screen
     data object DataSettings : Screen
     data object StatusCheck : Screen
     data object Apps : Screen
     data object Sessions : Screen
+    data class SessionsFor(val subject: String) : Screen
     data object Wear : Screen
+    data object AddMac : Screen
     data class Session(val id: String) : Screen
     data class Device(val id: String, val name: String) : Screen
 }
@@ -85,6 +88,17 @@ class MainActivity : ComponentActivity() {
         readWidgetRequest(intent)
     }
 
+    // The Mac link is held open (live notifications) only while the app is shown.
+    override fun onStart() {
+        super.onStart()
+        com.rehansyed.batterysync.mac.MacSync.get(this).setForeground(true)
+    }
+
+    override fun onStop() {
+        com.rehansyed.batterysync.mac.MacSync.get(this).setForeground(false)
+        super.onStop()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
@@ -104,6 +118,8 @@ private fun neededPermissions(): Array<String> = buildList {
 private fun App(vm: AppViewModel) {
     val context = androidx.compose.ui.platform.LocalContext.current
     var stack by remember { mutableStateOf(listOf<Screen>(Screen.Devices)) }
+    // The History tab's own model (one per activity): a device page's "Full history" selects its device there.
+    val historyVm: HistoryViewModel = androidx.lifecycle.viewmodel.compose.viewModel()
     val screen = stack.last()
     fun push(s: Screen) { stack = stack + s }
     fun root(s: Screen) { stack = listOf(s) }
@@ -139,11 +155,13 @@ private fun App(vm: AppViewModel) {
         Screen.Phone -> "Phone"
         Screen.Health -> "Battery health"
         Screen.DataSource -> "Data source"
+        Screen.HomeAssistant -> "Home Assistant"
         Screen.DataSettings -> "Data, units and charts"
         Screen.StatusCheck -> "Status check"
         Screen.Apps -> "Apps"
-        Screen.Sessions -> "Sessions"
+        Screen.Sessions, is Screen.SessionsFor -> "Sessions"
         Screen.Wear -> "Wear"
+        Screen.AddMac -> "Add Mac"
         is Screen.Session -> sessionTitle(screen.id)
         is Screen.Device -> screen.name
     }
@@ -196,19 +214,22 @@ private fun App(vm: AppViewModel) {
                 Screen.History -> HistoryScreen(vm)
                 Screen.Alerts -> AlertsScreen(vm) { push(Screen.AllAlerts) }
                 Screen.AllAlerts -> AllAlertsScreen(vm)
-                Screen.Settings -> SettingsScreen(vm, onDataSource = { push(Screen.DataSource) }, onDataSettings = { push(Screen.DataSettings) }, onStatusCheck = { push(Screen.StatusCheck) })
+                Screen.Settings -> SettingsScreen(vm, onDataSource = { push(Screen.DataSource) }, onDataSettings = { push(Screen.DataSettings) }, onStatusCheck = { push(Screen.StatusCheck) }, onAddMac = { push(Screen.AddMac) })
                 Screen.Phone -> PhoneScreen(
                     vm,
                     onHealth = { push(Screen.Health) },
                     onSessions = { push(Screen.Sessions) },
                     onWear = { push(Screen.Wear) },
-                    onHistory = { root(Screen.History) },
+                    onHistory = { historyVm.select(BatteryReader.PHONE_ID); root(Screen.History) },
                 )
-                Screen.Sessions -> SessionsScreen { id -> push(Screen.Session(id)) }
+                Screen.Sessions -> SessionsScreen(vm) { id -> push(Screen.Session(id)) }
+                is Screen.SessionsFor -> SessionsScreen(vm, screen.subject) { id -> push(Screen.Session(id)) }
                 Screen.Wear -> WearScreen()
+                Screen.AddMac -> AddMacScreen(onDone = { stack = stack.dropLast(1) })
                 is Screen.Session -> SessionScreen(screen.id)
                 Screen.Health -> HealthScreen(vm)
-                Screen.DataSource -> DataSourceScreen(vm)
+                Screen.DataSource -> DataSourceScreen(vm, onHomeAssistant = { push(Screen.HomeAssistant) })
+                Screen.HomeAssistant -> HomeAssistantScreen()
                 Screen.StatusCheck -> StatusCheckScreen(
                     vm,
                     onDataSource = { push(Screen.DataSource) },
@@ -217,7 +238,14 @@ private fun App(vm: AppViewModel) {
                 Screen.DataSettings -> DataSettingsScreen(vm)
                 // APPS TAB ROUTE: the Apps tab agent replaces this line with AppsTabScreen.
                 Screen.Apps -> com.rehansyed.batterysync.perapp.AppsTabScreen(vm)
-                is Screen.Device -> DeviceRoute(vm, screen.id) { stack = stack.dropLast(1) }
+                is Screen.Device -> DeviceRoute(
+                    vm, screen.id, onBack = { stack = stack.dropLast(1) },
+                    nav = DeviceNav(
+                        onHistory = { id -> historyVm.select(id); root(Screen.History) },
+                        onSession = { id -> push(Screen.Session(id)) },
+                        onAllCharges = { key -> push(Screen.SessionsFor(key)) },
+                    ),
+                )
             }
         }
     }

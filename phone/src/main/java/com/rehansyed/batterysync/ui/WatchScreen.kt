@@ -33,7 +33,7 @@ import kotlinx.coroutines.launch
 
 /** The watch: stats, health from its own charge counter, runtime per charge, settings. */
 @Composable
-fun WatchScreen(vm: AppViewModel, deviceId: String, onBack: () -> Unit) {
+fun WatchScreen(vm: AppViewModel, deviceId: String, onBack: () -> Unit, nav: DeviceNav = DeviceNav()) {
     val devices by vm.devices.collectAsState()
     val now by vm.now.collectAsState()
     val entity by rememberDeviceEntity(deviceId)
@@ -56,6 +56,9 @@ fun WatchScreen(vm: AppViewModel, deviceId: String, onBack: () -> Unit) {
     LazyColumn(contentPadding = deviceScreenPadding, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item { DeviceHero(s, now) }
         item { SourceNote(com.rehansyed.batterysync.shared.ReadingSource.SYNC, "From the battery-sync watch app.", "Level, charging, temperature, voltage, health and history.") }
+        item { DeviceHistoryCard(deviceId, s.name) { nav.onHistory(deviceId) } }
+        item { DeviceSection("Charges") }
+        item { DeviceChargesSection(s, nav, s.timestampMs) }
         item {
             Row(Modifier.fillMaxWidth().height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 val units = com.rehansyed.batterysync.data.rememberDisplayUnits()

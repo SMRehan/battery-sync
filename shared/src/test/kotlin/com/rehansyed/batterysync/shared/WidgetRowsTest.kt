@@ -20,17 +20,17 @@ class WidgetRowsTest {
     private fun phone(level: Int = 58, charge: ChargeState = ChargeState.DISCHARGING) =
         state("phone", "Pixel 8", DeviceKind.PHONE, level, charge)
 
-    @Test fun phoneFirstThenConnectedThenLowest() {
+    @Test fun phoneFirstThenLowestAndNotConnectedIsLeftOut() {
         val rows = WidgetRows.build(
             listOf(
-                state("a", "Away", level = 5, connected = false, ageMs = 3_600_000),
+                state("a", "Away", level = 5, connected = false, ageMs = 1_000), // not connected: left out of widgets
                 state("b", "High", level = 90),
                 state("c", "Low", level = 30),
                 phone(80),
             ),
             now,
         )
-        assertEquals(listOf("phone", "c", "b", "a"), rows.map { it.deviceId })
+        assertEquals(listOf("phone", "c", "b"), rows.map { it.deviceId })
     }
 
     @Test fun lostBudWithAChargingFlagGetsNoRowAndNoCharging() {
@@ -72,17 +72,20 @@ class WidgetRowsTest {
     @Test fun staleNeverDrawsCharging() {
         val live = WidgetRows.build(listOf(state("x", level = 40, charge = ChargeState.CHARGING)), now).single()
         assertEquals(WidgetStatus.CHARGING, live.status)
-        val old = WidgetRows.build(listOf(state("x", level = 40, charge = ChargeState.CHARGING, ageMs = 31 * 60_000)), now).single()
-        assertEquals(WidgetStatus.NONE, old.status)
-        assertEquals(DisplayRules.Family.STALE, old.family)
-        assertTrue(old.showsAge)
+        // Older than the stale window the device is not drawn at all, so nothing can show as charging.
+        assertTrue(WidgetRows.build(listOf(state("x", level = 40, charge = ChargeState.CHARGING, ageMs = 31 * 60_000)), now).isEmpty())
+        // A live-enough reading that has begun to age still shows its age.
+        val aging = WidgetRows.build(listOf(state("x", level = 40, charge = ChargeState.CHARGING, ageMs = 5 * 60_000)), now).single()
+        assertTrue(aging.showsAge)
     }
 
-    @Test fun notConnectedKeepsLastLevelWithBadge() {
-        val row = WidgetRows.build(listOf(state("w", kind = DeviceKind.WATCH, level = 71, connected = false, ageMs = 7_200_000)), now).single()
-        assertEquals(71, row.level)
-        assertEquals(WidgetStatus.NOT_CONNECTED, row.status)
-        assertEquals(DisplayRules.Family.STALE, row.family)
+    @Test fun aDeviceWithNoFreshReadingIsLeftOutNotGreyed() {
+        // Not connected and nothing since the link dropped: the app's pages say "not seen", widgets draw nothing.
+        assertTrue(WidgetRows.build(listOf(state("w", kind = DeviceKind.WATCH, level = 71, connected = false, ageMs = 7_200_000)), now).isEmpty())
+        // Even a recent reading is not drawn while its link is down with no newer reading.
+        assertTrue(WidgetRows.build(listOf(state("w", kind = DeviceKind.WATCH, level = 71, connected = false, ageMs = 60_000)), now).isEmpty())
+        // Connected but older than the stale window.
+        assertTrue(WidgetRows.build(listOf(state("w", level = 71, ageMs = 31 * 60_000)), now).isEmpty())
     }
 
     @Test fun lowBadgeAndFamilyOnlyWhenNotCharging() {

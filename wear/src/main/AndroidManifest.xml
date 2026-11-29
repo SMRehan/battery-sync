@@ -18,8 +18,10 @@
     <!-- Turning the display for the charging screen on sideways stands (ChargingScreenRotation; the phone owns the
          setting). Granted once over adb: appops set com.rehansyed.batterysync WRITE_SETTINGS allow. -->
     <uses-permission android:name="android.permission.WRITE_SETTINGS" tools:ignore="ProtectedPermissions" />
-    <!-- Auto turn: a seconds-long foreground service reads the accelerometer (OrientationSenseService). -->
+    <!-- Charging screen turn: a foreground service holds the app awake while the screen is turned, so the unplug
+         broadcast is not held back from a cached app, and reads the accelerometer for Auto (ChargingScreenService). -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
 
     <application
         android:name=".WearApp"
@@ -73,11 +75,15 @@
             </intent-filter>
         </receiver>
 
-        <!-- Charging screen Auto turn: reads the accelerometer for a few seconds, then stops. -->
+        <!-- Charging screen turn: holds the app awake while the screen is turned (and reads the accelerometer for Auto). -->
         <service
-            android:name=".OrientationSenseService"
+            android:name=".ChargingScreenService"
             android:exported="false"
-            android:foregroundServiceType="shortService" />
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Keeps the watch app awake while it has turned the display for a charging stand, so it can turn it back the moment the watch is unplugged (Android defers power broadcasts to cached apps)." />
+        </service>
 
         <service
             android:name=".WearListenerService"

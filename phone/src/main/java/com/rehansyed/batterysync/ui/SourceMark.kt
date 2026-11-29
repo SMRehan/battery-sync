@@ -31,9 +31,14 @@ import com.rehansyed.batterysync.ui.theme.BatteryType
 
 @DrawableRes
 internal fun sourceIcon(source: ReadingSource): Int =
-    if (source == ReadingSource.SYNC) R.drawable.ic_bs_sync else R.drawable.ic_bs_bluetooth
+    when (source) {
+        ReadingSource.SYNC -> R.drawable.ic_bs_sync
+        ReadingSource.MAC -> R.drawable.ic_bs_laptop
+        ReadingSource.BLUETOOTH -> R.drawable.ic_bs_bluetooth
+        ReadingSource.HOME_ASSISTANT -> R.drawable.ic_bs_home
+    }
 
-/** The glyph before a status text: sync = battery-sync runs on the device, bluetooth = level only. Decorative. */
+/** The glyph before a status text: sync = battery-sync runs on the device, bluetooth = level only, home = from Home Assistant. Decorative. */
 @Composable
 fun SourceMark(source: ReadingSource, tint: Color, size: Int = 14, modifier: Modifier = Modifier) {
     Icon(painterResource(sourceIcon(source)), contentDescription = null, tint = tint, modifier = modifier.size(size.dp))
@@ -57,10 +62,29 @@ fun SourceNote(source: ReadingSource, first: String, rest: String) {
     }
 }
 
-/** Sheet behind the info button next to "Other devices": both sources explained. */
+/**
+ * The source notes under an accessory's hero: Bluetooth level only, "From your Mac" for a device only the Mac sees, or
+ * "From Home Assistant" for a Home Assistant row, plus which values the Mac or Home Assistant supplied on a merged one.
+ */
+@Composable
+fun DeviceSourceNotes(s: com.rehansyed.batterysync.shared.BatteryState) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        val fromHa = com.rehansyed.batterysync.shared.HomeAssistant.isHaDevice(s.deviceId)
+        if (fromHa) {
+            SourceNote(ReadingSource.HOME_ASSISTANT, "From Home Assistant.",
+                "Level and charging as Home Assistant reports them, read every 15 minutes with Home Assistant's own times. No health or temperature.")
+        } else if (!s.fromMac && s.kind != com.rehansyed.batterysync.shared.DeviceKind.LAPTOP) {
+            SourceNote(ReadingSource.BLUETOOTH, "Bluetooth level only.", "No health or temperature from the device; history is built from the levels battery-sync sees.")
+        }
+        com.rehansyed.batterysync.shared.MacMerge.sourceNote(s)?.let { SourceNote(ReadingSource.MAC, it.first, it.second) }
+        com.rehansyed.batterysync.shared.MacMerge.sourceNote(s, com.rehansyed.batterysync.shared.MacMerge.SRC_HOME_ASSISTANT)?.let { SourceNote(ReadingSource.HOME_ASSISTANT, it.first, it.second) }
+    }
+}
+
+/** Sheet behind the info button next to "Other devices": the sources explained (Home Assistant only when it adds a device). */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SourcesSheet(onDismiss: () -> Unit) {
+fun SourcesSheet(showHomeAssistant: Boolean = false, onDismiss: () -> Unit) {
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(
             Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 24.dp, vertical = 8.dp),
@@ -74,6 +98,14 @@ fun SourcesSheet(onDismiss: () -> Unit) {
             SourceRow(
                 ReadingSource.BLUETOOTH, MaterialTheme.colorScheme.onSurfaceVariant, "Bluetooth level only",
                 "Earbuds, headphones, controllers and keyboards report a battery level and little else. No health or temperature; history is built from the levels battery-sync sees.",
+            )
+            SourceRow(
+                ReadingSource.MAC, MaterialTheme.colorScheme.onSurfaceVariant, "From your Mac",
+                "Your Mac's own battery and devices connected to it, read by the battery-sync Mac app and sent over Bluetooth.",
+            )
+            if (showHomeAssistant) SourceRow(
+                ReadingSource.HOME_ASSISTANT, MaterialTheme.colorScheme.onSurfaceVariant, "From Home Assistant",
+                "Battery sensors you ticked in Settings, Data source, Home Assistant. Level and charging as Home Assistant reports them, read every 15 minutes, with Home Assistant's own times.",
             )
             Row(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 12.dp), horizontalArrangement = Arrangement.End) {
                 Button(onClick = onDismiss) { Text("Got it") }

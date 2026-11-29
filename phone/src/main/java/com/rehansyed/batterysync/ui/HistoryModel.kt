@@ -112,14 +112,76 @@ private fun kindTitle(kind: String): String = when (runCatching { PredictionKind
     PredictionKind.TARGET_CHARGE_ALARM -> "Charge alarm"
     PredictionKind.EARBUDS_BEFORE_USE -> "Charged before use"
     PredictionKind.HEALTH_80 -> "Health reaches 80%"
+    PredictionKind.DEVICE_LOW -> "Reaches its alert level"
     null -> kind.lowercase().replace('_', ' ').replaceFirstChar { it.uppercase() }
+}
+
+/** The data behind a [HistoryUi]: shared by the History page and the History chart on each device page. */
+internal class HistoryData(app: Application) {
+    private val dao = BatteryDatabase.get(app).dao()
+    private val repo = Repository.get(app)
+    private val settingsStore = SettingsStore(app)
+
+    /** [HistoryUi] for device [id] over [startMs, endMs]; [range] and [offset] only label the page and size the day bars. */
+    fun observe(id: String, range: HistoryRange, offset: Int, now: Long, start: Long, end: Long): Flow<HistoryUi> =
+        combine(
+            dao.observeReadingsSince(id, start),
+            dao.observeSessionsSince(id, start),
+            dao.observePredictions(1000),
+            repo.devices,
+            settingsStore.settings,
+        ) { readings, stored, predictions, devices, settings ->
+            val points = readings.filter { it.timestampMs <= end }
+                .map { ReadingPoint(it.timestampMs, it.level, it.chargeState == "CHARGING" || it.chargeState == "FULL", it.screenOn) }
+            val charging = DrainMath.spans(points) { it.charging }
+            val screen = DrainMath.spans(points) { it.screenOn == true }
+            val totals = DrainMath.totals(points)
+            // The phone stores one row per measuring method; keep one per session, the charge counter first.
+            val storedRows = stored.filter { it.startMs < end }.groupBy { it.startMs }.map { (_, rows) ->
+                val r = rows.firstOrNull { it.method == "CHARGE_COUNTER" } ?: rows.first()
+                SessionRow(r.startMs, r.endMs, r.startLevel, r.endLevel, r.chargedMah.takeIf { it > 0 }, false)
+            }
+            val sessions = DrainMath.tidySessions(DrainMath.mergeSessions(storedRows, points, now))
+            val days = HistoryChartMath.dailyTotals(points, start, range.days)
+            val ordered = DisplayRules.order(devices, now)
+            val state = devices.firstOrNull { it.deviceId == id }
+            val forecast = if (offset == 0 && state != null) forecast(state, now, settings.chargeAgainLevel) else null
+            val score = predictions.filter { it.deviceId == id }.groupBy { it.kind }.toSortedMap().map { (kind, rows) ->
+                val resolved = rows.filter { it.status == "RESOLVED" && it.errorMin != null && it.actualAtMs != null }
+                    .map { ResolvedPrediction(it.actualAtMs!!, it.errorMin!!) }
+                ScoreRow(kindTitle(kind), PredictionScoring.text(resolved))
+            }
+            HistoryUi(
+                devices = ordered, selected = id, range = range, offset = offset, startMs = start, endMs = end, nowMs = now,
+                dateLabel = historyDateLabel(range, offset, start, end),
+                points = points, charging = charging, screenOn = screen, hasScreenData = totals.hasScreenData,
+                usedPct = totals.totalPct, screenOnMs = screen.sumOf { it.durationMs },
+                sessions = sessions, forecast = forecast, scorecard = score,
+                kind = state?.kind ?: DeviceKind.PHONE,
+                chargePeriods = HistoryChartMath.chargePeriods(points, charging),
+                days = days, chargedPct = days.sumOf { it.chargedPct },
+                wearCycles = HistoryChartMath.wearCycles(sessions),
+                budsPlot = if (HistoryChartMath.isBluetooth(state?.kind ?: DeviceKind.PHONE)) BudsSeries.build(
+                    readings.filter { it.timestampMs <= end }.map { StoredReading(it.timestampMs, it.level, it.leftLevel, it.rightLevel, it.caseLevel, it.leftCharging, it.rightCharging, it.caseCharging) },
+                    nowMs = if (offset == 0) now else null,
+                ) else null,
+            )
+        }
+
+    /** Only a live, connected device has a forecast; its label is the device's own next prediction. */
+    private fun forecast(s: BatteryState, now: Long, againLevel: Int): Forecast? {
+        val minutes = s.minutesToTarget ?: return null
+        if (!s.connected || DisplayRules.isStale(s, now)) return null
+        val parsed = s.nextPrediction?.let { Regex("^(\\d+)%").find(it)?.groupValues?.get(1)?.toIntOrNull() }
+        val target = parsed ?: if (s.isCharging) 100 else againLevel
+        val label = s.nextPrediction ?: "$target%"
+        return Forecast(now, s.level, now + minutes * 60_000L, target.coerceIn(0, 100), label)
+    }
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class HistoryViewModel(app: Application) : AndroidViewModel(app) {
-    private val dao = BatteryDatabase.get(app).dao()
-    private val repo = Repository.get(app)
-    private val settingsStore = SettingsStore(app)
+    private val data = HistoryData(app)
 
     private val selected = MutableStateFlow(BatteryReader.PHONE_ID)
     private val range = MutableStateFlow(HistoryRange.DAY)
@@ -137,59 +199,8 @@ class HistoryViewModel(app: Application) : AndroidViewModel(app) {
 
     private val body: Flow<HistoryUi> = windowKey.flatMapLatest { k ->
         val (start, end) = historyWindow(k.range, k.offset, k.now)
-        combine(
-            dao.observeReadingsSince(k.id, start),
-            dao.observeSessionsSince(k.id, start),
-            dao.observePredictions(1000),
-            repo.devices,
-            settingsStore.settings,
-        ) { readings, stored, predictions, devices, settings ->
-            val points = readings.filter { it.timestampMs <= end }
-                .map { ReadingPoint(it.timestampMs, it.level, it.chargeState == "CHARGING" || it.chargeState == "FULL", it.screenOn) }
-            val charging = DrainMath.spans(points) { it.charging }
-            val screen = DrainMath.spans(points) { it.screenOn == true }
-            val totals = DrainMath.totals(points)
-            // The phone stores one row per measuring method; keep one per session, the charge counter first.
-            val storedRows = stored.filter { it.startMs < end }.groupBy { it.startMs }.map { (_, rows) ->
-                val r = rows.firstOrNull { it.method == "CHARGE_COUNTER" } ?: rows.first()
-                SessionRow(r.startMs, r.endMs, r.startLevel, r.endLevel, r.chargedMah.takeIf { it > 0 }, false)
-            }
-            val sessions = DrainMath.tidySessions(DrainMath.mergeSessions(storedRows, points, k.now))
-            val days = HistoryChartMath.dailyTotals(points, start, k.range.days)
-            val ordered = DisplayRules.order(devices, k.now)
-            val state = devices.firstOrNull { it.deviceId == k.id }
-            val forecast = if (k.offset == 0 && state != null) forecast(state, k.now, settings.chargeAgainLevel) else null
-            val score = predictions.filter { it.deviceId == k.id }.groupBy { it.kind }.toSortedMap().map { (kind, rows) ->
-                val resolved = rows.filter { it.status == "RESOLVED" && it.errorMin != null && it.actualAtMs != null }
-                    .map { ResolvedPrediction(it.actualAtMs!!, it.errorMin!!) }
-                ScoreRow(kindTitle(kind), PredictionScoring.text(resolved))
-            }
-            HistoryUi(
-                devices = ordered, selected = k.id, range = k.range, offset = k.offset, startMs = start, endMs = end, nowMs = k.now,
-                dateLabel = historyDateLabel(k.range, k.offset, start, end),
-                points = points, charging = charging, screenOn = screen, hasScreenData = totals.hasScreenData,
-                usedPct = totals.totalPct, screenOnMs = screen.sumOf { it.durationMs },
-                sessions = sessions, forecast = forecast, scorecard = score,
-                kind = state?.kind ?: DeviceKind.PHONE,
-                chargePeriods = HistoryChartMath.chargePeriods(points, charging),
-                days = days, chargedPct = days.sumOf { it.chargedPct },
-                wearCycles = HistoryChartMath.wearCycles(sessions),
-                budsPlot = if (HistoryChartMath.isBluetooth(state?.kind ?: DeviceKind.PHONE)) BudsSeries.build(
-                    readings.filter { it.timestampMs <= end }.map { StoredReading(it.timestampMs, it.level, it.leftLevel, it.rightLevel, it.caseLevel) },
-                ) else null,
-            )
-        }
+        data.observe(k.id, k.range, k.offset, k.now, start, end)
     }
 
     val ui: StateFlow<HistoryUi> = body.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HistoryUi())
-
-    /** Only a live, connected device has a forecast; its label is the device's own next prediction. */
-    private fun forecast(s: BatteryState, now: Long, againLevel: Int): Forecast? {
-        val minutes = s.minutesToTarget ?: return null
-        if (!s.connected || DisplayRules.isStale(s, now)) return null
-        val parsed = s.nextPrediction?.let { Regex("^(\\d+)%").find(it)?.groupValues?.get(1)?.toIntOrNull() }
-        val target = parsed ?: if (s.isCharging) 100 else againLevel
-        val label = s.nextPrediction ?: "$target%"
-        return Forecast(now, s.level, now + minutes * 60_000L, target.coerceIn(0, 100), label)
-    }
 }

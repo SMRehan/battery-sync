@@ -73,6 +73,7 @@ internal data class TileSnapshot(
             DeviceKind.CONTROLLER -> "Controller"
             DeviceKind.STYLUS -> "Stylus"
             DeviceKind.OTHER -> "Device"
+            DeviceKind.LAPTOP -> "Laptop"
         }
 
         /** Reads the cached phone data, the watch battery and reachability. */

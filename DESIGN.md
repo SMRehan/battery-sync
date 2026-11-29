@@ -115,6 +115,7 @@ Bluetooth accessories report only a level, never charge in mAh, so a design capa
 **Material Symbols Rounded** (Apache 2.0, weight 400, 24dp), chosen by Rehan on 28 Nov: the family many Wear OS watch faces use, so battery-sync blends with the system. SVGs and names: `design/icons/material-symbols-rounded/` (mapping in `design/canvas/build/common.py` → `MS_NAME`). In Compose use the same names (Material Symbols font or vector drawables). Board: **Icons**.
 
 - Devices: the shapes Pixel phones show, from AOSP (Apache 2.0, `design/icons/aosp/`): earbuds `ic_bt_untethered_earbuds`, left/right derived from it, the case is our own drawing (`design/icons/aosp/battery_sync_earbud_case.svg`; it replaced Pixel's closed-source `ic_tws_case`, which is not in this repo), watch `ic_watch_24dp`, headphones `ic_bt_headphones_a2dp`, stylus `ic_stylus`. Material Symbols for `smartphone`, `speaker`, `directions_car`, `sports_esports`, `keyboard`, `bluetooth` and all interface icons. Pixel's own `ic_tws_left/right/case` and Pixel Watch/Pixel 8 icons are closed source and not used.
+- Sources (the glyph before a status line): `sync` (battery-sync on the device), `bluetooth` (level only), `home` (from Home Assistant; also the device icon of a Home Assistant device with no better type). No Home Assistant logo (no brand logos).
 - **State lives in the icon**, on every surface (app, widgets, notification, tile, watch app, complications): charging = bolt badge, low = ! badge (red), not connected = `mobile_off` / `watch_off` or a slash (grey). The badge is knocked out of the surface behind it (`--knock`). Helpers: `sicon()` and `state_badges()` in `common.py`.
 - Device type comes from Bluetooth class and name patterns, as Pixel does. **No brand logos and no product images** (Play IP policy). Names users set are shown as data.
 - App icon: an adaptive icon of two pills filled to different levels (phone over accessory) on the primary container; a monochrome layer for themed icons. Board: **Icons**.
@@ -150,7 +151,8 @@ Navigation: a 3-item navigation bar, **Devices**, **History**, **Alerts**. Setti
 | History | root | Device picker, day/week/month, level chart, charge sessions, prediction scorecard. |
 | Alerts | root | Recent alerts and tips (rare, each with the user's own numbers), alert rules. |
 | Settings | Devices | Alerts, units, data source, watch, widgets, privacy (no network, no analytics), about. |
-| Data source | Settings | Own recording, Privileged: Shizuku, Privileged: Automate (token field); the four status banners. |
+| Data source | Settings | Own recording, Privileged: Shizuku, Privileged: Automate (token field), Home Assistant (status line, Set up / Manage); the four status banners. |
+| Home Assistant | Data source | Address and token fields, Test connection with the result in words, the battery sensors grouped by area with checkboxes (nothing shown until ticked), Sync now, Remove (confirmed). Devices from it carry the `home` source mark and "From Home Assistant". |
 | Notification | system | **One** ongoing notification (the foreground service): phone status in the title, then every connected device and every device that left in the last 6 h as mini fill pills; collapsed it shows a chip per device. While charging, the same notification gains the progress bar (Android 16 ProgressStyle) and "Charge to 100%". Alerts (low, alarm, heat, source silent) are short heads-up notices that clear themselves after 1 min and stay in Alerts. |
 
 ## Widgets

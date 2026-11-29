@@ -1,0 +1,302 @@
+import CoreBluetooth
+import Foundation
+import os
+
+/// What the popover shows about the phone link.
+public struct LinkStatus: Equatable, Sendable {
+    public var bluetoothReady: Bool
+    public var bluetoothNote: String?
+    public var advertising: Bool
+    public var pairedPhones: Int
+    /// An authenticated phone is connected right now.
+    public var phoneConnected: Bool
+    public var lastSyncMs: Int64?
+    public var pairing: PairingState
+
+    public init(bluetoothReady: Bool, bluetoothNote: String?, advertising: Bool, pairedPhones: Int,
+                phoneConnected: Bool, lastSyncMs: Int64?, pairing: PairingState) {
+        self.bluetoothReady = bluetoothReady; self.bluetoothNote = bluetoothNote; self.advertising = advertising
+        self.pairedPhones = pairedPhones; self.phoneConnected = phoneConnected; self.lastSyncMs = lastSyncMs; self.pairing = pairing
+    }
+}
+
+/// The BLE peripheral of section 2: PAIR, CHALLENGE, AUTH, SNAPSHOT, HISTORY.
+public final class MacPeripheralServer: NSObject, CBPeripheralManagerDelegate, @unchecked Sendable {
+    private struct CentralState {
+        var central: CBCentral
+        var challenge: Data?
+        var phoneId: Data?
+        var key: Data?
+        var authedAt: Date?
+        var snapshotSubscribed = false
+        var pendingFrame: Data?
+        var readFrame: Data?
+        var historyRequest: (after: Int64, max: Int)?
+        var readHistory: Data?
+        var lastSeen = Date()
+    }
+
+    static let authValidity: TimeInterval = 10 * 60
+    private let log = Logger(subsystem: "com.rehansyed.batterysync.mac", category: "ble")
+    private let queue = DispatchQueue(label: "com.rehansyed.batterysync.mac.ble")
+    private let keyStore: PhoneKeyStore
+    private let machine: PairingMachine
+    private let snapshots: SnapshotService
+    private let history: HistoryStore
+    private let state: AppState
+
+    private var manager: CBPeripheralManager?
+    private var pairChar: CBMutableCharacteristic!
+    private var challengeChar: CBMutableCharacteristic!
+    private var authChar: CBMutableCharacteristic!
+    private var snapshotChar: CBMutableCharacteristic!
+    private var historyChar: CBMutableCharacteristic!
+    private var centrals: [UUID: CentralState] = [:]
+    private var pairCentral: UUID?
+    private var pairSubscribed: Set<UUID> = []
+    private var pendingUpdates: [(Data, CBMutableCharacteristic, UUID)] = []
+    private var serviceAdded = false
+    private var timer: DispatchSourceTimer?
+
+    /// Called on an arbitrary queue whenever the status changes.
+    public var onStatus: (@Sendable (LinkStatus) -> Void)?
+
+    public init(keyStore: PhoneKeyStore, snapshots: SnapshotService, history: HistoryStore, state: AppState) {
+        self.keyStore = keyStore; self.snapshots = snapshots; self.history = history; self.state = state
+        machine = PairingMachine(keyStore: keyStore)
+        super.init()
+    }
+
+    // MARK: Lifecycle
+
+    public func start() {
+        queue.async { [self] in
+            guard manager == nil else { return }
+            manager = CBPeripheralManager(delegate: self, queue: queue)
+            let t = DispatchSource.makeTimerSource(queue: queue)
+            t.schedule(deadline: .now() + 5, repeating: 5)
+            t.setEventHandler { [weak self] in self?.housekeeping() }
+            t.resume()
+            timer = t
+        }
+    }
+
+    public func stop() {
+        queue.async {
+            self.manager?.stopAdvertising()
+            self.manager?.removeAllServices()
+            self.manager = nil
+            self.timer?.cancel(); self.timer = nil
+            self.serviceAdded = false
+            self.publishStatus()
+        }
+    }
+
+    // MARK: Calls from the popover
+
+    public func confirmPairing() { queue.async { self.handle(self.machine.userConfirm()) ; self.publishStatus() } }
+    public func cancelPairing() { queue.async { self.handle(self.machine.userCancel()); self.publishStatus() } }
+
+    /// "Forget phone": delete every pairing key and drop all authenticated connections.
+    public func forgetPhones() {
+        queue.async {
+            self.keyStore.removeAll()
+            for id in self.centrals.keys { self.centrals[id]?.key = nil; self.centrals[id]?.authedAt = nil; self.centrals[id]?.phoneId = nil }
+            self.publishStatus()
+        }
+    }
+
+    /// Tell subscribed, authenticated phones that a new snapshot is ready (`0x02 | seq`).
+    public func snapshotChanged() {
+        queue.async {
+            guard let manager = self.manager else { return }
+            for (id, var c) in self.centrals where c.snapshotSubscribed && self.isAuthed(c) {
+                guard let key = c.key, let made = try? self.snapshots.makeFrame(key: key) else { continue }
+                c.pendingFrame = made.frame
+                self.centrals[id] = c
+                if !manager.updateValue(MacProtocol.snapshotNotification(seq: made.seq), for: self.snapshotChar, onSubscribedCentrals: [c.central]) {
+                    self.pendingUpdates.append((MacProtocol.snapshotNotification(seq: made.seq), self.snapshotChar, id))
+                }
+            }
+            self.publishStatus()
+        }
+    }
+
+    // MARK: CBPeripheralManagerDelegate
+
+    public func peripheralManagerDidUpdateState(_ peripheral: CBPeripheralManager) {
+        if peripheral.state == .poweredOn {
+            if !serviceAdded { addService(to: peripheral) }
+        } else {
+            serviceAdded = false
+        }
+        publishStatus()
+    }
+
+    private func addService(to p: CBPeripheralManager) {
+        func ch(_ uuid: String, _ props: CBCharacteristicProperties, _ perms: CBAttributePermissions) -> CBMutableCharacteristic {
+            CBMutableCharacteristic(type: CBUUID(string: uuid), properties: props, value: nil, permissions: perms)
+        }
+        pairChar = ch(MacProtocol.pairUUIDString, [.write, .indicate], [.writeable])
+        challengeChar = ch(MacProtocol.challengeUUIDString, [.read], [.readable])
+        authChar = ch(MacProtocol.authUUIDString, [.write], [.writeable])
+        snapshotChar = ch(MacProtocol.snapshotUUIDString, [.read, .notify], [.readable])
+        historyChar = ch(MacProtocol.historyUUIDString, [.write, .read], [.writeable, .readable])
+        let service = CBMutableService(type: CBUUID(string: MacProtocol.serviceUUIDString), primary: true)
+        service.characteristics = [pairChar, challengeChar, authChar, snapshotChar, historyChar]
+        p.add(service)
+        serviceAdded = true
+    }
+
+    public func peripheralManager(_ peripheral: CBPeripheralManager, didAdd service: CBService, error: Error?) {
+        if let error { log.error("add service failed: \(error.localizedDescription)"); serviceAdded = false; return }
+        peripheral.startAdvertising([CBAdvertisementDataServiceUUIDsKey: [CBUUID(string: MacProtocol.serviceUUIDString)]])
+    }
+
+    public func peripheralManagerDidStartAdvertising(_ peripheral: CBPeripheralManager, error: Error?) {
+        if let error { log.error("advertising failed: \(error.localizedDescription)") }
+        publishStatus()
+    }
+
+    public func peripheralManager(_ peripheral: CBPeripheralManager, central: CBCentral, didSubscribeTo characteristic: CBCharacteristic) {
+        var c = centrals[central.identifier] ?? CentralState(central: central)
+        c.central = central; c.lastSeen = Date()
+        if characteristic.uuid == snapshotChar.uuid { c.snapshotSubscribed = true }
+        centrals[central.identifier] = c
+        if characteristic.uuid == pairChar.uuid { pairSubscribed.insert(central.identifier) }
+        publishStatus()
+    }
+
+    public func peripheralManager(_ peripheral: CBPeripheralManager, central: CBCentral, didUnsubscribeFrom characteristic: CBCharacteristic) {
+        if characteristic.uuid == snapshotChar.uuid { centrals[central.identifier]?.snapshotSubscribed = false }
+        if characteristic.uuid == pairChar.uuid { pairSubscribed.remove(central.identifier) }
+        publishStatus()
+    }
+
+    public func peripheralManagerIsReady(toUpdateSubscribers peripheral: CBPeripheralManager) {
+        while let (data, char, id) = pendingUpdates.first {
+            guard let c = centrals[id]?.central else { pendingUpdates.removeFirst(); continue }
+            if peripheral.updateValue(data, for: char, onSubscribedCentrals: [c]) { pendingUpdates.removeFirst() } else { break }
+        }
+    }
+
+    public func peripheralManager(_ peripheral: CBPeripheralManager, didReceiveRead request: CBATTRequest) {
+        let id = request.central.identifier
+        var c = centrals[id] ?? CentralState(central: request.central)
+        c.central = request.central; c.lastSeen = Date()
+        defer { centrals[id] = c }
+        let uuid = request.characteristic.uuid
+
+        func answer(_ value: Data) {
+            guard request.offset <= value.count else { peripheral.respond(to: request, withResult: .invalidOffset); return }
+            request.value = value.subdata(in: request.offset..<value.count)
+            peripheral.respond(to: request, withResult: .success)
+        }
+
+        if uuid == challengeChar.uuid {
+            // New challenge per connection; a new challenge also ends any earlier authentication.
+            let ch = Auth.newChallenge()
+            c.challenge = ch; c.authedAt = nil; c.phoneId = nil; c.key = nil; c.pendingFrame = nil
+            answer(ch)
+        } else if uuid == snapshotChar.uuid {
+            guard isAuthed(c), let key = c.key else { peripheral.respond(to: request, withResult: .insufficientAuthorization); return }
+            if request.offset == 0 {
+                if let pending = c.pendingFrame { c.readFrame = pending; c.pendingFrame = nil }
+                else if let made = try? snapshots.makeFrame(key: key) { c.readFrame = made.frame }
+                else { peripheral.respond(to: request, withResult: .unlikelyError); return }
+                state.recordSync(atMs: Int64(Date().timeIntervalSince1970 * 1000))
+            }
+            guard let frame = c.readFrame else { peripheral.respond(to: request, withResult: .invalidOffset); return }
+            answer(frame)
+            publishStatus()
+        } else if uuid == historyChar.uuid {
+            guard isAuthed(c) else { peripheral.respond(to: request, withResult: .insufficientAuthorization); return }
+            if request.offset == 0 {
+                let req = c.historyRequest ?? (after: 0, max: MacProtocol.maxHistoryRecords)
+                guard let chunk = try? history.chunk(after: req.after, max: req.max) else { peripheral.respond(to: request, withResult: .unlikelyError); return }
+                c.readHistory = chunk
+            }
+            guard let chunk = c.readHistory else { peripheral.respond(to: request, withResult: .invalidOffset); return }
+            answer(chunk)
+        } else {
+            peripheral.respond(to: request, withResult: .attributeNotFound)
+        }
+    }
+
+    public func peripheralManager(_ peripheral: CBPeripheralManager, didReceiveWrite requests: [CBATTRequest]) {
+        guard let first = requests.first else { return }
+        var result: CBATTError.Code = .success
+        for request in requests {
+            let id = request.central.identifier
+            var c = centrals[id] ?? CentralState(central: request.central)
+            c.central = request.central; c.lastSeen = Date()
+            let value = request.value ?? Data()
+            let uuid = request.characteristic.uuid
+            if uuid == pairChar.uuid {
+                pairCentral = id
+                centrals[id] = c
+                let out = machine.handlePairWrite(value)
+                if case .dropped(let why) = out { log.notice("pairing dropped: \(why)"); result = .unlikelyError }
+                handle(out)
+                publishStatus()
+                continue
+            } else if uuid == authChar.uuid {
+                if let ch = c.challenge, let phoneId = Auth.verify(value, challenge: ch, keyStore: keyStore) {
+                    c.phoneId = phoneId; c.key = keyStore.key(for: phoneId); c.authedAt = Date()
+                } else {
+                    c.phoneId = nil; c.key = nil; c.authedAt = nil; result = .insufficientAuthorization
+                }
+                c.challenge = nil  // one attempt per challenge
+            } else if uuid == historyChar.uuid {
+                guard isAuthed(c) else { result = .insufficientAuthorization; centrals[id] = c; continue }
+                if let req = HistoryStore.parseRequest(value) { c.historyRequest = req; c.readHistory = nil } else { result = .invalidAttributeValueLength }
+            } else {
+                result = .attributeNotFound
+            }
+            centrals[id] = c
+        }
+        peripheral.respond(to: first, withResult: result)
+        publishStatus()
+    }
+
+    // MARK: Internals
+
+    private func isAuthed(_ c: CentralState) -> Bool {
+        guard c.key != nil, let at = c.authedAt else { return false }
+        return Date().timeIntervalSince(at) < Self.authValidity
+    }
+
+    private func handle(_ out: PairingOutput) {
+        guard case .indicate(let data) = out, let manager, let id = pairCentral, let c = centrals[id]?.central else { return }
+        if data.count > c.maximumUpdateValueLength {
+            log.error("PAIR indication of \(data.count) bytes exceeds the negotiated limit \(c.maximumUpdateValueLength); the phone must request a larger MTU")
+        }
+        if !manager.updateValue(data, for: pairChar, onSubscribedCentrals: [c]) { pendingUpdates.append((data, pairChar, id)) }
+    }
+
+    private func housekeeping() {
+        if case .dropped = machine.tick() { publishStatus() }
+        let cutoff = Date().addingTimeInterval(-3600)
+        centrals = centrals.filter { $0.value.lastSeen > cutoff }
+    }
+
+    private func publishStatus() {
+        let connected = centrals.values.contains { isAuthed($0) && ($0.snapshotSubscribed || Date().timeIntervalSince($0.authedAt ?? .distantPast) < 120) }
+        let (ready, note) = Self.describe(manager?.state)
+        let s = LinkStatus(bluetoothReady: ready, bluetoothNote: note, advertising: manager?.isAdvertising ?? false,
+                           pairedPhones: keyStore.allPhoneIds().count, phoneConnected: connected,
+                           lastSyncMs: state.lastSyncMs, pairing: machine.state)
+        onStatus?(s)
+    }
+
+    static func describe(_ s: CBManagerState?) -> (Bool, String?) {
+        switch s {
+        case .poweredOn: return (true, nil)
+        case .poweredOff: return (false, "Bluetooth is off")
+        case .unauthorized: return (false, "Bluetooth permission denied (System Settings > Privacy & Security > Bluetooth)")
+        case .unsupported: return (false, "This Mac cannot act as a Bluetooth peripheral")
+        case .resetting: return (false, "Bluetooth is resetting")
+        default: return (false, nil)
+        }
+    }
+}

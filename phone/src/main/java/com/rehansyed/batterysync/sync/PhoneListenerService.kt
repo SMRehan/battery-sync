@@ -84,6 +84,7 @@ class PhoneListenerService : WearableListenerService() {
 
     override fun onMessageReceived(event: MessageEvent) {
         if (event.path == Protocol.PATH_REQUEST_REFRESH) MonitorService.requestPush(this, urgent = true)
+        if (event.path == Protocol.PATH_UPDATE_STATUS) com.rehansyed.batterysync.update.AppUpdates.onWatchStatus(event.data)
     }
 
     override fun onCapabilityChanged(info: CapabilityInfo) {

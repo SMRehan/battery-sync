@@ -16,6 +16,7 @@ import com.google.android.gms.wearable.Wearable
 import com.rehansyed.batterysync.shared.BatteryState
 import com.rehansyed.batterysync.shared.ChargeState
 import com.rehansyed.batterysync.shared.DeviceKind
+import com.rehansyed.batterysync.shared.DeviceNaming
 import com.rehansyed.batterysync.shared.Protocol
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -50,11 +51,15 @@ object WatchDeviceReporter {
             // The phone (and other phones) are not accessories.
             if (cls?.majorDeviceClass == BluetoothClass.Device.Major.PHONE || cls?.majorDeviceClass == BluetoothClass.Device.Major.COMPUTER) return@mapNotNull null
             val level = level(d) ?: return@mapNotNull null
-            val name = runCatching { d.alias ?: d.name }.getOrNull() ?: d.address
+            val names = DeviceNaming.resolve(
+                alias = runCatching { d.alias }.getOrNull(), systemName = runCatching { d.name }.getOrNull(), fallback = d.address,
+            )
+            val name = names.name
             BatteryState(
                 deviceId = d.address,
                 name = name,
-                kind = kindOf(cls, name),
+                model = names.model,
+                kind = kindOf(cls, "$name ${names.model.orEmpty()}"),
                 level = level,
                 chargeState = ChargeState.UNKNOWN,
                 connected = true,

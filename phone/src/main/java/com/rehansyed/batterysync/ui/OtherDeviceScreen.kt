@@ -20,7 +20,7 @@ import kotlinx.coroutines.launch
 
 /** Headphones, speakers, controllers and any other Bluetooth device (board "Other device"). */
 @Composable
-fun OtherDeviceScreen(vm: AppViewModel, deviceId: String, onBack: () -> Unit) {
+fun OtherDeviceScreen(vm: AppViewModel, deviceId: String, onBack: () -> Unit, nav: DeviceNav = DeviceNav()) {
     val devices by vm.devices.collectAsState()
     val now by vm.now.collectAsState()
     val entity by rememberDeviceEntity(deviceId)
@@ -33,10 +33,21 @@ fun OtherDeviceScreen(vm: AppViewModel, deviceId: String, onBack: () -> Unit) {
 
     LazyColumn(contentPadding = deviceScreenPadding, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item { DeviceHero(s, now) }
-        item { SourceNote(com.rehansyed.batterysync.shared.ReadingSource.BLUETOOTH, "Bluetooth level only.", "No health or temperature from the device; history is built from the levels battery-sync sees.") }
+        item { DeviceSourceNotes(s) }
+        val fromHa = com.rehansyed.batterysync.shared.HomeAssistant.isHaDevice(deviceId)
         item {
             val age = if (DisplayRules.showsAge(s, now)) ", ${DisplayRules.shortAge(DisplayRules.ageMs(s, now))} ago" else ", now"
             Text("Last level ${s.level}%$age", style = BatteryType.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        item { DeviceHistoryCard(deviceId, s.name) { nav.onHistory(deviceId) } }
+        if (fromHa) {
+            item { DeviceSection("When to charge") }
+            item {
+                PhonePredictions(deviceId, now) {
+                    Text("Learning: needs a few days of falling levels before it can say when this reaches its alert level.",
+                        style = BatteryType.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
         }
         item { DeviceSection("Health") }
         item { AccessoryHealthCard(points, entity?.ratedHours, entity?.designCapacityMah) { sheet = true } }
@@ -61,11 +72,11 @@ fun OtherDeviceScreen(vm: AppViewModel, deviceId: String, onBack: () -> Unit) {
 
 /** Picks the device screen by kind: earbuds, watch, or the other-device screen for everything else. */
 @Composable
-fun DeviceRoute(vm: AppViewModel, deviceId: String, onBack: () -> Unit) {
+fun DeviceRoute(vm: AppViewModel, deviceId: String, onBack: () -> Unit, nav: DeviceNav = DeviceNav()) {
     val devices by vm.devices.collectAsState()
     when (devices.firstOrNull { it.deviceId == deviceId }?.kind) {
-        com.rehansyed.batterysync.shared.DeviceKind.EARBUDS -> EarbudsScreen(vm, deviceId, onBack)
-        com.rehansyed.batterysync.shared.DeviceKind.WATCH -> WatchScreen(vm, deviceId, onBack)
-        else -> OtherDeviceScreen(vm, deviceId, onBack)
+        com.rehansyed.batterysync.shared.DeviceKind.EARBUDS -> EarbudsScreen(vm, deviceId, onBack, nav)
+        com.rehansyed.batterysync.shared.DeviceKind.WATCH -> WatchScreen(vm, deviceId, onBack, nav)
+        else -> OtherDeviceScreen(vm, deviceId, onBack, nav)
     }
 }

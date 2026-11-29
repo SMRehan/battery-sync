@@ -18,6 +18,7 @@ import com.rehansyed.batterysync.shared.ChargeState
 import com.rehansyed.batterysync.privileged.PrivilegedStore
 import com.rehansyed.batterysync.privileged.ShizukuSource
 import com.rehansyed.batterysync.shared.DeviceKind
+import com.rehansyed.batterysync.shared.DeviceNaming
 import com.rehansyed.batterysync.shared.RequestDebounce
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -136,10 +137,15 @@ class BluetoothTracker(
     private fun isBuds(device: BluetoothDevice): Boolean = !isWatch(device) && stateKind(device) == DeviceKind.EARBUDS
 
     @SuppressLint("MissingPermission")
-    private fun stateKind(device: BluetoothDevice): DeviceKind {
-        val name = runCatching { (if (Build.VERSION.SDK_INT >= 30) device.alias else null) ?: device.name }.getOrNull() ?: device.address
-        return kindOf(device, name)
-    }
+    private fun stateKind(device: BluetoothDevice): DeviceKind = namesOf(device).let { kindOf(device, "${it.name} ${it.model.orEmpty()}") }
+
+    /** Alias as the title and the system name as the model line ([DeviceNaming]); needs BLUETOOTH_CONNECT. */
+    @SuppressLint("MissingPermission")
+    private fun namesOf(device: BluetoothDevice): DeviceNaming.Names = DeviceNaming.resolve(
+        alias = runCatching { if (Build.VERSION.SDK_INT >= 30) device.alias else null }.getOrNull(),
+        systemName = runCatching { device.name }.getOrNull(),
+        fallback = device.address,
+    )
 
     fun hasPermission(): Boolean = Build.VERSION.SDK_INT < 31 ||
         ContextCompat.checkSelfPermission(context, Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
@@ -156,12 +162,14 @@ class BluetoothTracker(
 
     @SuppressLint("MissingPermission")
     private fun stateFor(device: BluetoothDevice, level: Int): BatteryState? {
-        val name = runCatching { (if (Build.VERSION.SDK_INT >= 30) device.alias else null) ?: device.name }.getOrNull() ?: device.address
+        val names = namesOf(device)
+        val name = names.name
         val watch = isWatch(device)
         return BatteryState(
             deviceId = if (watch) Repository.WATCH_ID else device.address,
             name = name,
-            kind = if (watch) DeviceKind.WATCH else kindOf(device, name),
+            model = names.model,
+            kind = if (watch) DeviceKind.WATCH else kindOf(device, "$name ${names.model.orEmpty()}"),
             level = level,
             chargeState = ChargeState.UNKNOWN,
             connected = true,

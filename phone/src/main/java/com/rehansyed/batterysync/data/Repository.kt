@@ -1,13 +1,19 @@
 package com.rehansyed.batterysync.data
 
 import android.content.Context
+import com.rehansyed.batterysync.mac.MacRecordResult
+import com.rehansyed.batterysync.mac.MacStore
 import com.rehansyed.batterysync.shared.BatteryState
+import com.rehansyed.batterysync.shared.MacSnapshot
 import com.rehansyed.batterysync.shared.BudParts
 import com.rehansyed.batterysync.shared.BudsText
 import com.rehansyed.batterysync.shared.DeviceKind
 import com.rehansyed.batterysync.shared.FreshestReading
 import com.rehansyed.batterysync.shared.ChargeSessionMeasurement
 import com.rehansyed.batterysync.shared.HealthMethod
+import com.rehansyed.batterysync.shared.HomeAssistant
+import com.rehansyed.batterysync.shared.MacDevice
+import com.rehansyed.batterysync.shared.MacMerge
 import com.rehansyed.batterysync.shared.LevelPoint
 import com.rehansyed.batterysync.shared.Protocol
 import com.rehansyed.batterysync.shared.ReadingPoint
@@ -115,6 +121,77 @@ class Repository private constructor(context: Context) {
         }
         if (rows.isNotEmpty()) dao.insertReadings(rows)
         return rows.size
+    }
+
+    /**
+     * Applies a verified snapshot from the Mac companion ([MacStore]): the Mac itself as `mac:<id>`, devices both the phone and the Mac see
+     * merged per value by [com.rehansyed.batterysync.shared.MacMerge], devices only the Mac sees added as accessories; history rows carry
+     * source [Source.MAC]. [sentAtMs] is the frame's sentAtMs (the Mac's clock); readings are clamped to [nowMs].
+     */
+    suspend fun recordMacSnapshot(
+        snapshot: MacSnapshot,
+        sentAtMs: Long = System.currentTimeMillis(),
+        nowMs: Long = System.currentTimeMillis(),
+    ): MacRecordResult = MacStore(dao).record(snapshot, sentAtMs, nowMs)
+
+    /**
+     * Stores one Home Assistant sensor's poll: its current state on the device row [id] and its history [rows] under
+     * their original times, skipping times already stored for that device. [id] is `ha:<entity_id>`, or the address of
+     * a Bluetooth device the phone keeps itself: then its level is merged per value by the shared rule
+     * ([com.rehansyed.batterysync.shared.MacMerge.merge]: the phone's value wins unless Home Assistant's is newer) and the link stays the phone's. Per-device settings are kept. Returns how many rows were inserted.
+     */
+    suspend fun recordHomeAssistant(
+        id: String, name: String, level: HomeAssistant.HaState, charging: HomeAssistant.HaState?, rows: List<HomeAssistant.Row>,
+    ): Int {
+        val existing = dao.device(id)
+        val old = existing?.let(::decodeState)
+        if (!HomeAssistant.isHaDevice(id)) {
+            if (existing == null || old == null) return 0 // the Bluetooth row is gone: nothing to fill in
+            val lv = HomeAssistant.level(level.state).takeIf { level.available }
+            val at = level.readingAtMs
+            if (lv != null && at != null && MacMerge.isMergeCandidate(old)) {
+                // The shared per-value rule: the phone's level wins unless Home Assistant's reading is newer by more than 30 s.
+                val reading = MacDevice(addr = id, level = lv, readingAtMs = at)
+                val merged = MacMerge.merge(old, reading, minOf(at, System.currentTimeMillis()), MacMerge.SRC_HOME_ASSISTANT)
+                if (merged != old) dao.upsertDevice(existing.copy(lastStateJson = Protocol.json.encodeToString(merged)))
+            }
+        } else {
+            val next = HomeAssistant.toState(id, name, level, charging, old)
+            // A reply older than what is stored (two syncs crossing) never overwrites the newer one.
+            val state = if (next != null && old != null && next.connected && next.timestampMs < old.timestampMs) old else next
+            if (state != null) {
+                dao.upsertDevice(
+                    DeviceEntity(
+                        id = id, name = state.name, kind = state.kind.name,
+                        lastStateJson = Protocol.json.encodeToString(state),
+                        lastSeenMs = if (state.connected) state.timestampMs else existing?.lastSeenMs ?: state.timestampMs,
+                        ratedHours = existing?.ratedHours, designCapacityMah = existing?.designCapacityMah,
+                        // Widgets show at most four rows, for what is with you: a new Home Assistant device starts off them.
+                        hidden = existing?.hidden ?: false, showOnWidgets = existing?.showOnWidgets ?: false,
+                        alertEnabled = existing?.alertEnabled ?: true, alertLevel = existing?.alertLevel,
+                    ),
+                )
+            }
+        }
+        if (rows.isEmpty()) return 0
+        val stored = dao.readingTimesBetween(id, rows.minOf { it.atMs }, rows.maxOf { it.atMs }).toSet()
+        val fresh = HomeAssistant.fresh(rows, stored).map {
+            ReadingEntity(deviceId = id, timestampMs = it.atMs, level = it.level, chargeState = it.chargeState.name, source = Source.HOME_ASSISTANT.name)
+        }
+        if (fresh.isNotEmpty()) dao.insertReadings(fresh)
+        return fresh.size
+    }
+
+    /** The device's newest stored row, for [HomeAssistant.currentRows]. */
+    suspend fun lastReading(deviceId: String): ReadingEntity? = dao.lastReading(deviceId)
+
+    /**
+     * A Home Assistant sensor was unticked: its `ha:` device row and history go; on a Bluetooth device the phone keeps
+     * itself, only the rows Home Assistant added go.
+     */
+    suspend fun forgetHomeAssistant(id: String) {
+        dao.deleteReadingsFrom(id, Source.HOME_ASSISTANT.name)
+        if (HomeAssistant.isHaDevice(id)) dao.deleteDevice(id)
     }
 
     /** The device's newest stored row that carries part levels, for the earbuds history dedupe. */

@@ -11,9 +11,9 @@ class ChargingRotationTest {
     private val g = 9.81f
 
     private fun next(
-        mode: Mode, plugged: Boolean = true, canWrite: Boolean = true, current: Int = 0,
+        mode: Mode, plugged: Boolean = true, canWrite: Boolean = true, held: Boolean = true, current: Int = 0,
         auto: Boolean = false, saved: Saved? = null, sensed: Int? = null,
-    ) = ChargingRotation.next(mode, plugged, canWrite, current, auto, saved, sensed)
+    ) = ChargingRotation.next(mode, plugged, canWrite, held, current, auto, saved, sensed)
 
     // Gravity → rotation (the reading points up at rest).
 
@@ -118,6 +118,28 @@ class ChargingRotationTest {
     }
 
     @Test
+    fun `no turn without the keep-alive, since the unplug would reach a cached app late`() {
+        // The v0.1.5 bug: the display turned, the app got cached, and Android held the unplug back 28 s+.
+        assertEquals(Step.None, next(Mode.AUTO, held = false, sensed = 3))
+        assertEquals(Step.None, next(Mode.LEFT, held = false))
+    }
+
+    @Test
+    fun `losing the keep-alive mid-charge puts the user's rotation back`() {
+        val saved = Saved(0, false)
+        assertEquals(Step.Restore(saved), next(Mode.LEFT, held = false, current = 3, saved = saved))
+        assertEquals(Step.Restore(saved), next(Mode.AUTO, held = false, current = 3, saved = saved, sensed = 3))
+    }
+
+    @Test
+    fun `unplugging restores whatever path runs it, held or not`() {
+        val saved = Saved(0, true)
+        // The receiver (held by the service), the worker's stop and app start (not held) all restore on unplug.
+        assertEquals(Step.Restore(saved), next(Mode.AUTO, plugged = false, held = true, current = 3, saved = saved, sensed = 3))
+        assertEquals(Step.Restore(saved), next(Mode.AUTO, plugged = false, held = false, current = 3, saved = saved))
+    }
+
+    @Test
     fun `nothing happens without the grant`() {
         assertEquals(Step.None, next(Mode.LEFT, canWrite = false))
         assertEquals(Step.None, next(Mode.AUTO, canWrite = false, sensed = 3))
@@ -136,22 +158,24 @@ class ChargingRotationTest {
 
     @Test
     fun `status line follows the watch's report`() {
-        assertEquals("Needs a one-time permission on the watch", ChargingRotation.statusText(Mode.AUTO, false, true, null, true))
+        assertEquals("Needs permission: open battery-sync on the watch and tap Allow", ChargingRotation.statusText(Mode.AUTO, false, true, null, true))
         assertEquals("Needs the latest watch app", ChargingRotation.statusText(Mode.AUTO, null, null, null, false))
-        assertEquals("Auto needs one more permission on the watch, or pick a turn", ChargingRotation.statusText(Mode.AUTO, true, false, null, true))
+        assertEquals("Needs one more permission on the watch, so the screen turns back the moment it comes off", ChargingRotation.statusText(Mode.AUTO, true, false, null, true))
+        assertEquals("Needs one more permission on the watch, so the screen turns back the moment it comes off", ChargingRotation.statusText(Mode.LEFT, true, false, null, false))
         assertEquals("Charging · turned left 90°", ChargingRotation.statusText(Mode.AUTO, true, true, 3, true))
         assertEquals("Charging · lying flat or upright, no turn", ChargingRotation.statusText(Mode.AUTO, true, true, null, true))
-        // A manual turn does not need the Auto permission.
-        assertEquals("Turns the screen left 90° while the watch charges", ChargingRotation.statusText(Mode.LEFT, true, false, null, false))
+        assertEquals("Turns the screen left 90° while the watch charges", ChargingRotation.statusText(Mode.LEFT, true, true, null, false))
         assertEquals("Turns the screen upright while the watch charges on a stand", ChargingRotation.statusText(Mode.AUTO, true, true, null, false))
         assertEquals("The charging screen stays as Wear OS draws it", ChargingRotation.statusText(Mode.OFF, false, false, null, true))
     }
 
     @Test
     fun `phone shows only the commands still missing`() {
-        assertEquals(listOf(ChargingRotation.ALLOW_ROTATION_COMMAND, ChargingRotation.ALLOW_AUTO_COMMAND), ChargingRotation.missingCommands(Mode.AUTO, false, false))
-        assertEquals(listOf(ChargingRotation.ALLOW_ROTATION_COMMAND), ChargingRotation.missingCommands(Mode.LEFT, false, false))
-        assertEquals(listOf(ChargingRotation.ALLOW_AUTO_COMMAND), ChargingRotation.missingCommands(Mode.AUTO, true, false))
+        assertEquals(listOf(ChargingRotation.ALLOW_ROTATION_COMMAND, ChargingRotation.ALLOW_BACKGROUND_COMMAND), ChargingRotation.missingCommands(Mode.AUTO, false, false))
+        // Manual turns need the keep-alive too.
+        assertEquals(listOf(ChargingRotation.ALLOW_ROTATION_COMMAND, ChargingRotation.ALLOW_BACKGROUND_COMMAND), ChargingRotation.missingCommands(Mode.LEFT, false, false))
+        assertEquals(listOf(ChargingRotation.ALLOW_BACKGROUND_COMMAND), ChargingRotation.missingCommands(Mode.HALF, true, false))
+        assertEquals(listOf(ChargingRotation.ALLOW_ROTATION_COMMAND), ChargingRotation.missingCommands(Mode.AUTO, false, true))
         assertEquals(emptyList<String>(), ChargingRotation.missingCommands(Mode.OFF, false, false))
         assertEquals(emptyList<String>(), ChargingRotation.missingCommands(Mode.AUTO, null, null))
     }

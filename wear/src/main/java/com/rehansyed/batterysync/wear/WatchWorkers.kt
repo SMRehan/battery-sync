@@ -38,7 +38,9 @@ class ChargeWatchWorker(context: Context, params: WorkerParameters) : CoroutineW
         try {
             while (true) {
                 delay(60_000)
-                ChargingScreenRotation.sync(applicationContext)
+                // Keep-alive gone (killed) or the watch moved onto a stand mid-charge: start it again; otherwise just check.
+                if (ChargingScreenService.running) ChargingScreenRotation.sync(applicationContext)
+                else ChargingScreenRotation.onCharging(applicationContext)
                 WearState.reportWatch(applicationContext)
             }
         } catch (e: CancellationException) {

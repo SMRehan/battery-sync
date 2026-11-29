@@ -94,6 +94,7 @@ class PredictionEngine(
     /** Resolves earbuds predictions on connection and makes "charge before your usual use". */
     suspend fun onOtherDevices(states: List<BatteryState>, nowMs: Long) {
         for (s in states) {
+            if (com.rehansyed.batterysync.shared.HomeAssistant.isHaDevice(s.deviceId)) { slowDrain(s, nowMs); continue }
             if (s.kind != DeviceKind.EARBUDS && s.kind != DeviceKind.HEADPHONES) continue
             tracker.observe(s.deviceId, s.level, s.isCharging, nowMs, s.connected, s.timestampMs)
             if (nowMs - (budsCheckedMs[s.deviceId] ?: 0L) < 10 * 60_000L) continue
@@ -106,6 +107,23 @@ class PredictionEngine(
             if (advice != null && useAt != null) tracker.make(s.deviceId, PredictionKind.EARBUDS_BEFORE_USE, nowMs, useAt, null)
             else tracker.withdraw(s.deviceId, PredictionKind.EARBUDS_BEFORE_USE)
         }
+    }
+
+    /**
+     * Home Assistant devices (battery cameras and sensors): when the level reaches the device's own alert level, from
+     * the slope of its current discharge ([com.rehansyed.batterysync.shared.SlowDrain]), as a scored [PredictionKind.DEVICE_LOW].
+     * Re-checked at most every 30 minutes per device.
+     */
+    private suspend fun slowDrain(s: BatteryState, nowMs: Long) {
+        tracker.observe(s.deviceId, s.level, s.isCharging, nowMs, s.connected, s.timestampMs)
+        if (nowMs - (budsCheckedMs[s.deviceId] ?: 0L) < 30 * 60_000L) return
+        budsCheckedMs[s.deviceId] = nowMs
+        val target = repo.deviceSettings(s.deviceId)?.alertLevel ?: com.rehansyed.batterysync.shared.DisplayRules.DEFAULT_LOW_LEVEL
+        val points = repo.levelPoints(s.deviceId, nowMs - com.rehansyed.batterysync.shared.SlowDrain.WINDOW_MS)
+        val at = if (s.isCharging || !s.connected) null
+        else com.rehansyed.batterysync.shared.SlowDrain.reachAt(points, s.level, s.timestampMs, target, nowMs)
+        if (at != null) tracker.make(s.deviceId, PredictionKind.DEVICE_LOW, nowMs, at, target)
+        else tracker.withdraw(s.deviceId, PredictionKind.DEVICE_LOW)
     }
 
     /** High-drain alert (id 13): current rate over 20+ minutes against the learned baseline. */

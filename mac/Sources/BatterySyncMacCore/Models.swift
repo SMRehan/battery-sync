@@ -1,0 +1,117 @@
+import Foundation
+
+/// Names match `DeviceKind` in shared/.../Protocol.kt. The Android enum has no keyboard or
+/// mouse, so those export as OTHER; `minorType` keeps the finer type for the popover.
+public enum DeviceKind: String, Codable, Sendable {
+    case phone = "PHONE", watch = "WATCH", earbuds = "EARBUDS", headphones = "HEADPHONES"
+    case speaker = "SPEAKER", car = "CAR", controller = "CONTROLLER", stylus = "STYLUS", other = "OTHER"
+}
+
+/// The Mac's own battery (section 1 and the `mac.battery` JSON object).
+public struct MacBattery: Codable, Equatable, Sendable {
+    public var level: Int
+    public var charging: Bool
+    public var external: Bool
+    public var minutesToFull: Int?
+    public var minutesToEmpty: Int?
+    public var designMah: Int?
+    public var fullMah: Int?
+    public var healthPct: Double?
+    public var cycles: Int?
+    public var tempC: Double?
+    public var voltageMv: Int?
+    public var currentMa: Int?
+    public var condition: String?
+
+    public init(level: Int, charging: Bool, external: Bool, minutesToFull: Int? = nil, minutesToEmpty: Int? = nil,
+                designMah: Int? = nil, fullMah: Int? = nil, healthPct: Double? = nil, cycles: Int? = nil,
+                tempC: Double? = nil, voltageMv: Int? = nil, currentMa: Int? = nil, condition: String? = nil) {
+        self.level = level; self.charging = charging; self.external = external
+        self.minutesToFull = minutesToFull; self.minutesToEmpty = minutesToEmpty
+        self.designMah = designMah; self.fullMah = fullMah; self.healthPct = healthPct; self.cycles = cycles
+        self.tempC = tempC; self.voltageMv = voltageMv; self.currentMa = currentMa; self.condition = condition
+    }
+}
+
+/// A connected Bluetooth device with a battery. Absent values mean unknown.
+public struct BtDevice: Codable, Equatable, Sendable {
+    public var addr: String?
+    public var name: String
+    public var kind: DeviceKind
+    public var level: Int?
+    public var left: Int?
+    public var right: Int?
+    public var caseLevel: Int?
+    public var leftCharging: Bool?
+    public var rightCharging: Bool?
+    public var caseCharging: Bool?
+    public var readingAtMs: Int64
+    public var src: String
+    /// Profiler's `device_minorType` (Keyboard, Mouse, ...); popover only, not exported.
+    public var minorType: String?
+
+    public init(addr: String? = nil, name: String, kind: DeviceKind = .other, level: Int? = nil, left: Int? = nil,
+                right: Int? = nil, caseLevel: Int? = nil, leftCharging: Bool? = nil, rightCharging: Bool? = nil,
+                caseCharging: Bool? = nil, readingAtMs: Int64, src: String, minorType: String? = nil) {
+        self.addr = addr; self.name = name; self.kind = kind; self.level = level; self.left = left
+        self.right = right; self.caseLevel = caseLevel; self.leftCharging = leftCharging
+        self.rightCharging = rightCharging; self.caseCharging = caseCharging
+        self.readingAtMs = readingAtMs; self.src = src; self.minorType = minorType
+    }
+
+    /// The part levels that exist, for the popover.
+    public var hasParts: Bool { left != nil || right != nil || caseLevel != nil }
+
+    enum CodingKeys: String, CodingKey {
+        case addr, name, kind, level, left, right
+        case caseLevel = "case"
+        case leftCharging, rightCharging, caseCharging, readingAtMs, src
+    }
+    // minorType is deliberately not coded.
+}
+
+public struct MacIdentity: Equatable, Sendable {
+    public var id: String
+    public var name: String
+    public var model: String
+    public init(id: String, name: String, model: String) { self.id = id; self.name = name; self.model = model }
+}
+
+/// The JSON v1 document of section 4.
+public struct SnapshotDocument: Codable, Equatable, Sendable {
+    public struct Mac: Codable, Equatable, Sendable {
+        public var id: String
+        public var name: String
+        public var model: String?
+        public var battery: MacBattery?
+    }
+    public var v: Int = 1
+    public var mac: Mac
+    public var devices: [BtDevice]
+
+    public init(identity: MacIdentity, battery: MacBattery?, devices: [BtDevice]) {
+        mac = Mac(id: identity.id, name: identity.name, model: identity.model.isEmpty ? nil : identity.model, battery: battery)
+        self.devices = devices
+    }
+
+    public func jsonData() throws -> Data {
+        let enc = JSONEncoder()
+        enc.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+        return try enc.encode(self)
+    }
+
+    public func prettyJSON() throws -> String {
+        let enc = JSONEncoder()
+        enc.outputFormatting = [.sortedKeys, .withoutEscapingSlashes, .prettyPrinted]
+        return String(decoding: try enc.encode(self), as: UTF8.self)
+    }
+}
+
+/// Bluetooth addresses as `AA:BB:CC:DD:EE:FF`; nil when the input is not 6 bytes.
+public func normalizeAddress(_ raw: String?) -> String? {
+    guard let raw else { return nil }
+    let hex = raw.uppercased().filter { $0.isHexDigit }
+    guard hex.count == 12 else { return nil }
+    let chars = Array(hex)
+    return stride(from: 0, to: 12, by: 2).map { String(chars[$0..<$0 + 2]) }.joined(separator: ":")
+}

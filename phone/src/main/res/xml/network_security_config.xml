@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Home Assistant on a home network or a tailnet is often plain http (http://homeassistant.local:8123) or https with the
+  user's own certificate authority. Android can't scope cleartext to private addresses, so the app does: the address
+  check (shared HomeAssistant.checkUrl) refuses http for any host that isn't local, private or Tailscale, and the
+  GitHub update check only ever uses https. Certificates the user installed are trusted for their own Home Assistant.
+-->
+<network-security-config xmlns:tools="http://schemas.android.com/tools">
+    <base-config cleartextTrafficPermitted="true" tools:ignore="InsecureBaseConfiguration">
+        <trust-anchors>
+            <certificates src="system" />
+            <certificates src="user" tools:ignore="AcceptsUserCertificates" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>

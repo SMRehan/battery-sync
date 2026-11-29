@@ -14,7 +14,7 @@ import android.widget.TextView
 import com.rehansyed.batterysync.shared.BatteryState
 import com.rehansyed.batterysync.shared.ChargeState
 import com.rehansyed.batterysync.shared.DeviceKind
-import com.rehansyed.batterysync.shared.WidgetRows
+import com.rehansyed.batterysync.shared.EarbudsMode
 import kotlinx.coroutines.runBlocking
 import java.util.Locale
 
@@ -23,7 +23,7 @@ import java.util.Locale
  * placing them on a launcher.
  *
  *   adb shell am start -n com.rehansyed.batterysync/.widget.WidgetPreviewActivity \
- *       --es kinds one,small,pair,row,hero --ez night true --ef font 1.0 --es data demo|worst|one|real --ez rtl true
+ *       --es kinds one,small,pair,row,hero --ez night true --ef font 1.0 --es data demo|worst|one|real --ez rtl true --es earbuds combined|split
  */
 class WidgetPreviewActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -54,7 +54,8 @@ class WidgetPreviewActivity : Activity() {
         }
         val ctx = createConfigurationContext(cfg)
         val now = System.currentTimeMillis()
-        val rows = if (data == "real") runBlocking { WidgetUpdater.loadRows(ctx, now) } else WidgetRows.build(sample(data, now), now)
+        val states = if (data == "real") runBlocking { WidgetUpdater.loadStates(ctx, now) } else sample(data, now)
+        val mode = EarbudsMode.parse(intent.getStringExtra("earbuds"))
 
         val back = if (Build.VERSION.SDK_INT >= 31) ctx.getColor(if (night) android.R.color.system_accent1_800 else android.R.color.system_accent1_200)
         else if (night) Color.parseColor("#263500") else Color.parseColor("#C3C9AE")
@@ -76,7 +77,7 @@ class WidgetPreviewActivity : Activity() {
             val (w, h) = sizes.getValue(name)
             column.addView(TextView(ctx).apply { text = "$name  ${w}x$h dp"; setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f); setTextColor(if (night) Color.WHITE else Color.BLACK) })
             val frame = FrameLayout(ctx)
-            val rv = WidgetRenderer.render(ctx, kind, rows, widthDp = w, now = now, forceRowPills = ((w - 10) / 110).coerceIn(1, 4))
+            val rv = WidgetRenderer.render(ctx, kind, states, mode = mode, widthDp = w, now = now, forceRowPills = ((w - 10) / 110).coerceIn(1, 4))
             // Android 12+ responsive views: pick the entry for this size, as the launcher would.
             frame.addView(rv.apply(ctx, frame))
             column.addView(frame, LinearLayout.LayoutParams(px(w), px(h)).apply { bottomMargin = px(8) })

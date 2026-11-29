@@ -7,6 +7,7 @@ mix of a battery-health app, a phone-battery watch complication and an accessory
 - Phone: level, charging state, charge and drain history, battery health estimate, time-to-full and time-to-empty predictions.
 - Accessories: earbuds (left, right and case), headphones, stylus, controllers and other Bluetooth devices that report a level.
 - Watch: the same batteries in the app and tile, and complications (phone battery, lowest accessory) for any watch face.
+- Home Assistant: batteries your Home Assistant knows about (a battery doorbell, cameras, sensors), with history and alerts.
 - Alerts when something is low or a device has been disconnected for a while.
 - Material You colours, light and dark, large text and right-to-left layouts.
 
@@ -14,7 +15,8 @@ mix of a battery-health app, a phone-battery watch complication and an accessory
 
 | | `play` | `sideload` |
 |---|---|---|
-| Network | none (no `INTERNET` permission) | checks GitHub Releases once a day for a newer build |
+| Features | everything, including Home Assistant | the same |
+| Network | only your own Home Assistant, if you set it up | your own Home Assistant, and GitHub Releases for the update check |
 | Updates | through Google Play | download from the release; "Send to watch" appears only when the watch reports an older build |
 | Application id | `com.rehansyed.batterysync` | `com.rehansyed.batterysync` |
 
@@ -71,23 +73,36 @@ app, **Settings → Watch → Charging screen** chooses how the watch turns its 
 watch's accelerometer on the charger and turns the screen upright (lying flat, nothing turns), and **Left 90°**, **180°**
 and **Right 90°** override it. The display turns back the moment the watch comes off its charger.
 
-Wear OS has no screen for the permissions this needs, so grant them once from a computer with the watch on adb (both
-survive updates; the phone shows whichever are still missing):
+Two one-time permissions (both survive updates; the phone shows whichever are still missing). Changing the rotation:
+open battery-sync on the watch and tap **Charging screen turns**, which opens Wear OS's "Modify system settings?" screen.
+Any turn also needs battery optimisation off for the watch app, which Wear OS has no screen for. From a computer with
+the watch on adb (the first line is the fallback for the tap):
 
 ```bash
 adb -s <watch-serial> shell appops set com.rehansyed.batterysync WRITE_SETTINGS allow
 adb -s <watch-serial> shell dumpsys deviceidle whitelist +com.rehansyed.batterysync
 ```
 
-The first lets the watch app change the display rotation. The second, needed for Auto only, turns battery optimisation
-off for the watch app: Android gives an app in the background no accelerometer readings, so the watch reads it in a
-foreground service of a few seconds, which a background job may start only for an app exempt from battery optimisation.
-Android only accepts the first command once the watch runs a build that declares the permission.
+The first lets the watch app change the display rotation. The second turns battery optimisation off for the watch app,
+so it may start the foreground service that holds it awake while the screen is turned: Android holds power broadcasts
+back from a cached app until it is next active, so without the service the watch would hear the unplug late and stay
+turned on the wrist. The service also reads the accelerometer for Auto (a background app gets no motion sensor events).
+Without the second grant nothing turns. Android only accepts the first command once the watch runs a build that
+declares the permission.
+
+## Home Assistant
+
+Settings → Data source → Home Assistant: enter your Home Assistant address (local, Tailscale or Nabu Casa) and a
+long-lived access token, test the connection, then tick the battery sensors to show (for example a Reolink battery
+doorbell). They appear under Other devices, marked "From Home Assistant", with history kept at Home Assistant's own
+times, a low-battery alert and a "when to charge" prediction. battery-sync reads them every 15 minutes and when the
+app opens. Setup, what is read and how the token is kept: [`docs/home-assistant.md`](docs/home-assistant.md).
 
 ## Privacy
 
-Everything stays on your devices. The `play` build has no network access at all. The `sideload` build only asks
-GitHub Releases whether a newer version exists; it sends nothing about you or your devices. No analytics, no ads, no accounts.
+Everything stays on your devices. Both builds talk to your own Home Assistant only if you set it up; the token stays
+on the phone, encrypted with a Keystore key, and is never backed up. The `sideload` build also asks GitHub Releases
+whether a newer version exists; it sends nothing about you or your devices. No analytics, no ads, no accounts.
 
 ## Design
 

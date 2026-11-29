@@ -14,6 +14,7 @@ import com.google.android.gms.wearable.Wearable
 import com.rehansyed.batterysync.shared.BatteryState
 import com.rehansyed.batterysync.shared.ChargeState
 import com.rehansyed.batterysync.shared.DeviceKind
+import com.rehansyed.batterysync.shared.DeviceNaming
 import com.rehansyed.batterysync.shared.Protocol
 import com.rehansyed.batterysync.shared.ReadingStoreRule
 import com.rehansyed.batterysync.wear.complication.CombinedComplicationService
@@ -68,9 +69,11 @@ object WearState {
         }
         val bm = c.getSystemService(BatteryManager::class.java)
         val currentUa = bm.getLongProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW).takeIf { it != Long.MIN_VALUE && it != 0L }
+        val names = watchNames(c)
         return BatteryState(
             deviceId = "watch",
-            name = Build.MODEL,
+            name = names.name,
+            model = names.model,
             kind = DeviceKind.WATCH,
             level = (raw * 100f / scale).roundToInt(),
             chargeState = status,
@@ -85,6 +88,19 @@ object WearState {
             chargingAutoAllowed = ChargingScreenRotation.autoAllowed(c),
             chargingTurns = ChargingScreenRotation.appliedTurns(c),
         )
+    }
+
+    /**
+     * The watch's own name as the title (Settings.Global device_name, else the Bluetooth adapter name when the app may read it,
+     * else the model) and its model as the secondary line ([DeviceNaming.friendlyWatchModel] of Build.MODEL).
+     */
+    fun watchNames(c: Context): DeviceNaming.Names {
+        val model = DeviceNaming.friendlyWatchModel(Build.MODEL)
+        val own = runCatching { android.provider.Settings.Global.getString(c.contentResolver, "device_name") }.getOrNull()
+            ?: runCatching { android.provider.Settings.Secure.getString(c.contentResolver, "bluetooth_name") }.getOrNull()
+        // A device name that is just the model ("Pixel Watch 2") is no alias: the friendly model is the title then.
+        val alias = own?.takeUnless { DeviceNaming.sameText(it, Build.MODEL) || DeviceNaming.sameText(it, model) }
+        return DeviceNaming.resolve(alias = alias, systemName = model)
     }
 
     /** This watch app's version code (reported so the phone knows when to offer an update). */

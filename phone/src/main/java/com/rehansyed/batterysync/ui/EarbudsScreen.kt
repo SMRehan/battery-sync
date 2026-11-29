@@ -29,8 +29,10 @@ import com.rehansyed.batterysync.data.DeviceSettings
 import com.rehansyed.batterysync.shared.AccessoryHealth
 import com.rehansyed.batterysync.shared.BatteryState
 import com.rehansyed.batterysync.shared.BudPart
+import com.rehansyed.batterysync.shared.BudsPartFill
 import com.rehansyed.batterysync.shared.BudsText
 import com.rehansyed.batterysync.shared.DisplayRules
+import com.rehansyed.batterysync.shared.PartFill
 import com.rehansyed.batterysync.ui.theme.BatteryType
 import com.rehansyed.batterysync.ui.theme.DeviceRowShape
 import com.rehansyed.batterysync.ui.theme.LocalBatteryColors
@@ -38,7 +40,7 @@ import com.rehansyed.batterysync.ui.theme.roles
 import kotlinx.coroutines.launch
 
 /** One part of the earbuds (left, right, both, case) as a fill pill; [detail] is a second line ("2h ago, last 64%"). */
-internal data class Part(val label: String, val level: Int?, val icon: Int, val detail: String? = null)
+internal data class Part(val label: String, val level: Int?, val icon: Int, val detail: String? = null, val stripes: Boolean = false)
 
 /**
  * Left and right merge into one pill (the lower level) by the Pixel rule in [DisplayRules.mergeBuds].
@@ -51,22 +53,33 @@ internal fun budParts(s: BatteryState, now: Long): List<Part> {
     val r = BudsText.level(s, BudPart.RIGHT)
     val parts = mutableListOf<Part>()
     if (l != null && r != null) {
-        if (DisplayRules.mergeBuds(l, r, s.isCharging, s.isCharging)) parts += Part("Earbuds", minOf(l, r), R.drawable.ic_bs_buds)
-        else { parts += Part("Left", l, R.drawable.ic_bs_budl); parts += Part("Right", r, R.drawable.ic_bs_budr) }
+        // Each bud's own charging flag (not the device's, which is unknown for Fast Pair readings) decides the merge and the stripes.
+        if (DisplayRules.mergeBuds(l, r, BudsPartFill.charging(s, BudPart.LEFT, now), BudsPartFill.charging(s, BudPart.RIGHT, now))) {
+            parts += Part("Earbuds", minOf(l, r), R.drawable.ic_bs_buds, stripes = BudsPartFill.merged(s, minOf(l, r), now) == PartFill.CHARGING_STRIPES)
+        } else {
+            parts += Part("Left", l, R.drawable.ic_bs_budl, stripes = stripes(s, BudPart.LEFT, now))
+            parts += Part("Right", r, R.drawable.ic_bs_budr, stripes = stripes(s, BudPart.RIGHT, now))
+        }
     } else if (BudsText.hasBudHistory(s)) {
-        parts += Part("Left", l, R.drawable.ic_bs_budl, if (l == null) BudsText.lastSeenDetail(s, BudPart.LEFT, now) else null)
-        parts += Part("Right", r, R.drawable.ic_bs_budr, if (r == null) BudsText.lastSeenDetail(s, BudPart.RIGHT, now) else null)
+        parts += Part("Left", l, R.drawable.ic_bs_budl, if (l == null) BudsText.lastSeenDetail(s, BudPart.LEFT, now) else null, stripes(s, BudPart.LEFT, now))
+        parts += Part("Right", r, R.drawable.ic_bs_budr, if (r == null) BudsText.lastSeenDetail(s, BudPart.RIGHT, now) else null, stripes(s, BudPart.RIGHT, now))
     }
-    BudsText.level(s, BudPart.CASE)?.let { parts += Part("Case", it, R.drawable.ic_bs_case) }
+    BudsText.level(s, BudPart.CASE)?.let { parts += Part("Case", it, R.drawable.ic_bs_case, stripes = stripes(s, BudPart.CASE, now)) }
     return parts
 }
+
+/** The part's own charging flag, live reading and level decide the stripes ([BudsPartFill]). */
+private fun stripes(s: BatteryState, part: BudPart, now: Long): Boolean = BudsPartFill.of(s, part, now) == PartFill.CHARGING_STRIPES
 
 @Composable
 private fun PartPill(p: Part, s: BatteryState, now: Long) {
     val level = p.level
-    val roles = LocalBatteryColors.current.roles(DisplayRules.family(s.copy(level = level ?: s.level), now.takeIf { level != null } ?: Long.MAX_VALUE))
+    val family = DisplayRules.family(s.copy(level = level ?: s.level), now.takeIf { level != null } ?: Long.MAX_VALUE)
+    // A charging part is never "low", as in the Devices row.
+    val roles = LocalBatteryColors.current.roles(if (p.stripes && family == DisplayRules.Family.LOW) DisplayRules.Family.ACCESSORY else family)
     FillBox(level ?: 0, roles, DeviceRowShape, Modifier.fillMaxWidth().heightIn(min = 56.dp)
-        .clearAndSetSemantics { contentDescription = if (level != null) "${p.label} $level%" else "${p.label}, not seen" + (p.detail?.let { ", $it" } ?: "") }) {
+        .clearAndSetSemantics { contentDescription = if (level != null) "${p.label} $level%" else "${p.label}, not seen" + (p.detail?.let { ", $it" } ?: "") },
+        stripes = p.stripes) {
         Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             Icon(painterResource(p.icon), null, tint = roles.content)
@@ -81,7 +94,7 @@ private fun PartPill(p: Part, s: BatteryState, now: Long) {
 
 /** Earbuds: left, right and case, health against rated life, what is coming up, settings. */
 @Composable
-fun EarbudsScreen(vm: AppViewModel, deviceId: String, onBack: () -> Unit) {
+fun EarbudsScreen(vm: AppViewModel, deviceId: String, onBack: () -> Unit, nav: DeviceNav = DeviceNav()) {
     RefreshOnOpen()
     val devices by vm.devices.collectAsState()
     val now by vm.now.collectAsState()
@@ -93,19 +106,25 @@ fun EarbudsScreen(vm: AppViewModel, deviceId: String, onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
     var sheet by remember { mutableStateOf(false) }
     val parts = budParts(s, now)
+    // The user's value, else the model's built-in spec.
+    val rated = remember(s.name, s.model, entity?.ratedHours) { com.rehansyed.batterysync.shared.RatedLifeTable.resolve(com.rehansyed.batterysync.shared.DeviceNaming.ratedLifeName(s.name, s.model), entity?.ratedHours) }
     // Placeholder until the prediction track record exists: "Learning: N more days".
     val daysSeen = points.firstOrNull()?.let { ((now - it.timestampMs) / (24 * 3_600_000L)).toInt() } ?: 0
     val learning = "Learning: ${(7 - daysSeen).coerceAtLeast(1)} more days"
 
     LazyColumn(contentPadding = deviceScreenPadding, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item { DeviceHero(s, now) }
-        item { SourceNote(com.rehansyed.batterysync.shared.ReadingSource.BLUETOOTH, "Bluetooth level only.", "No health or temperature from the device; history is built from the levels battery-sync sees.") }
+        item { DeviceSourceNotes(s) }
         if (parts.isNotEmpty()) items(parts.size) { PartPill(parts[it], s, now) }
+        item { DeviceHistoryCard(deviceId, s.name) { nav.onHistory(deviceId) } }
+        item { DeviceSection("Charges") }
+        item { DeviceChargesSection(s, nav, s.timestampMs) }
         item { DeviceSection("Coming up") }
         item { PredictionRow(R.drawable.ic_bs_clock, s.nextPrediction ?: "No prediction yet", null, learning) }
         item { DeviceSection("Health") }
-        item { AccessoryHealthCard(points, entity?.ratedHours, entity?.designCapacityMah) { sheet = true } }
-        item { CycleChart(remember(points) { AccessoryHealth().cycles(points) }, entity?.ratedHours, "Listening time per full charge") }
+        item { AccessoryHealthCard(points, rated.earbudHours, entity?.designCapacityMah) { sheet = true } }
+        item { CycleChart(remember(points) { AccessoryHealth().cycles(points) }, rated.earbudHours, "Listening time per full charge") }
+        item { BudsPartHealthSection(vm, deviceId, com.rehansyed.batterysync.shared.DeviceNaming.ratedLifeName(s.name, s.model), entity?.ratedHours) { sheet = true } }
         item { DeviceSection("Last 7 days") }
         item { WeekLows(week) }
         item { DeviceSection("On this phone") }
@@ -117,10 +136,11 @@ fun EarbudsScreen(vm: AppViewModel, deviceId: String, onBack: () -> Unit) {
         }
     }
     if (sheet) RatedLifeSheet(
-        deviceName = s.name, ratedHours = entity?.ratedHours, designMah = entity?.designCapacityMah,
+        deviceName = s.name, ratedHours = rated.earbudHours, specHours = rated.specEarbudHours, designMah = entity?.designCapacityMah,
         onSave = { hours, mah ->
             scope.launch {
-                DeviceSettings.get(context).setRatedHours(deviceId, hours)
+                // Saving the spec's own figure keeps following the spec instead of storing it as the user's value.
+                DeviceSettings.get(context).setRatedHours(deviceId, hours.takeIf { it != rated.specEarbudHours })
                 DeviceSettings.get(context).setDesignCapacityMah(deviceId, mah)
             }
             sheet = false

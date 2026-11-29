@@ -23,13 +23,19 @@ import com.rehansyed.batterysync.R
 import com.rehansyed.batterysync.data.SettingsStore
 import com.rehansyed.batterysync.shared.Protocol
 import com.rehansyed.batterysync.shared.SigningCheck
+import com.rehansyed.batterysync.shared.UpdateProgress
 import com.rehansyed.batterysync.shared.UpdateRules
+import com.rehansyed.batterysync.shared.UpdateStatusMessage
 import com.rehansyed.batterysync.shared.UpdateStatusText
+import com.rehansyed.batterysync.shared.WatchSendFlow
+import com.rehansyed.batterysync.shared.WatchUpdateAccept
 import com.rehansyed.batterysync.ui.MainActivity
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -71,6 +77,59 @@ object AppUpdates {
 
     /** Last "Send to watch" outcome as a sentence for the card, or null. */
     val sendStatus: StateFlow<String?> = sendState
+
+    private val flowState = MutableStateFlow<WatchSendFlow.State?>(null)
+
+    /**
+     * Where the running or just-finished "Send to watch" is ([WatchSendFlow]): download, send percent, the
+     * watch's own status messages, installed or failed. Null when none runs; cleared a few seconds after
+     * "installed". The banner renders it.
+     */
+    val watchFlow: StateFlow<WatchSendFlow.State?> = flowState
+
+    private val flowLock = Any()
+    private var dismissJob: kotlinx.coroutines.Job? = null
+
+    private fun flowStart(versionName: String, code: Long) {
+        synchronized(flowLock) { flowState.value = WatchSendFlow.start(versionName, code, System.currentTimeMillis()) }
+        dismissJob?.cancel()
+        // The clock for the "no status from the watch" rule; also the auto-dismiss of "Watch updated to X".
+        dismissJob = scope.launch {
+            while (isActive) {
+                delay(5_000)
+                val s = flowEvent(WatchSendFlow.Event.Tick) ?: break
+                if (s.stage == WatchSendFlow.Stage.FAILED) break
+                if (s.stage == WatchSendFlow.Stage.INSTALLED) {
+                    delay(WatchSendFlow.DONE_SHOW_MS)
+                    synchronized(flowLock) { if (flowState.value?.stage == WatchSendFlow.Stage.INSTALLED) flowState.value = null }
+                    break
+                }
+            }
+        }
+    }
+
+    /** Feeds [e] to the flow; no-op (null) when none runs. Returns the new state. */
+    private fun flowEvent(e: WatchSendFlow.Event): WatchSendFlow.State? = synchronized(flowLock) {
+        val cur = flowState.value ?: return null
+        val next = WatchSendFlow.reduce(cur, e, System.currentTimeMillis())
+        if (next != cur) flowState.value = next
+        next
+    }
+
+    /** The watch's status message (called by the phone's listener service). Ignored when no send runs here. */
+    fun onWatchStatus(payload: ByteArray) {
+        val m = UpdateStatusMessage.decode(payload) ?: return
+        Log.i(TAG, "watch status ${m.stage} code=${m.code} reason=${m.reason}")
+        val s = flowEvent(WatchSendFlow.Event.Status(m))
+        if (s?.stage == WatchSendFlow.Stage.INSTALLED) dismissAfterDone()
+    }
+
+    private fun dismissAfterDone() {
+        scope.launch {
+            delay(WatchSendFlow.DONE_SHOW_MS)
+            synchronized(flowLock) { if (flowState.value?.stage == WatchSendFlow.Stage.INSTALLED) flowState.value = null }
+        }
+    }
 
     private val phoneState = MutableStateFlow<String?>(null)
 
@@ -214,6 +273,7 @@ object AppUpdates {
         val apk = File(c.cacheDir, "phone-update.apk")
         try {
             withContext(Dispatchers.IO) { download(url, apk) }
+            phoneState.value = "Installing…" // the banner leaves its download percent here
             @Suppress("DEPRECATION")
             val info = c.packageManager.getPackageArchiveInfo(apk.path, PackageManager.GET_SIGNING_CERTIFICATES)
             if (!UpdateRules.isExpectedArchive(info?.packageName, info?.longVersionCode, c.packageName, code)) {
@@ -317,6 +377,9 @@ object AppUpdates {
                 items.release()
             }
         }.onFailure { Log.i(TAG, "watch version not read: ${it.message}") }.getOrNull()
+        // A watch that now runs the target version is the surest "installed", even if its status message was lost.
+        val s = flowEvent(WatchSendFlow.Event.WatchVersion(watchState.value?.code))
+        if (s?.stage == WatchSendFlow.Stage.INSTALLED) dismissAfterDone()
     }
 
     /**
@@ -328,62 +391,151 @@ object AppUpdates {
         val code = release.watchCode
         if (url == null || code == null) { sendState.value = "This release has no watch app."; return }
         sendState.value = "Downloading the watch app…"
+        sendFailure = null
+        flowStart(release.versionName, code)
         val apk = File(c.cacheDir, "watch-update.apk")
         try {
-            withContext(Dispatchers.IO) { download(url, apk) }
+            withContext(Dispatchers.IO) { download(url, apk) { p -> flowEvent(WatchSendFlow.Event.Downloading(p)) } }
             @Suppress("DEPRECATION")
             val info = c.packageManager.getPackageArchiveInfo(apk.path, 0)
             if (!UpdateRules.isExpectedArchive(info?.packageName, info?.longVersionCode, c.packageName, code)) {
                 sendState.value = "The downloaded file isn't battery-sync $code. Nothing was sent."
+                flowEvent(WatchSendFlow.Event.SendFailed("the download is not battery-sync $code"))
                 return
             }
             val sent = pushToWatches(c, apk, code, release.versionName)
             sendState.value = if (sent > 0) "Sent. The watch installs it now. If it asks, tap the notification on the watch."
             else "Couldn't send to the watch. Try again."
+            if (sent <= 0) flowEvent(WatchSendFlow.Event.SendFailed(sendFailure ?: "couldn't send to the watch"))
         } catch (e: Exception) {
             Log.i(TAG, "send failed: ${e.message}")
             sendState.value = "Download failed. Check the connection and try again."
+            flowEvent(WatchSendFlow.Event.SendFailed("download failed, check the connection"))
         } finally {
             apk.delete()
         }
     }
 
-    /** Opens a channel to every reachable battery-sync watch and sends [apk]; returns how many got it. */
-    suspend fun pushToWatches(c: Context, apk: File, code: Long, versionName: String): Int {
-            val nodes = withTimeout(20_000) {
-                Wearable.getCapabilityClient(c).getCapability(Protocol.CAPABILITY_WEAR, CapabilityClient.FILTER_REACHABLE).await().nodes
-            }
-            if (nodes.isEmpty()) { sendState.value = "No watch with battery-sync is connected."; return 0 }
-            sendState.value = "Sending to the watch…"
-            val channels = Wearable.getChannelClient(c)
-            var sent = 0
-            for (node in nodes) {
-                runCatching {
-                    val channel = withTimeout(20_000) { channels.openChannel(node.id, "/bs/update-apk/$code/${versionName}").await() }
-                    val closed = CompletableDeferred<Int>()
-                    val callback = object : ChannelClient.ChannelCallback() {
-                        override fun onChannelClosed(ch: ChannelClient.Channel, reason: Int, errorCode: Int) {
-                            if (ch.path == channel.path && ch.nodeId == channel.nodeId) closed.complete(reason)
-                        }
+    /** Why the last [pushToWatches] failed, as a short phrase for the banner (null when it did not). */
+    @Volatile private var sendFailure: String? = null
 
-                        override fun onOutputClosed(ch: ChannelClient.Channel, reason: Int, errorCode: Int) {
-                            if (ch.path == channel.path && ch.nodeId == channel.nodeId) closed.complete(reason)
-                        }
+    private const val STALL_MS = 30_000L
+
+    private fun sha256Hex(f: File): String {
+        val md = MessageDigest.getInstance("SHA-256")
+        f.inputStream().use { input ->
+            val buf = ByteArray(64 * 1024)
+            while (true) { val n = input.read(buf); if (n < 0) break; md.update(buf, 0, n) }
+        }
+        return SigningCheck.digestHex(md.digest())
+    }
+
+    /**
+     * Opens a channel to every reachable battery-sync watch and sends [apk]; returns how many got it.
+     *
+     * Stream versus sendFile. When the app is on screen the file is written through
+     * ChannelClient.getOutputStream in 64 KB chunks, so the bytes written give a real percent ([WatchSendFlow]).
+     * Channel contract (Play services docs for ChannelClient): sendFile "is equivalent to calling
+     * getOutputStream, reading from a file and writing into the OutputStream", and receiveFile "is equivalent to
+     * calling getInputStream and writing to a file"; so the watch's receiveFile reads a stream written here
+     * until we close the output stream, then onInputClosed(CLOSE_REASON_NORMAL) fires there. Closing the stream
+     * is therefore what ends the file; on any failure the channel is closed instead (abnormal close), never the
+     * stream, so a partial file is never read as complete. getOutputStream and sendFile are exclusive per channel,
+     * so a fallback opens a second channel on the same path.
+     * Fallback to sendFile (Play services moves the bytes itself, so it survives this process being frozen,
+     * but gives no percent) when: the app is not on screen at the start, the app leaves the screen mid-stream,
+     * a write stalls for 30 s, or the stream throws. The length and sha256 of the file are announced in the
+     * channel path so the watch can verify what it got.
+     */
+    suspend fun pushToWatches(c: Context, apk: File, code: Long, versionName: String): Int {
+        val nodes = withTimeout(20_000) {
+            Wearable.getCapabilityClient(c).getCapability(Protocol.CAPABILITY_WEAR, CapabilityClient.FILTER_REACHABLE).await().nodes
+        }
+        if (nodes.isEmpty()) { sendState.value = "No watch with battery-sync is connected."; sendFailure = "no watch with battery-sync is connected"; return 0 }
+        sendState.value = "Sending to the watch…"
+        val length = apk.length()
+        val path = WatchUpdateAccept.path(code, versionName, length, withContext(Dispatchers.IO) { sha256Hex(apk) })
+        val channels = Wearable.getChannelClient(c)
+        var sent = 0
+        for (node in nodes) {
+            var done = false
+            if (appOpen) {
+                runCatching {
+                    withChannel(c, node.id, path) { channel, closed ->
+                        sendStream(channels, channel, apk, length)
+                        awaitClosed(closed)
                     }
-                    channels.registerChannelCallback(channel, callback).await()
-                    try {
+                    done = true
+                }.onFailure { Log.i(TAG, "stream to ${node.displayName} failed, falling back to sendFile: ${it.message}") }
+                if (!done) delay(1_000) // let the watch see the abnormal close before a second channel opens
+            }
+            if (!done) {
+                runCatching {
+                    withChannel(c, node.id, path) { channel, closed ->
                         // Play services moves the bytes itself, so the watch app may be frozen meanwhile.
                         channels.sendFile(channel, Uri.fromFile(apk)).await()
-                        val reason = withTimeout(SEND_TIMEOUT_MS) { closed.await() }
-                        check(reason == ChannelClient.ChannelCallback.CLOSE_REASON_NORMAL) { "channel closed, reason $reason" }
-                        sent++
-                    } finally {
-                        runCatching { channels.unregisterChannelCallback(channel, callback) }
-                        runCatching { channels.close(channel) }
+                        awaitClosed(closed)
                     }
-                }.onFailure { Log.i(TAG, "send to ${node.displayName} failed: ${it.message}") }
+                    done = true
+                }.onFailure { Log.i(TAG, "send to ${node.displayName} failed: ${it.message}"); sendFailure = "the transfer to the watch broke" }
             }
+            if (done) { sent++; flowEvent(WatchSendFlow.Event.ChannelClosed) }
+        }
         return sent
+    }
+
+    private suspend fun awaitClosed(closed: CompletableDeferred<Int>) {
+        val reason = withTimeout(SEND_TIMEOUT_MS) { closed.await() }
+        check(reason == ChannelClient.ChannelCallback.CLOSE_REASON_NORMAL) { "channel closed, reason $reason" }
+    }
+
+    /** Opens a channel to [nodeId] at [path], runs [block] with a deferred that completes when it closes, then always closes it. */
+    private suspend fun withChannel(c: Context, nodeId: String, path: String, block: suspend (ChannelClient.Channel, CompletableDeferred<Int>) -> Unit) {
+        val channels = Wearable.getChannelClient(c)
+        val channel = withTimeout(20_000) { channels.openChannel(nodeId, path).await() }
+        val closed = CompletableDeferred<Int>()
+        val callback = object : ChannelClient.ChannelCallback() {
+            override fun onChannelClosed(ch: ChannelClient.Channel, reason: Int, errorCode: Int) {
+                if (ch.path == channel.path && ch.nodeId == channel.nodeId) closed.complete(reason)
+            }
+
+            override fun onOutputClosed(ch: ChannelClient.Channel, reason: Int, errorCode: Int) {
+                if (ch.path == channel.path && ch.nodeId == channel.nodeId) closed.complete(reason)
+            }
+        }
+        channels.registerChannelCallback(channel, callback).await()
+        try {
+            block(channel, closed)
+        } finally {
+            runCatching { channels.unregisterChannelCallback(channel, callback) }
+            runCatching { channels.close(channel) }
+        }
+    }
+
+    /** Writes [apk] to [channel]'s output stream in 64 KB chunks, publishing the percent; throws on a stall, a leave or an I/O error. */
+    private suspend fun sendStream(channels: ChannelClient, channel: ChannelClient.Channel, apk: File, total: Long) {
+        val out = channels.getOutputStream(channel).await()
+        val tracker = UpdateProgress.Tracker(total)
+        val lastWriteMs = java.util.concurrent.atomic.AtomicLong(System.currentTimeMillis())
+        val watchdog = scope.launch {
+            while (isActive) {
+                delay(5_000)
+                if (System.currentTimeMillis() - lastWriteMs.get() > STALL_MS) { runCatching { channels.close(channel) }; break }
+            }
+        }
+        flowEvent(WatchSendFlow.Event.Sending(0))
+        try {
+            withContext(Dispatchers.IO) {
+                apk.inputStream().use { input ->
+                    UpdateProgress.copy(input, out, isCancelled = { !appOpen }, onBytes = { done ->
+                        lastWriteMs.set(System.currentTimeMillis())
+                        tracker.update(done)?.let { flowEvent(WatchSendFlow.Event.Sending(it)) }
+                    })
+                }
+            }
+        } finally {
+            watchdog.cancel()
+        }
     }
 
     private fun parse(json: String): UpdateRules.Release? = runCatching {
@@ -425,7 +577,7 @@ object AppUpdates {
      * redirects are followed by hand so every hop is checked against [UpdateRules.isAllowedDownloadUrl],
      * and the file may not exceed [UpdateRules.MAX_DOWNLOAD_BYTES]. Leaves nothing behind on failure.
      */
-    private fun download(url: String, to: File) {
+    private fun download(url: String, to: File, onPercent: (Int) -> Unit = {}) {
         try {
             var next = url
             repeat(5) {
@@ -453,7 +605,7 @@ object AppUpdates {
                                 if (n < 0) break
                                 total += n
                                 if (total > UpdateRules.MAX_DOWNLOAD_BYTES) error("too large")
-                                if (size > 0) progressState.value = (total * 100 / size).toInt().coerceIn(0, 100)
+                                UpdateProgress.percent(total, size)?.let { progressState.value = it; onPercent(it) }
                                 out.write(buf, 0, n)
                             }
                         }

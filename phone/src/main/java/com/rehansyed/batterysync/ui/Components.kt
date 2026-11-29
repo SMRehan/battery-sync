@@ -69,6 +69,7 @@ fun iconFor(kind: DeviceKind, connected: Boolean = true): Int = when (kind) {
     DeviceKind.CONTROLLER -> R.drawable.ic_bs_controller
     DeviceKind.STYLUS -> R.drawable.ic_bs_stylus
     DeviceKind.OTHER -> R.drawable.ic_bs_bluetooth
+    DeviceKind.LAPTOP -> R.drawable.ic_bs_laptop
 }
 
 /** Device icon with its state badge (DESIGN.md "State lives in the icon"). */
@@ -82,7 +83,8 @@ fun StateIcon(state: BatteryState, nowMs: Long, tint: Color, surface: Color, siz
         else -> null
     }
     Box(Modifier.size(size.dp)) {
-        Icon(painterResource(iconFor(state.kind, !stale)), contentDescription = null, tint = tint, modifier = Modifier.size(size.dp))
+        val icon = if (state.kind == DeviceKind.OTHER && com.rehansyed.batterysync.shared.HomeAssistant.isHaDevice(state.deviceId)) R.drawable.ic_bs_home else iconFor(state.kind, !stale)
+        Icon(painterResource(icon), contentDescription = null, tint = tint, modifier = Modifier.size(size.dp))
         if (badge != null) {
             val b = (size * 0.58f).dp
             Box(
@@ -135,6 +137,8 @@ fun fullPhrase(s: BatteryState, nowMs: Long): String? {
 }
 
 fun statusLine(s: BatteryState, nowMs: Long): String {
+    // Home Assistant devices have no link of their own: only the age of Home Assistant's reading.
+    if (com.rehansyed.batterysync.shared.HomeAssistant.isHaDevice(s.deviceId)) return com.rehansyed.batterysync.shared.DeviceStatusText.homeAssistant(s, nowMs)
     val parts = mutableListOf<String>()
     val head = com.rehansyed.batterysync.shared.DeviceStatusText.head(s, nowMs)
     when {
@@ -152,11 +156,15 @@ fun statusLine(s: BatteryState, nowMs: Long): String {
     return parts.joinToString(" · ")
 }
 
+/** The model ("Pixel Buds Pro 2") ahead of a status line, when the title is the owner's alias; just the line otherwise. */
+fun withModel(s: BatteryState, line: String): String =
+    listOfNotNull(com.rehansyed.batterysync.shared.DeviceNaming.modelLine(s.name, s.model), line.takeIf { it.isNotEmpty() }).joinToString(" · ")
+
 @Composable
 fun DevicePill(state: BatteryState, nowMs: Long, onClick: () -> Unit) {
     val family = DisplayRules.family(state, nowMs)
     val roles = LocalBatteryColors.current.roles(family)
-    val line = statusLine(state, nowMs)
+    val line = withModel(state, statusLine(state, nowMs))
     FillBox(
         state.level, roles, DeviceRowShape,
         Modifier.fillMaxWidth().heightIn(min = 68.dp).clickable(onClick = onClick)
@@ -172,7 +180,7 @@ fun DevicePill(state: BatteryState, nowMs: Long, onClick: () -> Unit) {
             Column(Modifier.weight(1f)) {
                 Text(state.name, style = BatteryType.titleMedium, color = roles.content, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    SourceMark(com.rehansyed.batterysync.shared.ReadingSource.of(state.kind), roles.content, modifier = Modifier.padding(top = 3.dp))
+                    SourceMark(com.rehansyed.batterysync.shared.ReadingSource.of(state), roles.content, modifier = Modifier.padding(top = 3.dp))
                     Text(line, style = BatteryType.bodyMedium, color = roles.content, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
             }
@@ -193,7 +201,7 @@ fun PhoneCard(state: BatteryState, nowMs: Long, onClick: () -> Unit) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 18.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 StateIcon(state, nowMs, roles.content, roles.track)
-                Text(state.name, style = BatteryType.titleMedium, color = roles.content)
+                Text(state.name, style = BatteryType.titleMedium, color = roles.content, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             Text("${state.level}%", style = BatteryType.numeralLarge, color = roles.content, modifier = Modifier.padding(top = 8.dp))
             Text(statusLine(state, nowMs), style = BatteryType.bodyMedium, color = roles.content)

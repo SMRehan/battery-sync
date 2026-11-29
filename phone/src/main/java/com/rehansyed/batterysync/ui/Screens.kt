@@ -90,7 +90,7 @@ fun DevicesScreen(
     val statusContext = LocalContext.current
     val statusFailing = rememberStatusFailing(statusContext)
     var sourcesSheet by remember { mutableStateOf(false) }
-    if (sourcesSheet) SourcesSheet { sourcesSheet = false }
+    if (sourcesSheet) SourcesSheet(showHomeAssistant = others.any { com.rehansyed.batterysync.shared.HomeAssistant.isHaDevice(it.deviceId) }) { sourcesSheet = false }
     // The "update is out" notification opens this tab at the top, where the update card is.
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
     LaunchedEffect(scrollToTop) { if (scrollToTop > 0) listState.scrollToItem(0) }
@@ -271,7 +271,10 @@ fun DeviceScreen(vm: AppViewModel, deviceId: String) {
             FillBox(s.level, roles, RoundedCornerShape(28.dp), Modifier.fillMaxWidth(), stripes = ChargingFill.shows(s, now)) {
                 Column(Modifier.padding(20.dp)) {
                     StateIcon(s, now, roles.content, roles.track, 28)
-                    Text(s.name, style = BatteryType.titleLarge, color = roles.content)
+                    Text(s.name, style = BatteryType.titleLarge, color = roles.content, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                    com.rehansyed.batterysync.shared.DeviceNaming.modelLine(s.name, s.model)?.let {
+                        Text(it, style = BatteryType.bodyMedium, color = roles.content, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                    }
                     Text("${s.level}%", style = BatteryType.numeralLarge, color = roles.content)
                     Text(statusLine(s, now), style = BatteryType.bodyLarge, color = roles.content)
                 }
@@ -322,7 +325,7 @@ fun LevelChart(vm: AppViewModel, deviceId: String) {
 fun AlertsScreen(vm: AppViewModel, onShowAll: () -> Unit) = AlertsScreenV2(vm, onShowAll)
 
 @Composable
-fun DataSourceScreen(vm: AppViewModel) {
+fun DataSourceScreen(vm: AppViewModel, onHomeAssistant: () -> Unit = {}) {
     val context = LocalContext.current
     val store = remember { PrivilegedStore(context) }
     var token by remember { mutableStateOf(store.token) }
@@ -377,6 +380,7 @@ fun DataSourceScreen(vm: AppViewModel) {
                 AutomateStatus.facts(status, now, ::clock), token, actions,
             )
         }
+        item { HomeAssistantSourceCard(onHomeAssistant) }
         item {
             SourceCard(R.drawable.ic_bs_watch, "Watch app") {
                 Text(watchLine(devices.firstOrNull { it.kind == com.rehansyed.batterysync.shared.DeviceKind.WATCH }, now),

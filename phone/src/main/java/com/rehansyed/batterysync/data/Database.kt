@@ -18,7 +18,7 @@ import androidx.room.Upsert
 import kotlinx.coroutines.flow.Flow
 
 /** Where a reading came from, so methods can be compared side by side. */
-enum class Source { OWN, SHIZUKU, AUTOMATE, WATCH, BLUETOOTH }
+enum class Source { OWN, SHIZUKU, AUTOMATE, WATCH, BLUETOOTH, MAC, HOME_ASSISTANT }
 
 /**
  * One battery reading for one device. The phone writes one on every level or charge-state
@@ -136,6 +136,16 @@ interface BatteryDao {
 
     @Query("DELETE FROM reading WHERE timestampMs < :beforeMs")
     suspend fun pruneReadings(beforeMs: Long)
+
+    // Home Assistant source (ha/HaSync.kt): newest row for the store rule, and removal when a sensor is unticked.
+    @Query("SELECT * FROM reading WHERE deviceId = :deviceId ORDER BY timestampMs DESC LIMIT 1")
+    suspend fun lastReading(deviceId: String): ReadingEntity?
+
+    @Query("DELETE FROM reading WHERE deviceId = :deviceId AND source = :source")
+    suspend fun deleteReadingsFrom(deviceId: String, source: String)
+
+    @Query("DELETE FROM device WHERE id = :id")
+    suspend fun deleteDevice(id: String)
 
     @Upsert
     suspend fun upsertDevice(device: DeviceEntity)

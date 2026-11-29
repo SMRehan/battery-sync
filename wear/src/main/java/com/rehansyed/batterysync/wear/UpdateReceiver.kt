@@ -19,6 +19,7 @@ class UpdateReceiver : BroadcastReceiver() {
         val pending = goAsync()
         CoroutineScope(Dispatchers.IO).launch {
             try {
+                WatchUpdates.reportInstalledIfPending(context) // before load(), which forgets the staged update
                 WatchUpdates.load(context)
                 WearState.reportWatch(context, force = true)
             } finally {

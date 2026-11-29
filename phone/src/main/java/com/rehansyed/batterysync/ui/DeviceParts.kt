@@ -38,6 +38,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.rehansyed.batterysync.data.DeviceEntity
 import com.rehansyed.batterysync.data.DeviceSettings
@@ -93,7 +94,10 @@ internal fun DeviceHero(s: BatteryState, now: Long) {
     FillBox(s.level, roles, RoundedCornerShape(28.dp), Modifier.fillMaxWidth(), stripes = ChargingFill.shows(s, now)) {
         Column(Modifier.padding(20.dp)) {
             StateIcon(s, now, roles.content, roles.track, 28)
-            Text(s.name, style = BatteryType.titleLarge, color = roles.content)
+            Text(s.name, style = BatteryType.titleLarge, color = roles.content, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            com.rehansyed.batterysync.shared.DeviceNaming.modelLine(s.name, s.model)?.let {
+                Text(it, style = BatteryType.bodyMedium, color = roles.content, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
             Text("${s.level}%", style = BatteryType.numeralLarge, color = roles.content)
             Text(statusLine(s, now), style = BatteryType.bodyLarge, color = roles.content)
         }
@@ -252,13 +256,16 @@ internal fun kindLabel(kind: DeviceKind): String = when (kind) {
     DeviceKind.CONTROLLER -> "Game controller"
     DeviceKind.STYLUS -> "Stylus"
     DeviceKind.OTHER -> "Bluetooth device"
+    DeviceKind.LAPTOP -> "Laptop"
 }
 
 internal fun sourceLabel(source: String?): String = when (source) {
     Source.BLUETOOTH.name -> "Bluetooth battery level"
+    Source.HOME_ASSISTANT.name -> "Home Assistant"
     Source.AUTOMATE.name -> "Automate (privileged)"
     Source.SHIZUKU.name -> "Shizuku (privileged)"
     Source.WATCH.name -> "The watch app"
+    Source.MAC.name -> "From your Mac"
     Source.OWN.name -> "This phone"
     else -> "Not known yet"
 }
@@ -319,7 +326,9 @@ internal fun DeviceSettingsGroup(
             scope.launch { settings.setShowOnWidgets(deviceId, it) }
         }
         if (showTypeAndSource) {
-            InfoRow("Device type", "${kindLabel(kind)} · from its Bluetooth class and name")
+            val haEntity = com.rehansyed.batterysync.shared.HomeAssistant.entityOf(deviceId)
+            if (haEntity != null) InfoRow("Home Assistant entity", haEntity)
+            else InfoRow("Device type", if (source == Source.MAC.name) kindLabel(kind) else "${kindLabel(kind)} · from its Bluetooth class and name")
             InfoRow("Battery level source", sourceLabel(source))
         }
         OutlinedButton(onClick = { scope.launch { settings.setHidden(deviceId, true); onHidden() } }) { Text("Hide this device") }

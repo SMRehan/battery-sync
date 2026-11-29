@@ -105,6 +105,12 @@ object Protocol {
     const val PATH_WATCH_BACKLOG_ACK = "/bs/watch-backlog-ack"
     const val KEY_BACKLOG_ACK = "ack"
 
+    /**
+     * Watch → phone: where the watch is with an update the phone sent (message, UTF-8 JSON [UpdateStatusMessage]):
+     * RECEIVED, INSTALLING, INSTALLED (with the new version name) or FAILED (with a short reason). An older phone ignores it.
+     */
+    const val PATH_UPDATE_STATUS = "/bs/update-status"
+
     /** Bumped when a payload changes incompatibly. */
     const val VERSION = 1
 
@@ -167,7 +173,7 @@ private data class DeviceList(val devices: List<BatteryState>)
 
 /** The kind of device a battery belongs to; drives icons and which fields are meaningful. */
 @Serializable
-enum class DeviceKind { PHONE, WATCH, EARBUDS, HEADPHONES, SPEAKER, CAR, CONTROLLER, STYLUS, OTHER }
+enum class DeviceKind { PHONE, WATCH, EARBUDS, HEADPHONES, SPEAKER, CAR, CONTROLLER, STYLUS, OTHER, LAPTOP }
 
 /** Charging state as the user should see it. */
 @Serializable
@@ -248,14 +254,30 @@ data class BatteryState(
      */
     val appInstallAllowed: Boolean? = null,
     /**
+     * Where each shown value came from when the Mac companion took part ([MacMerge]): keys level, left, right, case,
+     * leftCharging, rightCharging, caseCharging; values [MacMerge.SRC_PHONE] or [MacMerge.SRC_MAC]. Null = every value is the phone's.
+     */
+    val valueSources: Map<String, String>? = null,
+    /** True for a device only the Mac sees (and the Mac itself): nothing on it comes from the phone's own Bluetooth link. */
+    val fromMac: Boolean = false,
+    /**
      * Watch only: whether the watch app may turn the display for the charging screen (the one-time adb
      * grant, see [ChargingRotation]). Null from builds without the feature.
      */
     val chargingRotationAllowed: Boolean? = null,
-    /** Watch only: whether Auto can read the accelerometer (battery optimisation off, see [ChargingRotation.ALLOW_AUTO_COMMAND]). */
+    /**
+     * Watch only: whether the watch app is exempt from battery optimisation ([ChargingRotation.ALLOW_BACKGROUND_COMMAND]),
+     * which every charging screen turn needs (the keep-alive service, and Auto's accelerometer read). Name kept for compatibility.
+     */
     val chargingAutoAllowed: Boolean? = null,
     /** Watch only: quarter turns clockwise the watch has applied for the charging screen right now; null when not turned. */
     val chargingTurns: Int? = null,
+    /**
+     * The product or model text ("Pixel Buds Pro 2", "Google Pixel Watch 2") when [name] is the owner's own alias
+     * ("SMR's Pixel Buds Pro 2"); see [DeviceNaming]. Null when there is no separate model to show. Builds before
+     * 0.1.3 do not know the key and ignore it, and a state without it decodes with null.
+     */
+    val model: String? = null,
 ) {
     val isCharging: Boolean get() = chargeState == ChargeState.CHARGING || chargeState == ChargeState.FULL
 }

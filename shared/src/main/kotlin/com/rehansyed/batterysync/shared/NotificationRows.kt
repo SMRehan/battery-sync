@@ -15,7 +15,12 @@ data class NotifRow(
     val full: Boolean = false,
     /** [line] lists the parts of earbuds ("L 64% · case 41%") and is the status as it stands. */
     val parts: Boolean = false,
-)
+    /** The bar is the charging stripes; null follows the device ([charging], below 100 %). Earbuds parts set it from their own flag ([BudsPartFill]). */
+    val stripes: Boolean? = null,
+) {
+    /** Whether the row's bar draws the charging stripes. */
+    val showsStripes: Boolean get() = stripes ?: ChargingFill.shows(charging, level)
+}
 
 /** Rows for the ongoing notification, from the design in HANDOVER §6. */
 object NotificationRows {
@@ -25,10 +30,12 @@ object NotificationRows {
     /**
      * Every connected device plus any that left in the last [RECENT_MS], ordered by
      * [DisplayRules.order]. Earbuds merge into one row by the buds rule, otherwise Left and Right
-     * rows; the case always shows here.
+     * rows; the case always shows here. Home Assistant devices are not with the user (a doorbell, a sensor) and
+     * would always count as connected, so they are left out; their low alerts still come as heads-up notices.
      */
     fun build(others: List<BatteryState>, nowMs: Long): List<NotifRow> {
         val shown = others.filter { it.kind != DeviceKind.PHONE || it.deviceId != "phone" }
+            .filter { !HomeAssistant.isHaDevice(it.deviceId) }
             .filter { it.connected || DisplayRules.ageMs(it, nowMs) <= RECENT_MS }
         return DisplayRules.order(shown, nowMs).flatMap { rowsFor(it, nowMs) }
     }
@@ -44,21 +51,34 @@ object NotificationRows {
         val r = s.rightLevel?.takeIf { it in 0..100 }
         val c = s.caseLevel?.takeIf { it in 0..100 }
         val full = charging && s.chargeState == ChargeState.FULL
-        fun row(name: String, level: Int, line: String, parts: Boolean = false) =
-            NotifRow(s.deviceId, name, s.kind, level, line, charging, stale, DisplayRules.family(s.copy(level = level), now), full, parts)
+        // [stripes] null = the device rule; for earbuds parts the part's own flag decides (device charging only when it has no flag).
+        fun row(name: String, level: Int, line: String, parts: Boolean = false, stripes: PartFill? = null) =
+            NotifRow(
+                s.deviceId, name, s.kind, level, line, charging, stale, DisplayRules.family(s.copy(level = level), now), full, parts,
+                stripes?.let { it == PartFill.CHARGING_STRIPES },
+            )
         if (s.kind != DeviceKind.EARBUDS || l == null || r == null) {
             // One or no bud level known: say what is known ("L 100% · case 95%", "R charging") in place of the generic status.
             val parts = if (s.kind == DeviceKind.EARBUDS && age == null) BudsText.status(s) else null
-            return listOf(NotifRow(s.deviceId, s.name, s.kind, s.level, age ?: parts ?: status, charging, stale, family, full, parts != null))
+            // With exactly one bud known its own flag decides the stripes.
+            val lone = if (s.kind == DeviceKind.EARBUDS && (l == null) != (r == null)) {
+                BudsPartFill.of(s.level, if (l != null) s.leftCharging else s.rightCharging, !stale, charging)
+            } else null
+            return listOf(
+                NotifRow(s.deviceId, s.name, s.kind, s.level, age ?: parts ?: status, charging, stale, family, full, parts != null,
+                    lone?.let { it == PartFill.CHARGING_STRIPES }),
+            )
         }
-        if (DisplayRules.mergeBuds(l, r, s.isCharging, s.isCharging)) {
+        val leftCharging = BudsPartFill.charging(s, BudPart.LEFT, now)
+        val rightCharging = BudsPartFill.charging(s, BudPart.RIGHT, now)
+        if (DisplayRules.mergeBuds(l, r, leftCharging, rightCharging)) {
             val parts = if (age == null) BudsText.status(s) else null
-            return listOf(row(s.name, minOf(l, r), age ?: parts.orEmpty(), parts != null))
+            return listOf(row(s.name, minOf(l, r), age ?: parts.orEmpty(), parts != null, BudsPartFill.merged(s, minOf(l, r), now, charging)))
         }
         return buildList {
-            add(row("${s.name} left", l, age ?: status))
-            add(row("${s.name} right", r, age ?: status))
-            c?.let { add(row("${s.name} case", it, age ?: "")) }
+            add(row("${s.name} left", l, age ?: status, stripes = BudsPartFill.of(l, s.leftCharging, !stale, charging)))
+            add(row("${s.name} right", r, age ?: status, stripes = BudsPartFill.of(r, s.rightCharging, !stale, charging)))
+            c?.let { add(row("${s.name} case", it, age ?: "", stripes = BudsPartFill.of(it, s.caseCharging, !stale, charging))) }
         }
     }
 }

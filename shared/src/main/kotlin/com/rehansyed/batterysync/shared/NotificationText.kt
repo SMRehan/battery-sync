@@ -267,6 +267,30 @@ object NotificationText {
         else NotificationFit.headText(devices, measure, maxWidth, maxLines)
     }
 
+    /** Devices the notification lists as connected: not the phone, not the ones that left (stale); earbuds parts count once. */
+    fun connectedCount(rows: List<NotifRow>): Int = rows.filter { !it.stale }.distinctBy { it.deviceId }.size
+
+    /**
+     * The one-line head text of the collapsed (and minimized) form: the number of connected devices,
+     * "2 devices" or "1 device", instead of the first device's name. "No other devices yet" with no rows
+     * at all, "No devices connected" when every listed device has left.
+     */
+    fun connectedText(rows: List<NotifRow>): String {
+        if (rows.isEmpty()) return "No other devices yet"
+        return when (val n = connectedCount(rows)) {
+            0 -> "No devices connected"
+            1 -> "1 device"
+            else -> "$n devices"
+        }
+    }
+
+    /**
+     * The head text of the expanded view. With rows the device table below already lists every device,
+     * so the text line is dropped (empty); with no rows it keeps the "No other devices yet" line.
+     */
+    fun expandedHeadText(rows: List<NotifRow>, measure: ((String) -> Float)? = null, maxWidth: Float = 0f, maxLines: Int = 2): String =
+        if (rows.isNotEmpty()) "" else headText(rows, measure, maxWidth, maxLines)
+
     /** Splits rows for the table: up to four, or three and a "+N more" line when there are more. */
     fun table(rows: List<NotifRow>, maxRows: Int = MAX_ROWS): TableRows =
         if (rows.size <= maxRows) TableRows(rows, null)

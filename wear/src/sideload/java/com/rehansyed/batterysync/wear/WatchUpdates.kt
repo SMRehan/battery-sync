@@ -15,12 +15,16 @@ import android.os.Bundle
 import android.util.Log
 import com.google.android.gms.wearable.ChannelClient
 import com.google.android.gms.wearable.Wearable
+import com.rehansyed.batterysync.shared.Protocol
 import com.rehansyed.batterysync.shared.SigningCheck
 import com.rehansyed.batterysync.shared.UpdateRules
+import com.rehansyed.batterysync.shared.UpdateStatusMessage
+import com.rehansyed.batterysync.shared.WatchUpdateAccept
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import java.io.File
 import java.security.MessageDigest
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Sideload build: installs a newer watch build that the phone sent over the Data Layer
@@ -37,7 +41,7 @@ import java.security.MessageDigest
  * Pattern from prayer-times-android `WatchInstaller.kt`.
  */
 object WatchUpdates {
-    const val CHANNEL_PREFIX = "/bs/update-apk/"
+    const val CHANNEL_PREFIX = WatchUpdateAccept.CHANNEL_PREFIX
     const val SUPPORTED = true
     private const val TAG = "WatchUpdates"
     private const val PREFS = "watch-update"
@@ -99,59 +103,160 @@ object WatchUpdates {
         }
     }
 
+    /** Channels already being verified (key to epoch ms), so the two triggers in [receive] and [onInputClosed] never both run. */
+    private val claimed = ConcurrentHashMap<String, Long>()
+
+    private fun key(channel: ChannelClient.Channel) = "${channel.nodeId}${channel.path}"
+
+    private fun claim(channel: ChannelClient.Channel): Boolean {
+        val now = System.currentTimeMillis()
+        val prev = claimed.put(key(channel), now)
+        return prev == null || now - prev > 120_000
+    }
+
     /**
      * Starts the file transfer for [channel] and returns at once. Play services writes the bytes
-     * itself, so this process can be frozen meanwhile without killing the channel. The check and
-     * staging happen in [onInputClosed].
+     * itself, so this process can be frozen meanwhile without killing the channel.
+     *
+     * Channel contract (Play services docs): receiveFile "is equivalent to calling getInputStream, reading from
+     * the input stream and writing it to a file", written "in a background process owned by Google Play
+     * services", so the file can still be growing when onInputClosed arrives. The check therefore waits until the
+     * file has the length the phone announced in the channel path ([WatchUpdateAccept]) before it reads it.
+     * Verification runs from [onInputClosed], or, when the phone announced a length, also when the receiveFile
+     * Task completes (whichever comes first; [claim] lets one through).
      */
     fun receive(c: Context, channel: ChannelClient.Channel) {
-        val code = parsePath(channel.path)?.first ?: return
-        val part = partFile(c, code)
+        val p = WatchUpdateAccept.parsePath(channel.path) ?: return
+        val part = partFile(c, p.code)
         part.delete()
+        claimed.remove(key(channel))
+        Log.i(TAG, "receiving ${p.name} (${p.code}), announced ${p.length} bytes, sha ${p.sha256?.take(12)}")
         Wearable.getChannelClient(c).receiveFile(channel, Uri.fromFile(part), false)
+            .addOnSuccessListener {
+                Log.i(TAG, "receiveFile task completed for ${p.code}: ${part.length()} bytes on disk now")
+                if (p.length != null) Thread { verifyAndStage(c, channel, p, "receiveFile task") }.start()
+            }
             .addOnFailureListener { Log.i(TAG, "receiveFile failed: ${it.message}") }
     }
 
-    /** The transfer ended: stage the file if it arrived whole and is a newer build of this app. */
+    /** The transfer ended: verify and stage the file if it arrived whole and is a newer build of this app. */
     fun onInputClosed(c: Context, channel: ChannelClient.Channel, closeReason: Int, errorCode: Int) {
-        val (code, name) = parsePath(channel.path) ?: return
-        val part = partFile(c, code)
+        val p = WatchUpdateAccept.parsePath(channel.path) ?: return
+        if (closeReason != ChannelClient.ChannelCallback.CLOSE_REASON_NORMAL) {
+            Log.i(TAG, "transfer of ${p.name} (${p.code}) broke: close reason $closeReason, error $errorCode")
+            if (!claimed.containsKey(key(channel))) partFile(c, p.code).delete()
+            runCatching { Wearable.getChannelClient(c).close(channel) }
+            return
+        }
+        verifyAndStage(c, channel, p, "input closed")
+    }
+
+    /** Waits (off the main thread) until the file has stopped growing or has the announced length. */
+    private fun waitForFile(part: File, announced: Long?) {
+        val start = System.currentTimeMillis()
+        var last = -1L
+        var lastChange = start
+        while (true) {
+            val now = System.currentTimeMillis()
+            val len = part.length()
+            if (announced != null && len >= announced) return
+            if (len != last) { last = len; lastChange = now }
+            val stable = now - lastChange
+            if (announced == null && len > 0 && stable >= 1_500) return
+            if (stable >= 20_000 || now - start >= 600_000) return
+            Thread.sleep(250)
+        }
+    }
+
+    private fun sha256Hex(f: File): String {
+        val md = MessageDigest.getInstance("SHA-256")
+        f.inputStream().use { input ->
+            val buf = ByteArray(64 * 1024)
+            while (true) { val n = input.read(buf); if (n < 0) break; md.update(buf, 0, n) }
+        }
+        return SigningCheck.digestHex(md.digest())
+    }
+
+    private fun verifyAndStage(c: Context, channel: ChannelClient.Channel, p: WatchUpdateAccept.Path, trigger: String) {
+        if (!claim(channel)) return
+        val part = partFile(c, p.code)
+        val name = p.name
         try {
-            if (closeReason != ChannelClient.ChannelCallback.CLOSE_REASON_NORMAL) {
-                Log.i(TAG, "transfer of $name ($code) failed: reason $closeReason, error $errorCode")
-                part.delete()
-                return
-            }
+            waitForFile(part, p.length)
+            val len = part.length()
+            Log.i(TAG, "checking $name (${p.code}) after $trigger: $len bytes on disk, announced ${p.length}")
+            val actualSha = if (p.sha256 != null && len > 0 && (p.length == null || len == p.length)) sha256Hex(part) else null
             @Suppress("DEPRECATION")
-            val info = c.packageManager.getPackageArchiveInfo(part.path, PackageManager.GET_SIGNING_CERTIFICATES)
-            if (part.length() == 0L || info?.packageName != c.packageName || info.longVersionCode != code ||
-                code <= WearState.installedVersionCode(c)
-            ) {
-                Log.i(TAG, "dropped $name ($code): not a newer build of this app")
-                part.delete()
-                return
+            val info = if (len > 0) c.packageManager.getPackageArchiveInfo(part.path, PackageManager.GET_SIGNING_CERTIFICATES) else null
+            if (len > 0 && info == null) {
+                val head = runCatching { part.inputStream().use { i -> ByteArray(4).also { i.read(it) }.joinToString("") { "%02x".format(it) } } }.getOrNull()
+                Log.i(TAG, "getPackageArchiveInfo returned null for $name ($len bytes, first bytes $head)")
             }
-            if (!SigningCheck.sameSigner(signerDigests(installedInfo(c)), signerDigests(info))) {
-                Log.i(TAG, "dropped $name ($code): signed by another key than the installed copy")
+            val verdict = WatchUpdateAccept.decide(
+                WatchUpdateAccept.Input(
+                    fileLength = len, announcedLength = p.length, announcedSha256 = p.sha256, actualSha256 = actualSha,
+                    parsed = info?.let { WatchUpdateAccept.Parsed(it.packageName, it.longVersionCode, signerDigests(it)) },
+                    expectedPackage = c.packageName, pathCode = p.code,
+                    installedCode = WearState.installedVersionCode(c), installedSigners = signerDigests(installedInfo(c)),
+                ),
+            )
+            if (verdict is WatchUpdateAccept.Verdict.Reject) {
+                Log.i(TAG, "dropped $name (${p.code}): ${verdict.detail}")
                 part.delete()
-                c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putLong("signing_mismatch_for", WearState.installedVersionCode(c)).apply()
-                mismatchState.value = true
+                if (verdict.reason == WatchUpdateAccept.Reason.SIGNER_MISMATCH) {
+                    c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putLong("signing_mismatch_for", WearState.installedVersionCode(c)).apply()
+                    mismatchState.value = true
+                }
+                report(c, UpdateStatusMessage.Stage.FAILED, p.code, reason = verdict.reason.status)
                 return
             }
             part.renameTo(file(c))
-            c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putLong("code", code).putString("name", name).apply()
-            stagedState.value = Staged(code, name)
-            Log.i(TAG, "staged $name ($code), ${file(c).length()} bytes")
+            c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putLong("code", p.code).putString("name", name).apply()
+            stagedState.value = Staged(p.code, name)
+            Log.i(TAG, "staged $name (${p.code}), ${file(c).length()} bytes, sha checked=${actualSha != null}")
+            report(c, UpdateStatusMessage.Stage.RECEIVED, p.code, name = name)
             // Straight on to installing, so nobody has to open the app. Without the one-time grant the
             // app's card says so (and the phone shows the steps).
             if (allowed(c)) runCatching { install(c, file(c), fromUser = false) }.onFailure { Log.i(TAG, "auto-install failed: ${it.message}") }
-            else Log.i(TAG, "staged but installs are not allowed yet (needs the one-time appops grant)")
+            else {
+                Log.i(TAG, "staged but installs are not allowed yet (needs the one-time appops grant)")
+                report(c, UpdateStatusMessage.Stage.FAILED, p.code, reason = "install not allowed")
+            }
         } catch (e: Exception) {
-            Log.i(TAG, "staging failed: ${e.message}")
+            Log.i(TAG, "staging $name failed: ${e.message}")
             part.delete()
+            report(c, UpdateStatusMessage.Stage.FAILED, p.code, reason = "the watch could not stage the file")
         } finally {
             runCatching { Wearable.getChannelClient(c).close(channel) }
         }
+    }
+
+    /** Tells the phone where this update is (message to every connected node; the phone ignores it when it is not waiting). */
+    fun report(c: Context, stage: UpdateStatusMessage.Stage, code: Long, name: String? = null, reason: String? = null) {
+        val body = UpdateStatusMessage.encode(UpdateStatusMessage.of(stage, code, name, reason))
+        Log.i(TAG, "status $stage code=$code reason=$reason")
+        val app = c.applicationContext
+        Wearable.getNodeClient(app).connectedNodes
+            .addOnSuccessListener { nodes -> nodes.forEach { Wearable.getMessageClient(app).sendMessage(it.id, Protocol.PATH_UPDATE_STATUS, body) } }
+            .addOnFailureListener { Log.i(TAG, "status not sent: ${it.message}") }
+    }
+
+    /**
+     * The new build starting after an install: tells the phone "installed" (the old process is gone by then).
+     * Call before [load], which forgets the staged update.
+     */
+    fun reportInstalledIfPending(c: Context) {
+        val prefs = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val code = prefs.getLong("code", 0)
+        if (code == 0L || code > WearState.installedVersionCode(c)) return
+        val name = runCatching { c.packageManager.getPackageInfo(c.packageName, 0).versionName }.getOrNull() ?: prefs.getString("name", null)
+        report(c, UpdateStatusMessage.Stage.INSTALLED, code, name = name)
+    }
+
+    /** Android's verdict on a failed install, passed on to the phone (called by [InstallResultReceiver]). */
+    fun reportInstallFailure(c: Context, status: Int, message: String?) {
+        val code = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getLong("code", 0)
+        report(c, UpdateStatusMessage.Stage.FAILED, code, reason = UpdateStatusMessage.installFailureReason(status, message))
     }
 
     private fun installedInfo(c: Context): PackageInfo? =
@@ -162,14 +267,6 @@ object WatchUpdates {
         val signers = info?.signingInfo?.apkContentsSigners ?: return@runCatching emptyList()
         signers.map { SigningCheck.digestHex(MessageDigest.getInstance("SHA-256").digest(it.toByteArray())) }
     }.getOrDefault(emptyList())
-
-    /** `/bs/update-apk/<code>/<name>` to (code, name), or null when it isn't one. */
-    private fun parsePath(path: String): Pair<Long, String>? {
-        if (!path.startsWith(CHANNEL_PREFIX)) return null
-        val parts = path.removePrefix(CHANNEL_PREFIX).split("/", limit = 2)
-        val code = parts.getOrNull(0)?.toLongOrNull() ?: return null
-        return code to parts.getOrNull(1).orEmpty()
-    }
 
     /** Whether Android lets this app request installs (the one-time adb appops grant). */
     fun allowed(c: Context): Boolean = c.packageManager.canRequestPackageInstalls()
@@ -183,6 +280,17 @@ object WatchUpdates {
     }
 
     private fun install(c: Context, f: File, fromUser: Boolean) {
+        val code = stagedState.value?.code ?: 0L
+        report(c, UpdateStatusMessage.Stage.INSTALLING, code, name = stagedState.value?.name)
+        try {
+            installSession(c, f, fromUser)
+        } catch (e: Exception) {
+            report(c, UpdateStatusMessage.Stage.FAILED, code, reason = "install failed: ${e.message?.take(60) ?: e.javaClass.simpleName}")
+            throw e
+        }
+    }
+
+    private fun installSession(c: Context, f: File, fromUser: Boolean) {
         val installer = c.packageManager.packageInstaller
         val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
             setAppPackageName(c.packageName)
@@ -229,6 +337,10 @@ class InstallResultReceiver : BroadcastReceiver() {
                 }
             }
             PackageInstaller.STATUS_SUCCESS -> UpdateNotice.clear(c)
+            else -> {
+                UpdateNotice.clear(c)
+                WatchUpdates.reportInstallFailure(c, status, intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE))
+            }
         }
     }
 }

@@ -12,6 +12,7 @@ import com.rehansyed.batterysync.shared.BatteryState
 import com.rehansyed.batterysync.shared.ChargeState
 import com.rehansyed.batterysync.shared.CurrentCalibration
 import com.rehansyed.batterysync.shared.DeviceKind
+import com.rehansyed.batterysync.shared.DeviceNaming
 import kotlin.math.roundToInt
 
 /** A raw phone reading plus fields that are not part of the Data Layer payload. */
@@ -83,9 +84,14 @@ class BatteryReader(private val context: Context) {
             raw.getOrNull()?.takeIf { it in 1..100 }
         } else null
 
+        val phoneNames = DeviceNaming.resolve(
+            alias = runCatching { android.provider.Settings.Global.getString(context.contentResolver, "device_name") }.getOrNull(),
+            systemName = Build.MODEL,
+        )
         val state = BatteryState(
             deviceId = PHONE_ID,
-            name = Build.MODEL,
+            name = phoneNames.name,
+            model = phoneNames.model,
             kind = DeviceKind.PHONE,
             level = level,
             chargeState = chargeState,
