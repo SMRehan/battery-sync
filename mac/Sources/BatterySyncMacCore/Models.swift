@@ -22,14 +22,25 @@ public struct MacBattery: Codable, Equatable, Sendable {
     public var voltageMv: Int?
     public var currentMa: Int?
     public var condition: String?
+    /// Current right now (`InstantAmperage`, mA, + into the battery); `currentMa` is the averaged `Amperage`.
+    public var instantCurrentMa: Int?
+    /// Battery power in W, + while charging, − on battery: voltage × instant (else average) current.
+    public var powerW: Double?
+    /// The connected adapter's rating in W (`AdapterDetails.Watts`) and its generic name ("67W USB-C Power Adapter"); nil on battery.
+    public var adapterW: Int?
+    public var adapterName: String?
+    /// What the whole Mac draws in W (`PowerTelemetryData.SystemLoad`), when macOS reports it.
+    public var systemW: Double?
 
     public init(level: Int, charging: Bool, external: Bool, minutesToFull: Int? = nil, minutesToEmpty: Int? = nil,
                 designMah: Int? = nil, fullMah: Int? = nil, healthPct: Double? = nil, cycles: Int? = nil,
-                tempC: Double? = nil, voltageMv: Int? = nil, currentMa: Int? = nil, condition: String? = nil) {
+                tempC: Double? = nil, voltageMv: Int? = nil, currentMa: Int? = nil, condition: String? = nil,
+                instantCurrentMa: Int? = nil, powerW: Double? = nil, adapterW: Int? = nil, adapterName: String? = nil, systemW: Double? = nil) {
         self.level = level; self.charging = charging; self.external = external
         self.minutesToFull = minutesToFull; self.minutesToEmpty = minutesToEmpty
         self.designMah = designMah; self.fullMah = fullMah; self.healthPct = healthPct; self.cycles = cycles
         self.tempC = tempC; self.voltageMv = voltageMv; self.currentMa = currentMa; self.condition = condition
+        self.instantCurrentMa = instantCurrentMa; self.powerW = powerW; self.adapterW = adapterW; self.adapterName = adapterName; self.systemW = systemW
     }
 }
 

@@ -6,6 +6,7 @@ public final class AppState: @unchecked Sendable {
     struct Stored: Codable {
         var macId: String; var lastSeq: UInt64; var lastSyncMs: Int64?
         var historyAckMs: Int64?; var loginItemSet: Bool?
+        var lowAlerts: Bool?; var lowAlertLevel: Int?
     }
 
     private let url: URL
@@ -49,6 +50,11 @@ public final class AppState: @unchecked Sendable {
     /// True once the app registered itself as a login item at first launch; later the user's choice in System Settings stands.
     public var loginItemSet: Bool { lock.withLock { stored.loginItemSet ?? false } }
     public func markLoginItemSet() { lock.withLock { stored.loginItemSet = true; save() } }
+
+    /// "Notify when a device is low" (off by default) and its level (20 % by default).
+    public var lowAlerts: Bool { lock.withLock { stored.lowAlerts ?? false } }
+    public var lowAlertLevel: Int { lock.withLock { stored.lowAlertLevel ?? 20 } }
+    public func setLowAlerts(_ on: Bool, level: Int) { lock.withLock { stored.lowAlerts = on; stored.lowAlertLevel = level; save() } }
 
     /// The stored state without creating any (for `--status`).
     public static func existing(directory: URL) -> (macId: String, lastSyncMs: Int64?, historyAckMs: Int64?)? {

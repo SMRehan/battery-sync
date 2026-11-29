@@ -73,11 +73,27 @@ public enum MacBatteryReader {
         else if let failure = int(d["PermanentFailureStatus"]), failure != 0 { condition = "Service recommended" }
         else if let h = powerSourceHealth, h != "Good" { condition = h }
 
+        let voltage = int(d["Voltage"] ?? d["AppleRawBatteryVoltage"])
+        let average = int(d["Amperage"] ?? d["InstantAmperage"])
+        let instant = int(d["InstantAmperage"])
+        var power: Double?
+        if let v = voltage, let i = instant ?? average { power = (Double(v) * Double(i) / 1e5).rounded() / 10 }
+        // AdapterDetails also carries a serial number: only the rating and the generic name are kept.
+        let adapter = external ? d["AdapterDetails"] as? [String: Any] : nil
+        let adapterW = int(adapter?["Watts"]).flatMap { $0 > 0 ? $0 : nil }
+        let adapterName = (adapter?["Name"] as? String)?.trimmingCharacters(in: .whitespaces).nilIfEmpty
+        let telemetry = d["PowerTelemetryData"] as? [String: Any]
+        let systemW = int(telemetry?["SystemLoad"]).flatMap { $0 > 0 ? (Double($0) / 100).rounded() / 10 : nil }
+
         return MacBattery(
             level: Swift.min(100, Swift.max(0, level)), charging: charging, external: external,
             minutesToFull: toFull, minutesToEmpty: toEmpty, designMah: design, fullMah: full, healthPct: health,
             cycles: int(pick("CycleCount")), tempC: temp.map { ($0 * 10).rounded() / 10 },
-            voltageMv: int(d["Voltage"] ?? d["AppleRawBatteryVoltage"]), currentMa: int(d["Amperage"] ?? d["InstantAmperage"]),
-            condition: condition)
+            voltageMv: voltage, currentMa: average, condition: condition,
+            instantCurrentMa: instant, powerW: power, adapterW: adapterW, adapterName: adapterName, systemW: systemW)
     }
+}
+
+extension String {
+    var nilIfEmpty: String? { isEmpty ? nil : self }
 }

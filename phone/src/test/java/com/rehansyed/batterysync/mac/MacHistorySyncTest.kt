@@ -117,4 +117,29 @@ class MacHistorySyncTest {
         assertEquals(3, r.historyRecords); assertEquals(t0 + 3, store.cursor)
         assertEquals(1, s.partial(MacLinkFailure.TIMEOUT).recorded)
     }
+
+    // ---- the phone's own snapshot (section 4c) ----
+
+    @Test fun `the phone snapshot is written after the history and recorded only when the write went through`() = runBlocking {
+        var sent = 0
+        val frame = byteArrayOf(0x04, 1, 2)
+        val source = PhoneSnapshotSource { k -> assertArrayEquals(key, k); PhoneFrame(frame) { sent++ } }
+        val t = mac()
+        val s = MacLinkSession(t, FakeStore(key), { _, _ -> }, MacLinkTiming(), historySink, phoneSnapshot = source)
+        assertTrue(s.sync(null).ok)
+        assertEquals(MacProtocol.PHONE_SNAPSHOT_UUID, t.writes.last().first); assertArrayEquals(frame, t.writes.last().second)
+        assertEquals(1, sent); assertEquals(1, s.phoneSent)
+        // History (request, ack) comes before it.
+        assertEquals(MacHistory.TYPE_ACK, t.writes[t.writes.size - 2].second[0])
+    }
+
+    @Test fun `nothing due writes nothing, and a Mac without the characteristic does not fail the sync`() = runBlocking {
+        val t1 = mac()
+        MacLinkSession(t1, FakeStore(key), { _, _ -> }, phoneSnapshot = { null }).sync(null)
+        assertTrue(t1.writes.none { it.first == MacProtocol.PHONE_SNAPSHOT_UUID })
+        var sent = 0
+        val t2 = mac().also { t -> val base = t.onWrite; t.onWrite = { u, v -> if (u == MacProtocol.PHONE_SNAPSHOT_UUID) throw MacLinkException(MacLinkFailure.GATT_ERROR); base(u, v) } }
+        val r = MacLinkSession(t2, FakeStore(key), { _, _ -> }, phoneSnapshot = { PhoneFrame(byteArrayOf(4)) { sent++ } }).sync(null)
+        assertTrue(r.ok); assertEquals(0, sent)
+    }
 }

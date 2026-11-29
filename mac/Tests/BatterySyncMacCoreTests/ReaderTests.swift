@@ -20,6 +20,22 @@ import Testing
         #expect(b.condition == "Normal")
     }
 
+    @Test func powerAdapterAndSystemLoad() {
+        var d = appleSilicon
+        d["IsCharging"] = true
+        d["Amperage"] = 2600; d["InstantAmperage"] = 2626; d["Voltage"] = 11836
+        d["AdapterDetails"] = ["Watts": 65, "Name": "67W USB-C Power Adapter", "SerialString": "NOT-SENT"] as [String: Any]
+        d["PowerTelemetryData"] = ["SystemLoad": 34680] as [String: Any]
+        let b = MacBatteryReader.parse(d)!
+        #expect(b.currentMa == 2600 && b.instantCurrentMa == 2626 && b.powerW == 31.1)
+        #expect(b.adapterW == 65 && b.adapterName == "67W USB-C Power Adapter" && b.systemW == 34.7)
+        let json = String(decoding: try! JSONEncoder().encode(b), as: UTF8.self)
+        #expect(!json.contains("NOT-SENT"))
+        // On battery: power is negative and there is no adapter.
+        let off = MacBatteryReader.parse(appleSilicon)!
+        #expect(off.powerW == -7.7 && off.adapterW == nil)
+    }
+
     @Test func intelCapacitiesInMahAndTime() {
         var d: [String: Any] = ["CurrentCapacity": 2500, "MaxCapacity": 5000, "DesignCapacity": 6000, "AppleRawMaxCapacity": 5400,
                                 "IsCharging": true, "ExternalConnected": true, "TimeRemaining": 90, "Temperature": 3120, "BatteryInstalled": true]

@@ -105,6 +105,14 @@ fun interface MacHistorySink {
     suspend fun record(macId: String?, records: List<MacHistoryRecord>)
 }
 
+/** A phone snapshot frame ready to write (section 4c); [onSent] records it once the Mac took it. */
+class PhoneFrame(val bytes: ByteArray, val onSent: () -> Unit)
+
+/** What the phone tells the Mac about itself and its devices; [frame] returns null when nothing is due (at most once a minute). */
+fun interface PhoneSnapshotSource {
+    suspend fun frame(key: ByteArray): PhoneFrame?
+}
+
 /**
  * What one connection achieved. [recorded] counts snapshots applied; [failure] is null when it ended as planned.
  * [historyRecords] counts history records fetched and stored; a history failure never fails the sync, it only stops the fetch.
@@ -143,10 +151,15 @@ class MacLinkSession(
     private val timing: MacLinkTiming = MacLinkTiming(),
     private val history: MacHistorySink? = null,
     private val clockMs: () -> Long = System::currentTimeMillis,
+    private val phoneSnapshot: PhoneSnapshotSource? = null,
 ) {
     private var recorded = 0
     private var historyRecords = 0
+    private var phoneSnapshotsSent = 0
     private var deadlineMs: Long? = null
+
+    /** How many phone snapshots this session wrote. */
+    val phoneSent: Int get() = phoneSnapshotsSent
 
     /** What this session achieved so far, ended by [failure]: for a caller whose own timeout cut it short. */
     fun partial(failure: MacLinkFailure): MacSyncResult = MacSyncResult(recorded, store.lastSeq(), failure, historyRecords)
@@ -172,6 +185,7 @@ class MacLinkSession(
         // On a held link a stale first read is fine: the next notify brings a new one. One-shot syncs report it.
         val first = readSnapshot(key)
         fetchHistory(key)
+        sendPhoneSnapshot(key)
         if (first == ReadOutcome.STALE && !hold) throw MacLinkException(MacLinkFailure.STALE_SEQ)
         if (!hold) return
         transport.subscribe(MacProtocol.SNAPSHOT_UUID)
@@ -181,6 +195,7 @@ class MacLinkSession(
             val seq = notifySeq(n.value) ?: continue
             if (!MacProtocol.isFresh(seq, store.lastSeq())) continue
             readSnapshot(key)
+            sendPhoneSnapshot(key)
         }
     }
 
@@ -245,6 +260,23 @@ class MacLinkSession(
             throw e
         } catch (e: Exception) {
             // An older Mac build answers the request with an error; a drop ends it here and the snapshot part decides the result.
+        }
+    }
+
+    // ---- the phone's own snapshot (section 4c) ----
+
+    /** Writes the phone's snapshot when one is due. Never throws (but for cancellation): an older Mac build has no PHONE_SNAPSHOT. */
+    private suspend fun sendPhoneSnapshot(key: ByteArray) {
+        val source = phoneSnapshot ?: return
+        try {
+            val f = source.frame(key) ?: return
+            transport.write(MacProtocol.PHONE_SNAPSHOT_UUID, f.bytes)
+            f.onSent()
+            phoneSnapshotsSent++
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // Not sent; the next sync tries again.
         }
     }
 

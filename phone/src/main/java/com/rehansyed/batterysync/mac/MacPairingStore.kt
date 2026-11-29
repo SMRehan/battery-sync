@@ -73,6 +73,14 @@ class MacPairingStore(context: Context) {
         return true
     }
 
+    /** The next seq for a phone snapshot (section 4c): the wall clock in ms or one more than the last; kept across pairings. */
+    @Synchronized
+    fun nextPhoneSeq(nowMs: Long = System.currentTimeMillis()): Long {
+        val next = com.rehansyed.batterysync.shared.PhoneSnapshot.nextSeq(prefs.getLong(KEY_PHONE_SEQ, 0L), nowMs)
+        prefs.edit().putLong(KEY_PHONE_SEQ, next).apply()
+        return next
+    }
+
     /** This install's 16-byte id, random and created once; the Mac keys its stored key by it (AUTH and pairing hello). */
     @Synchronized
     fun phoneId(): ByteArray {
@@ -90,5 +98,6 @@ class MacPairingStore(context: Context) {
         const val KEY_LAST_SEQ = "lastSeq"
         const val KEY_PHONE_ID = "phoneId"
         const val KEY_HISTORY_CURSOR = "historyCursor"
+        const val KEY_PHONE_SEQ = "phoneSeq"
     }
 }

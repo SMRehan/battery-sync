@@ -38,6 +38,9 @@ object MacProtocol {
     const val SNAPSHOT_UUID = "7A1C0000-BA77-4E01-8B5E-0A5C0D1A0005"
     const val HISTORY_UUID = "7A1C0000-BA77-4E01-8B5E-0A5C0D1A0006"
 
+    /** The phone writes its own snapshot here ([PhoneSnapshot], section 4c). */
+    const val PHONE_SNAPSHOT_UUID = "7A1C0000-BA77-4E01-8B5E-0A5C0D1A0007"
+
     const val PUB_LEN = 65
     const val NONCE_LEN = 16
     const val ID_LEN = 16

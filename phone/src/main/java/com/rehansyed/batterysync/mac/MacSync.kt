@@ -17,6 +17,8 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
+import com.rehansyed.batterysync.shared.PhoneSnapshot
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -53,9 +55,19 @@ class MacSync private constructor(private val app: Context) {
     private val sink = MacSnapshotSink { snapshot, sentAtMs -> Repository.get(app).recordMacSnapshot(snapshot, sentAtMs, System.currentTimeMillis()) }
     private val historySink = MacHistorySink { macId, records -> Repository.get(app).recordMacHistory(macId, records, System.currentTimeMillis()) }
 
+    /** The phone and its devices for the Mac's status window (section 4c): due at most once a minute, or when unchanged every 15 min. */
+    private val phoneSource = PhoneSnapshotSource { key ->
+        val now = System.currentTimeMillis()
+        val doc = PhoneSnapshot.build(Repository.get(app).devices.first(), now)
+        val fp = PhoneSnapshot.fingerprint(doc)
+        if (doc.phone == null || !PhoneSnapshot.shouldSend(prefs.getLong(KEY_PHONE_SENT, 0L), prefs.getString(KEY_PHONE_FP, null), fp, now)) return@PhoneSnapshotSource null
+        val frame = PhoneSnapshot.frame(key, pairingStore.nextPhoneSeq(now), now, doc).first
+        PhoneFrame(frame) { prefs.edit().putLong(KEY_PHONE_SENT, now).putString(KEY_PHONE_FP, fp).apply() }
+    }
+
     /** One session; held links may spend longer on history (the app is open and the link stays up anyway). */
     private fun session(transport: BleMacTransport, historyBudgetMs: Long = MacLinkTiming().historyBudgetMs) =
-        MacLinkSession(transport, store, sink, MacLinkTiming(historyBudgetMs = historyBudgetMs), historySink)
+        MacLinkSession(transport, store, sink, MacLinkTiming(historyBudgetMs = historyBudgetMs), historySink, phoneSnapshot = phoneSource)
 
     private val _status = MutableStateFlow(readStatus())
     val status: StateFlow<MacStatus> get() = _status
@@ -204,6 +216,8 @@ class MacSync private constructor(private val app: Context) {
         private const val KEY_LAST_SYNC = "lastSyncMs"
         private const val KEY_FAILURE = "failure"
         private const val KEY_ADDRESS = "address"
+        private const val KEY_PHONE_SENT = "phoneSentMs"
+        private const val KEY_PHONE_FP = "phoneFingerprint"
 
         @Volatile @android.annotation.SuppressLint("StaticFieldLeak") // holds the application context only
         private var instance: MacSync? = null

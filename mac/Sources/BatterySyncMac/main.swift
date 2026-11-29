@@ -47,6 +47,18 @@ func printStatus() -> Never {
     if let a = stored?.historyAckMs { hist += "; the phone has them through \(Format.stamp(a)), \(h.newerThanAck) waiting" }
     else if phones > 0 { hist += "; the phone has not fetched any yet" }
     lines.append(hist)
+    let phone = PhoneStore.peek(directory: dir)
+    if let p = phone.doc?.phone, let level = p.level {
+        let at = PhoneMerge.clamp(p.readingAtMs, phone.receivedAtMs)
+        lines.append("Phone: \(p.name ?? "phone") \(level)% · " + StatusText.phoneLine(p, readingAtMs: at, nowMs: Int64(Date().timeIntervalSince1970 * 1000)))
+        for d in phone.doc?.devices ?? [] {
+            let age = StatusText.age(PhoneMerge.clamp(d.readingAtMs, phone.receivedAtMs), nowMs: Int64(Date().timeIntervalSince1970 * 1000))
+            lines.append("  \(d.name ?? d.id): \(d.level.map { "\($0)%" } ?? "no level")\(StatusText.charge(d.state, level: d.level).map { " · \($0)" } ?? "") · \(StatusText.sourceName(d.src)) · \(age)")
+        }
+    } else {
+        lines.append("Phone: nothing received yet")
+    }
+    lines.append("Low device notifications: " + (stored == nil ? "off" : (AppState(directory: dir).lowAlerts ? "on" : "off")))
     lines.append("Open at login: " + {
         switch LoginItem.state {
         case .on: return "on"
@@ -73,6 +85,22 @@ func printStatus() -> Never {
         BtDevice(addr: "02:00:5E:10:00:03", name: "Magic Keyboard", kind: .other, level: 73, readingAtMs: now, src: "ioreg", minorType: "Keyboard"),
     ]
     model.devicesLoaded = true
+    if mode != "unpaired" {
+        let doc = PhoneSnapshotDocument(
+            phone: PhoneInfo(name: "Pixel 8", level: 64, state: "CHARGING", currentMa: 1520, tempC: 31.5, healthPct: 96.5, minutesToFull: 42, readingAtMs: now - 60_000),
+            devices: [
+                PhoneDevice(id: "02:00:5E:10:00:01", addr: "02:00:5E:10:00:01", name: "Pixel Buds Pro 2", kind: "EARBUDS", level: 80, left: 80, right: 96, caseLevel: 85, readingAtMs: now - 30_000, src: "phone"),
+                PhoneDevice(id: "watch", name: "Pixel Watch 3", kind: "WATCH", level: 18, state: "DISCHARGING", connected: true, readingAtMs: now - 240_000, src: "watch"),
+                PhoneDevice(id: "ha:sensor.door_battery", name: "Front door sensor", kind: "OTHER", level: 55, readingAtMs: now - 3 * 3_600_000, src: "ha"),
+            ])
+        model.phone = doc.phone
+        model.phoneReceivedAtMs = now - 60_000
+        let r = PhoneMerge.merge(mac: model.devices, phone: doc, receivedAtMs: now - 60_000)
+        model.shown = r.merged
+        model.phoneOnly = r.phoneOnly
+    } else {
+        model.shown = PhoneMerge.merge(mac: model.devices, phone: nil, receivedAtMs: nil).merged
+    }
     model.link.bluetoothNote = nil
     model.link.pairedPhones = mode == "unpaired" ? 0 : 1
     model.link.phoneConnected = true

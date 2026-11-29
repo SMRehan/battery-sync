@@ -6,6 +6,8 @@ public struct HistoryEntry: Codable, Equatable, Sendable {
     public static let kindMac = "mac"
     public static let kindDevice = "dev"
     public static let kindHealth = "health"
+    /// The phone's own battery, in the Mac's log of what the phone sent (`phone-history.jsonl`, never sent back).
+    public static let kindPhone = "phone"
 
     public var t: Int64
     public var k: String
@@ -14,6 +16,8 @@ public struct HistoryEntry: Codable, Equatable, Sendable {
     public var charging: Bool?
     public var external: Bool?
     public var tempC: Double?
+    public var currentMa: Int?
+    public var voltageMv: Int?
     // dev (level above, plus these)
     public var addr: String?
     public var name: String?
@@ -29,21 +33,23 @@ public struct HistoryEntry: Codable, Equatable, Sendable {
     public var condition: String?
 
     public init(t: Int64, k: String, level: Int? = nil, charging: Bool? = nil, external: Bool? = nil, tempC: Double? = nil,
-                addr: String? = nil, name: String? = nil, kind: String? = nil, left: Int? = nil, right: Int? = nil, caseLevel: Int? = nil,
+                currentMa: Int? = nil, voltageMv: Int? = nil, addr: String? = nil, name: String? = nil, kind: String? = nil, left: Int? = nil, right: Int? = nil, caseLevel: Int? = nil,
                 cycles: Int? = nil, designMah: Int? = nil, fullMah: Int? = nil, healthPct: Double? = nil, condition: String? = nil) {
         self.t = t; self.k = k; self.level = level; self.charging = charging; self.external = external; self.tempC = tempC
+        self.currentMa = currentMa; self.voltageMv = voltageMv
         self.addr = addr; self.name = name; self.kind = kind; self.left = left; self.right = right; self.caseLevel = caseLevel
         self.cycles = cycles; self.designMah = designMah; self.fullMah = fullMah; self.healthPct = healthPct; self.condition = condition
     }
 
     enum CodingKeys: String, CodingKey {
-        case t, k, level, charging, external, tempC, addr, name, kind, left, right
+        case t, k, level, charging, external, tempC, currentMa, voltageMv, addr, name, kind, left, right
         case caseLevel = "case"
         case cycles, designMah, fullMah, healthPct, condition
     }
 
     public static func mac(_ b: MacBattery, at t: Int64) -> HistoryEntry {
-        HistoryEntry(t: t, k: kindMac, level: b.level, charging: b.charging, external: b.external, tempC: b.tempC.map { ($0 * 10).rounded() / 10 })
+        HistoryEntry(t: t, k: kindMac, level: b.level, charging: b.charging, external: b.external, tempC: b.tempC.map { ($0 * 10).rounded() / 10 },
+                     currentMa: b.instantCurrentMa ?? b.currentMa, voltageMv: b.voltageMv)
     }
 
     public static func device(_ d: BtDevice, at t: Int64) -> HistoryEntry {
@@ -75,18 +81,19 @@ public final class HistoryLog: @unchecked Sendable {
     private var entries: [HistoryEntry] = []
     private let calendar: Calendar
 
-    public init(directory: URL? = AppState.defaultDirectory(), calendar: Calendar = .current, nowMs: Int64 = Int64(Date().timeIntervalSince1970 * 1000)) {
+    public init(directory: URL? = AppState.defaultDirectory(), fileName: String = "history.jsonl", calendar: Calendar = .current,
+                nowMs: Int64 = Int64(Date().timeIntervalSince1970 * 1000)) {
         self.calendar = calendar
         guard let directory else { url = nil; return }
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        let file = directory.appendingPathComponent("history.jsonl")
+        let file = directory.appendingPathComponent(fileName)
         url = file
         if let text = try? String(contentsOf: file, encoding: .utf8) {
             let dec = JSONDecoder()
             entries = text.split(separator: "\n").compactMap { try? dec.decode(HistoryEntry.self, from: Data($0.utf8)) }
             entries.sort { $0.t < $1.t }
         }
-        importLegacyRing(directory: directory)
+        if fileName == "history.jsonl" { importLegacyRing(directory: directory) }
         lock.withLock { compact(nowMs: nowMs) }
     }
 
@@ -116,10 +123,19 @@ public final class HistoryLog: @unchecked Sendable {
     /// Stores the Mac's battery when it changed or `repeatMs` passed since the last Mac entry; returns whether it stored.
     @discardableResult
     public func recordMac(_ b: MacBattery, atMs now: Int64) -> Bool {
+        recordBattery(kind: HistoryEntry.kindMac, level: b.level, charging: b.charging, external: b.external, tempC: b.tempC,
+                      currentMa: b.instantCurrentMa ?? b.currentMa, voltageMv: b.voltageMv, atMs: now)
+    }
+
+    /// The same rule for any battery of `kind` ("mac", or "phone" in the phone's log).
+    @discardableResult
+    public func recordBattery(kind: String, level: Int, charging: Bool, external: Bool?, tempC: Double?,
+                              currentMa: Int? = nil, voltageMv: Int? = nil, atMs now: Int64) -> Bool {
         lock.withLock {
-            if let last = entries.last(where: { $0.k == HistoryEntry.kindMac }),
-               last.level == b.level, last.charging == b.charging, last.external == b.external, now - last.t < Self.repeatMs { return false }
-            append(.mac(b, at: now))
+            if let last = entries.last(where: { $0.k == kind }),
+               last.level == level, last.charging == charging, last.external == external, now - last.t < Self.repeatMs { return false }
+            append(HistoryEntry(t: now, k: kind, level: level, charging: charging, external: external, tempC: tempC.map { ($0 * 10).rounded() / 10 },
+                                currentMa: currentMa, voltageMv: voltageMv))
             return true
         }
     }

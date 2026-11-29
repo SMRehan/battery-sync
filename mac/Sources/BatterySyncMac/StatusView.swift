@@ -30,7 +30,10 @@ struct StatusView: View {
                 } else {
                     Text("No battery found on this Mac").font(Brand.bodyMedium).foregroundStyle(Brand.onSurfaceVariant)
                 }
-                section("Phone") { LinkSection(model: model) }
+                section("Phone") {
+                    LinkSection(model: model)
+                    phoneRows
+                }
                 devicesSection
                 section("This app") { settings }
             }
@@ -44,22 +47,43 @@ struct StatusView: View {
         }
     }
 
-    @ViewBuilder private var devicesSection: some View {
-        section("Bluetooth devices") {
-            if model.devices.isEmpty {
-                Text(model.devicesLoaded ? "No connected device reports a battery." : "Looking for devices…")
-                    .font(Brand.bodyMedium).foregroundStyle(Brand.onSurfaceVariant).padding(.vertical, 6)
-            } else {
-                ForEach(model.devices.indices, id: \.self) { i in
-                    let d = model.devices[i]
-                    let level = d.level ?? d.caseLevel ?? 0
-                    FillRow(level: level, charging: false, family: Brand.family(level: level, base: Brand.accessory), height: 64, radius: 20) {
-                        DeviceContent(device: d)
+    /// The phone itself and the devices only the phone knows (its Bluetooth, the watch, Home Assistant).
+    @ViewBuilder private var phoneRows: some View {
+        TimelineView(.periodic(from: .now, by: 30)) { ctx in
+            let now = Int64(ctx.date.timeIntervalSince1970 * 1000)
+            VStack(alignment: .leading, spacing: 8) {
+                if let p = model.phone, let level = p.level {
+                    let at = PhoneMerge.clamp(p.readingAtMs, model.phoneReceivedAtMs)
+                    FillRow(level: level, charging: p.state == "CHARGING", family: Brand.family(level: level, base: Brand.own), height: 84, radius: 24) {
+                        PhoneContent(phone: p, line: StatusText.phoneLine(p, readingAtMs: at, nowMs: now))
                     }
                     .accessibilityElement(children: .combine)
                 }
+                ForEach(model.phoneOnly.indices, id: \.self) { i in shownRow(model.phoneOnly[i], now: now) }
             }
         }
+    }
+
+    @ViewBuilder private var devicesSection: some View {
+        section("Bluetooth devices on this Mac") {
+            if model.shown.isEmpty {
+                Text(model.devicesLoaded ? "No connected device reports a battery." : "Looking for devices…")
+                    .font(Brand.bodyMedium).foregroundStyle(Brand.onSurfaceVariant).padding(.vertical, 6)
+            } else {
+                TimelineView(.periodic(from: .now, by: 30)) { ctx in
+                    let now = Int64(ctx.date.timeIntervalSince1970 * 1000)
+                    VStack(spacing: 8) { ForEach(model.shown.indices, id: \.self) { i in shownRow(model.shown[i], now: now) } }
+                }
+            }
+        }
+    }
+
+    private func shownRow(_ d: ShownDevice, now: Int64) -> some View {
+        let level = d.device.level ?? d.device.caseLevel ?? 0
+        return FillRow(level: level, charging: d.state == "CHARGING", family: Brand.family(level: level, base: Brand.accessory), height: 64, radius: 20) {
+            DeviceContent(device: d.device, line: StatusText.deviceLine(d, nowMs: now))
+        }
+        .accessibilityElement(children: .combine)
     }
 
     @ViewBuilder private var settings: some View {
@@ -76,6 +100,19 @@ struct StatusView: View {
                 Button("Open Login Items settings") { LoginItem.openSettings() }.buttonStyle(SecondaryButton())
             }
             if let e = model.loginError { notice(e) }
+            Toggle(isOn: Binding(get: { model.lowAlerts }, set: { model.setLowAlerts($0) })) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Notify when a device is low").font(Brand.bodyMedium)
+                    Text("Your phone, its devices and this Mac's Bluetooth devices, once per discharge.").font(Brand.labelMedium).foregroundStyle(Brand.onSurfaceVariant)
+                }
+            }
+            .toggleStyle(.switch)
+            if model.lowAlerts {
+                Picker("At", selection: Binding(get: { model.lowAlertLevel }, set: { model.setLowAlerts(true, level: $0) })) {
+                    ForEach(LowAlerts.levels, id: \.self) { Text("\($0)%").tag($0) }
+                }
+                .pickerStyle(.segmented).font(Brand.bodyMedium)
+            }
             HStack {
                 Button("Forget phone") { confirmForget() }.buttonStyle(SecondaryButton()).disabled(model.link.pairedPhones == 0)
                 Spacer()
@@ -216,8 +253,29 @@ struct MacBatteryContent: View {
     }
 }
 
+/// The phone's row: name, level, charge words with age, health and temperature.
+struct PhoneContent: View {
+    let phone: PhoneInfo
+    let line: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Image(systemName: "iphone").font(.system(size: 18))
+                Text(phone.name ?? "Your phone").font(Brand.titleMedium).lineLimit(1)
+                Spacer(minLength: 8)
+                Text("\(phone.level ?? 0)%").font(Brand.titleLarge)
+            }
+            Text(line).font(Brand.bodyMedium).lineLimit(1)
+            if let f = StatusText.phoneFacts(phone) { Text(f).font(Brand.bodyMedium).lineLimit(1) }
+        }
+    }
+}
+
 struct DeviceContent: View {
     let device: BtDevice
+    /// The second line; the parts (or "Connected") when not given.
+    var line: String? = nil
 
     private var icon: String {
         switch (device.kind, device.minorType?.lowercased() ?? "") {
@@ -250,7 +308,7 @@ struct DeviceContent: View {
             Image(systemName: icon).font(.system(size: 22)).frame(width: 28)
             VStack(alignment: .leading, spacing: 1) {
                 Text(device.name).font(Brand.titleMedium).lineLimit(1)
-                Text(parts).font(Brand.bodyMedium).lineLimit(1)
+                Text(line ?? parts).font(Brand.bodyMedium).lineLimit(1)
             }
             Spacer(minLength: 8)
             if let l = device.level { Text("\(l)%").font(Brand.titleMedium) }

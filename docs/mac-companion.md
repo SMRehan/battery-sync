@@ -1,6 +1,6 @@
 # battery-sync for Mac: design note
 
-A background app on the Mac (no menu bar item, no Dock icon) that sends the Mac's own battery and every Bluetooth device connected to the Mac to the phone, over Bluetooth Low Energy, with no internet and no account. It also keeps 30 days of its own readings, so the phone gets the stretches it was away for when it next connects. The phone merges what it receives into its device list.
+A background app on the Mac (no menu bar item, no Dock icon) that sends the Mac's own battery and every Bluetooth device connected to the Mac to the phone, over Bluetooth Low Energy, with no internet and no account. It also keeps 30 days of its own readings, so the phone gets the stretches it was away for when it next connects. The phone merges what it receives into its device list. The link is two-way: the phone sends the Mac a snapshot of itself and of every device it shows (section 4c), which the Mac's status window lists.
 
 ## 1. What the Mac reads
 
@@ -24,8 +24,9 @@ Service `7A1C0000-BA77-4E01-8B5E-0A5C0D1A0001`; characteristics (last group of t
 | AUTH | 4 | write | `phoneId(16) \| HMAC(32)` proves the phone holds the key |
 | SNAPSHOT | 5 | read, notify | the current snapshot frame (long read); notify = `0x02 \| seq(8)` |
 | HISTORY | 6 | write, read | write a request `0x01 \| after(8) \| max(2)` or an ack `0x02 \| through(8)`; read the page for the last request (section 4b) |
+| PHONE_SNAPSHOT | 7 | write | the phone's own snapshot frame (section 4c), a long write when longer than the MTU |
 
-Until AUTH succeeds on a connection, SNAPSHOT and HISTORY reads fail with "insufficient authentication"; only PAIR and CHALLENGE answer. An unpaired phone can only start the pairing.
+Until AUTH succeeds on a connection, SNAPSHOT and HISTORY reads and PHONE_SNAPSHOT writes fail with "insufficient authentication"; only PAIR and CHALLENGE answer. An unpaired phone can only start the pairing.
 
 ## 3. Pairing ("Add Mac")
 
@@ -85,6 +86,31 @@ The body is gzip of a UTF-8 JSON array of `count` records, oldest first. `after`
 
 Test vectors for the request, ack and a page: `historyRequest`, `historyAck`, `historyPageUncompressedBody` in `docs/mac-companion-vectors.json`, checked by `MacHistoryTest` (Kotlin) and `HistoryLogTests` (Swift), which also checks that the Swift encoder writes the vector's record JSON.
 
+## 4c. The phone's snapshot (phone to Mac)
+
+After each sync (once the snapshot and history are done) and after each notify-driven read on a held link, the phone writes its own snapshot to PHONE_SNAPSHOT when one is due: at most once a minute, when what it shows changed (the values, not the reading times), and otherwise every 15 minutes so the ages on the Mac stay honest.
+
+`0x04 | seq(8, BE) | sentAtMs(8, BE) | bodyLen(4, BE) | body | HMAC(32)`, `HMAC = HMAC-SHA256(key, "phone-snap-v1" | header(21 bytes) | body)`, body = gzip of UTF-8 JSON. Same layout as the Mac's frame with its own type byte and label, so neither direction accepts the other's frame. The Mac accepts it only from a phone that passed AUTH on that connection, verified with that phone's key, and only with a seq greater than the last it accepted from that phone (kept per phone id); the phone's seq starts at its wall clock in ms and only grows, across pairings. The frame is at most 512 bytes: the phone drops the devices with the oldest readings until it fits (the phone itself always stays). An older Mac build has no PHONE_SNAPSHOT; the write fails and the sync goes on.
+
+```json
+{"v":1,"phone":{"name":"Pixel 8","level":64,"state":"CHARGING","currentMa":1520,"tempC":31.5,"healthPct":96.5,"minutesToFull":42,"readingAtMs":1795950000000},
+ "devices":[{"id":"02:00:5E:10:00:01","addr":"02:00:5E:10:00:01","name":"Pixel Buds Pro 2","kind":"EARBUDS","level":60,"state":"UNKNOWN",
+   "left":60,"right":70,"case":90,"connected":true,"readingAtMs":1795949990000,"src":"phone"},
+  {"id":"watch","name":"Pixel Watch 3","kind":"WATCH","level":45,"state":"DISCHARGING","connected":true,"readingAtMs":1795949900000,"src":"watch"}]}
+```
+
+`state` is a ChargeState name (CHARGING, FULL on the charger at 100 %, NOT_CHARGING plugged in and holding, DISCHARGING, UNKNOWN). `src` says where the phone got the device: `phone` (its own Bluetooth), `watch` (the watch and devices it reports) or `ha` (Home Assistant). The phone leaves out the Mac itself and devices only the Mac sees: the Mac has those. Absent fields are unknown; both sides ignore fields they do not know.
+
+**On the Mac.** The last snapshot is kept in `phone.json` (the window has it after a restart) and logged with the same rules as the Mac's own history in `phone-history.jsonl` for 30 days (kinds `phone` and `dev`); that log is the Mac's record and is never sent back over HISTORY. The Mac sends the phone only what it read itself, never the phone's values back.
+
+**Dedupe on the Mac.** A device the Mac reads and the phone also reports is joined by Bluetooth address (name and kind only when the phone has no address for it). Per value (level, left, right, case, each charging flag) the Mac's own value wins, unless it has none or the phone's reading is newer by more than 30 s (the same rule as section 5, seen from the Mac). Phone reading times are clamped to when the snapshot arrived. The phone's other devices (its watch, Home Assistant sensors, buds the Mac does not see) are listed under the phone, with their source and age. This also covers devices whose battery the Mac cannot read itself.
+
+**Readers on the Mac are pluggable**: `BatteryDeviceReader` (`DeviceReaders.standard` = system_profiler, then IORegistry); the first reader's values win, later readers fill gaps.
+
+**Low notifications.** "Notify when a device is low" in the status window, off by default, at 10, 15, 20 (default) or 30 %: the phone, its devices and the Mac's Bluetooth devices. One notification per device per discharge: it fires when a reading less than an hour old is at or below the level and the device is not charging, and re-arms when it charges or rises 5 points above the level.
+
+Test vectors: `phoneSnapshotBodyUtf8` (exactly what the phone's encoder writes), `phoneSnapshotSeq`, `phoneSnapshotSentAtMs`, `phoneSnapshotFrameUncompressedBody`, checked by `PhoneSnapshotTest` (Kotlin) and `PhoneLinkTests` (Swift).
+
 ## 5. Phone side and the dedupe rule
 
 New reading source `MAC`. The Mac itself is a device `mac:<id>` (kind laptop, label "From your Mac") with history, health and cycles from its own figures: its state carries `healthPct` (full / design when the Mac sent no percentage), `cycleCount`, `designCapacityMah`, `fullCapacityMah` and `batteryCondition` (additive `BatteryState` fields, no schema change). Its row adds "Health 94% · 212 cycles" to the status line, and its device page has a Health section: health % with the condition, cycles, full charge of design capacity, temperature, and health over the days the Mac reported it. Devices from the Mac join the phone's device list by Bluetooth address (case and separator normalised). With no address the match falls back to name + kind, and only then.
@@ -98,7 +124,7 @@ So a Mac that sees the case while the phone only sees left and right fills in th
 
 ## 6. Security
 
-- No network entitlement; Bluetooth only. The Mac app is not sandboxed (it must read IOKit and run `system_profiler`) and declares `NSBluetoothAlwaysUsageDescription`.
+- No network entitlement; Bluetooth only. Data flows both ways only between a paired phone and Mac, each direction signed with the pairing key. The Mac app is not sandboxed (it must read IOKit and run `system_profiler`) and declares `NSBluetoothAlwaysUsageDescription`.
 - Pairing is MITM-resistant by comparing the code on both screens; the key never travels. Reads need AUTH on that connection; snapshots are HMAC'd and replay-protected, so a rogue peripheral cannot feed the phone data and a rogue central cannot read.
 - The snapshot holds device names and Bluetooth addresses (the same data the phone already keeps). The pairing key sits in the Keychain on the Mac and in the phone's private prefs (included in the app backup like the Automate token).
 - Built and signed with the local certificate `Rehan Local Code Signing`, bundle id `com.rehansyed.batterysync.mac`, so the Bluetooth permission survives rebuilds.
@@ -108,9 +134,9 @@ So a Mac that sees the case while the phone only sees left and right fills in th
 - **No menu bar, no Dock icon.** `LSUIElement`; the app is an accessory process with no status item.
 - **Login item.** `SMAppService.agent` with `Contents/Library/LaunchAgents/com.rehansyed.batterysync.mac.agent.plist` (written by `mac/build.sh`): runs `BatterySyncMac --background` at login in the GUI session, restarts it after a crash, not after Quit. The app registers it on its first launch; after that the user's choice (the status window's "Open at login", or System Settings > General > Login Items) stands. A 0.1.6 `SMAppService.mainApp` registration is removed. Copy the app to /Applications before the first launch: the login item points at the copy that registered it.
 - **One copy.** An exclusive `flock` on `instance.lock` in Application Support. A second copy (opened from Finder while the agent runs) posts a distributed notification so the running one shows its window, and exits; a second `--background` copy just exits.
-- **Status window.** Opening the app by hand (Finder, /Applications, Spotlight, or again while it runs) shows a small window: this Mac's battery with health and cycles, the paired phone (connected now or the last sync, readings kept and how many the phone still has to fetch), the Bluetooth devices it sends, Open at login, Forget phone (asks first) and Quit. Closing it leaves the app running.
+- **Status window.** Opening the app by hand (Finder, /Applications, Spotlight, or again while it runs) shows a small window: this Mac's battery with health and cycles; the paired phone (connected now or the last sync, readings kept and how many the phone still has to fetch), the phone itself (level, charging or full, time to full or empty, health, temperature, age) and the devices only the phone knows; the Bluetooth devices on this Mac with fresher phone values filled in; Open at login, Notify when a device is low, Forget phone (asks first) and Quit. Closing it leaves the app running.
 - **Pairing.** A pairing request shows a notification (Allow and Deny actions; the app asks for notification permission at first launch) and a floating panel at the top right of the screen with the code, Allow and Deny. Closing the panel denies. "Phone paired" is notified when it worked.
-- **Command line.** `--status` prints the same as the window (running or not, battery, health and cycles, paired phones, last sync, history and ack, login item) without starting Bluetooth or changing state. `--dump-snapshot` prints the snapshot JSON. `--render-preview <png> [dark] [pair|waiting|unpaired]` renders the window or the panel with sample data (development aid).
+- **Command line.** `--status` prints the same as the window (running or not, battery, health and cycles, paired phones, last sync, history and ack, the phone and its devices, login item, low notifications) without starting Bluetooth or changing state. `--dump-snapshot` prints the snapshot JSON. `--render-preview <png> [dark] [pair|waiting|unpaired]` renders the window or the panel with sample data (development aid).
 
 ## 7. Build order
 

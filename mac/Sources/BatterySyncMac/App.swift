@@ -29,6 +29,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         NSApp.setActivationPolicy(.accessory)  // also when run unbundled
         model = AppModel()
         model.onPairing = { [weak self] state, paired in self?.pairingChanged(state, paired: paired) }
+        model.onLow = { [weak self] item in
+            self?.notify(title: "\(item.name) is at \(item.level)%", body: "Charge it soon.", actions: false)
+        }
         model.registerLoginItemOnce()
         setUpNotifications()
         DistributedNotificationCenter.default().addObserver(forName: InstanceLock.showStatusNotification, object: nil, queue: .main) { [weak self] _ in

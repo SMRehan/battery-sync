@@ -23,6 +23,17 @@ final class AppModel: ObservableObject {
     @Published var historyOldestMs: Int64?
     @Published var historyAckMs: Int64?
     @Published var historyWaiting = 0
+    /// The phone's last snapshot (section 4c) and when it came.
+    @Published var phone: PhoneInfo?
+    @Published var phoneReceivedAtMs: Int64?
+    /// The Mac's devices with fresher phone values filled in, and the devices only the phone knows.
+    @Published var shown: [ShownDevice] = []
+    @Published var phoneOnly: [ShownDevice] = []
+    @Published var lowAlerts = false
+    @Published var lowAlertLevel = 20
+
+    /// Called with each device that just went low (only while low alerts are on).
+    var onLow: ((LowAlerts.Item) -> Void)?
 
     /// Called when a pairing request starts (the code), moves on, or ends (`paired` is true when a phone was added).
     var onPairing: ((PairingState, _ paired: Bool) -> Void)?
@@ -32,6 +43,8 @@ final class AppModel: ObservableObject {
     private let history: HistoryLog
     private let keys = KeychainKeyStore()
     private let snapshots: SnapshotService
+    private let phones: PhoneStore
+    private let alerts = LowAlerts()
     private var server: MacPeripheralServer?
     private var watcher: BluetoothConnectionWatcher?
     private var timer: Timer?
@@ -43,17 +56,23 @@ final class AppModel: ObservableObject {
     init(live: Bool = true) {
         state = AppState()
         history = HistoryLog(directory: live ? AppState.defaultDirectory() : nil)
+        phones = PhoneStore(directory: live ? AppState.defaultDirectory() : nil)
         snapshots = SnapshotService(identity: MacInfo.identity(state: state), state: state)
         link.pairedPhones = keys.allPhoneIds().count
         link.lastSyncMs = state.lastSyncMs
+        lowAlerts = state.lowAlerts
+        lowAlertLevel = state.lowAlertLevel
+        phone = phones.document?.phone
+        phoneReceivedAtMs = phones.receivedAtMs
         refreshLogin()
         refreshHistoryStats()
         guard live else { return }
 
         // The Bluetooth permission needs the bundle's Info.plist; a bare `swift run` binary would crash in CoreBluetooth.
         if Bundle.main.bundleIdentifier == Self.bundleId {
-            let s = MacPeripheralServer(keyStore: keys, snapshots: snapshots, history: history, state: state)
+            let s = MacPeripheralServer(keyStore: keys, snapshots: snapshots, history: history, state: state, phones: phones)
             s.onStatus = { [weak self] status in Task { @MainActor in self?.apply(status: status) } }
+            s.onPhoneSnapshot = { [weak self] _ in Task { @MainActor in self?.phoneChanged() } }
             s.onHistoryAck = { [weak self] _ in Task { @MainActor in self?.refreshHistoryStats() } }
             server = s
             s.start()
@@ -108,7 +127,7 @@ final class AppModel: ObservableObject {
         guard !deviceRefreshRunning else { return }
         deviceRefreshRunning = true
         Task.detached(priority: .utility) { [weak self] in
-            let merged = DeviceMerger.merge(profiler: BluetoothProfilerReader.read(), hid: HidBatteryReader.read())
+            let merged = DeviceReaders.readAll()
             await self?.apply(devices: merged)
         }
     }
@@ -116,7 +135,9 @@ final class AppModel: ObservableObject {
     private func apply(devices merged: [BtDevice]) {
         devices = merged
         devicesLoaded = true
+        // The phone gets only what the Mac read itself, never the phone's own values back.
         snapshots.update(devices: merged)
+        remerge()
         deviceRefreshRunning = false
         if history.recordDevices(merged, atMs: Self.nowMs()) > 0 { refreshHistoryStats() }
         server?.snapshotChanged()
@@ -128,6 +149,44 @@ final class AppModel: ObservableObject {
             try? await Task.sleep(nanoseconds: 3_000_000_000)  // let the profiler see the new state
             if !Task.isCancelled { self?.refreshDevices() }
         }
+    }
+
+    // MARK: The phone's data (section 4c)
+
+    private func phoneChanged() {
+        phone = phones.document?.phone
+        phoneReceivedAtMs = phones.receivedAtMs
+        remerge()
+    }
+
+    /// Rebuilds the shown lists and checks low levels.
+    func remerge() {
+        let r = PhoneMerge.merge(mac: devices, phone: phones.document, receivedAtMs: phones.receivedAtMs)
+        shown = r.merged
+        phoneOnly = r.phoneOnly
+        checkLow()
+    }
+
+    private func checkLow() {
+        guard lowAlerts else { return }
+        var items: [LowAlerts.Item] = []
+        if let p = phone, let level = p.level {
+            items.append(.init(key: "phone", name: p.name ?? "Your phone", level: level, charging: p.state == "CHARGING" || p.state == "FULL",
+                               readingAtMs: PhoneMerge.clamp(p.readingAtMs, phoneReceivedAtMs)))
+        }
+        for d in shown + phoneOnly {
+            guard let level = d.device.level else { continue }
+            let charging = d.state == "CHARGING" || d.state == "FULL" || d.device.leftCharging == true || d.device.rightCharging == true
+            items.append(.init(key: d.device.addr ?? "\(d.device.name)|\(d.device.kind.rawValue)", name: d.device.name, level: level, charging: charging, readingAtMs: d.readingAtMs))
+        }
+        for item in alerts.check(items, threshold: lowAlertLevel, nowMs: Self.nowMs()) { onLow?(item) }
+    }
+
+    func setLowAlerts(_ on: Bool, level: Int? = nil) {
+        lowAlerts = on
+        if let level { lowAlertLevel = level }
+        state.setLowAlerts(on, level: lowAlertLevel)
+        checkLow()
     }
 
     func refreshHistoryStats() {
@@ -144,6 +203,8 @@ final class AppModel: ObservableObject {
 
     func forgetPhone() {
         if let server { server.forgetPhones() } else { keys.removeAll(); state.resetPhone(); link.pairedPhones = 0 }
+        phones.forget()
+        phoneChanged()
         link.lastSyncMs = nil
         refreshHistoryStats()
     }
