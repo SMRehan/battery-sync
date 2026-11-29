@@ -23,3 +23,10 @@ tools/
 *.p12
 *.pfx
 signing.properties
+
+# Mac companion (SwiftPM)
+mac/.build/
+.build/
+
+# Claude Code worktrees
+.claude/worktrees/

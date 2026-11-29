@@ -167,7 +167,7 @@ private data class DeviceList(val devices: List<BatteryState>)
 
 /** The kind of device a battery belongs to; drives icons and which fields are meaningful. */
 @Serializable
-enum class DeviceKind { PHONE, WATCH, EARBUDS, HEADPHONES, SPEAKER, CAR, CONTROLLER, STYLUS, OTHER }
+enum class DeviceKind { PHONE, WATCH, EARBUDS, HEADPHONES, SPEAKER, CAR, CONTROLLER, STYLUS, OTHER, LAPTOP }
 
 /** Charging state as the user should see it. */
 @Serializable
@@ -247,6 +247,13 @@ data class BatteryState(
      * grant, see [UpdateRules.ALLOW_INSTALLS_COMMAND]), so the phone shows the command only when needed. Null otherwise.
      */
     val appInstallAllowed: Boolean? = null,
+    /**
+     * Where each shown value came from when the Mac companion took part ([MacMerge]): keys level, left, right, case,
+     * leftCharging, rightCharging, caseCharging; values [MacMerge.SRC_PHONE] or [MacMerge.SRC_MAC]. Null = every value is the phone's.
+     */
+    val valueSources: Map<String, String>? = null,
+    /** True for a device only the Mac sees (and the Mac itself): nothing on it comes from the phone's own Bluetooth link. */
+    val fromMac: Boolean = false,
     /**
      * Watch only: whether the watch app may turn the display for the charging screen (the one-time adb
      * grant, see [ChargingRotation]). Null from builds without the feature.

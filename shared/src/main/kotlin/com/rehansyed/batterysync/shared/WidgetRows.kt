@@ -11,6 +11,8 @@ enum class WidgetStatus { NONE, CHARGING, LOW, NOT_CONNECTED, IN_CASE, NEARBY }
  *
  * @property left,right,case Levels of a merged earbuds row (for its line and description); null otherwise.
  * @property full A charged device still on its charger.
+ * @property stripes The fill is the charging stripes: the device charges on a live reading, or for an earbuds part
+ *   its own charging flag is true ([BudsPartFill]); never at 100 %.
  */
 data class WidgetRow(
     val deviceId: String,
@@ -27,6 +29,7 @@ data class WidgetRow(
     val right: Int? = null,
     val case: Int? = null,
     val state: BatteryState,
+    val stripes: Boolean = false,
 ) {
     /** Unique per row: a device id, plus the part for split earbuds. */
     val rowId: String get() = if (part == WidgetPart.WHOLE) deviceId else "$deviceId#${part.name}"
@@ -47,7 +50,7 @@ object WidgetRows {
         nowMs: Long,
         lowLevel: Int = DisplayRules.DEFAULT_LOW_LEVEL,
     ): List<WidgetRow> {
-        val candidates = states.flatMap { expand(it, lowLevel) }
+        val candidates = states.flatMap { expand(it, lowLevel, nowMs) }
         // Order with the shared rule by giving every row a state of its own.
         val synthetic = candidates.associateBy { it.rowId }
         val ordered = DisplayRules.order(candidates.map { it.state.copy(deviceId = it.rowId) }, nowMs)
@@ -64,18 +67,27 @@ object WidgetRows {
                 family == DisplayRules.Family.LOW -> WidgetStatus.LOW
                 else -> WidgetStatus.NONE
             }
+            val deviceStripes = ChargingFill.shows(status == WidgetStatus.CHARGING, s.level)
+            val stripes = when (c.part) {
+                WidgetPart.LEFT -> BudsPartFill.of(s.level, s.leftCharging, !DisplayRules.isStale(s, nowMs), deviceStripes)
+                WidgetPart.RIGHT -> BudsPartFill.of(s.level, s.rightCharging, !DisplayRules.isStale(s, nowMs), deviceStripes)
+                WidgetPart.CASE -> BudsPartFill.of(s.level, s.caseCharging, !DisplayRules.isStale(s, nowMs), deviceStripes)
+                WidgetPart.WHOLE ->
+                    if (c.left != null && c.right != null) BudsPartFill.merged(s, s.level, nowMs, deviceStripes)
+                    else if (deviceStripes) PartFill.CHARGING_STRIPES else PartFill.SOLID
+            } == PartFill.CHARGING_STRIPES
             WidgetRow(
                 deviceId = c.deviceId, name = c.name, kind = c.kind, part = c.part, level = s.level,
                 family = family, status = status,
                 full = charging && c.state.chargeState == ChargeState.FULL,
                 ageMs = DisplayRules.ageMs(s, nowMs), showsAge = DisplayRules.showsAge(s, nowMs),
-                left = c.left, right = c.right, case = c.case, state = c.state,
+                left = c.left, right = c.right, case = c.case, state = c.state, stripes = stripes,
             )
         }
     }
 
     /** Candidate rows for one device, before ordering. [WidgetRow.state] carries the row's own level. */
-    private fun expand(state: BatteryState, lowLevel: Int): List<Candidate> {
+    private fun expand(state: BatteryState, lowLevel: Int, nowMs: Long): List<Candidate> {
         if (state.kind != DeviceKind.EARBUDS) {
             return if (state.level in 0..100) listOf(Candidate(state, WidgetPart.WHOLE)) else emptyList()
         }
@@ -85,8 +97,8 @@ object WidgetRows {
         val rows = mutableListOf<Candidate>()
         when {
             l != null && r != null -> {
-                val charging = state.isCharging
-                if (DisplayRules.mergeBuds(l, r, charging, charging)) {
+                // Each bud's own charging flag decides the merge: a charging bud next to one that is not stays its own row.
+                if (DisplayRules.mergeBuds(l, r, BudsPartFill.charging(state, BudPart.LEFT, nowMs), BudsPartFill.charging(state, BudPart.RIGHT, nowMs))) {
                     rows += Candidate(state.copy(level = minOf(l, r)), WidgetPart.WHOLE, l, r, c)
                 } else {
                     rows += Candidate(state.copy(level = l), WidgetPart.LEFT)

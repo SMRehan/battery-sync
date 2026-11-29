@@ -252,6 +252,7 @@ internal fun kindLabel(kind: DeviceKind): String = when (kind) {
     DeviceKind.CONTROLLER -> "Game controller"
     DeviceKind.STYLUS -> "Stylus"
     DeviceKind.OTHER -> "Bluetooth device"
+    DeviceKind.LAPTOP -> "Laptop"
 }
 
 internal fun sourceLabel(source: String?): String = when (source) {
@@ -259,6 +260,7 @@ internal fun sourceLabel(source: String?): String = when (source) {
     Source.AUTOMATE.name -> "Automate (privileged)"
     Source.SHIZUKU.name -> "Shizuku (privileged)"
     Source.WATCH.name -> "The watch app"
+    Source.MAC.name -> "From your Mac"
     Source.OWN.name -> "This phone"
     else -> "Not known yet"
 }
@@ -319,7 +321,7 @@ internal fun DeviceSettingsGroup(
             scope.launch { settings.setShowOnWidgets(deviceId, it) }
         }
         if (showTypeAndSource) {
-            InfoRow("Device type", "${kindLabel(kind)} · from its Bluetooth class and name")
+            InfoRow("Device type", if (source == Source.MAC.name) kindLabel(kind) else "${kindLabel(kind)} · from its Bluetooth class and name")
             InfoRow("Battery level source", sourceLabel(source))
         }
         OutlinedButton(onClick = { scope.launch { settings.setHidden(deviceId, true); onHidden() } }) { Text("Hide this device") }

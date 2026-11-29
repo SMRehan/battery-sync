@@ -33,7 +33,7 @@ fun OtherDeviceScreen(vm: AppViewModel, deviceId: String, onBack: () -> Unit) {
 
     LazyColumn(contentPadding = deviceScreenPadding, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item { DeviceHero(s, now) }
-        item { SourceNote(com.rehansyed.batterysync.shared.ReadingSource.BLUETOOTH, "Bluetooth level only.", "No health or temperature from the device; history is built from the levels battery-sync sees.") }
+        item { DeviceSourceNotes(s) }
         item {
             val age = if (DisplayRules.showsAge(s, now)) ", ${DisplayRules.shortAge(DisplayRules.ageMs(s, now))} ago" else ", now"
             Text("Last level ${s.level}%$age", style = BatteryType.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)

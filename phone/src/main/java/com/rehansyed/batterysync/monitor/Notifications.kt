@@ -367,7 +367,7 @@ object Notifications {
         @DrawableRes val track: Int, @DrawableRes val fill: Int, @DrawableRes val chargeFill: Int, @ColorRes val content: Int,
     ) {
         /** The stripes while the level is rising on a live reading, the flat fill otherwise. */
-        fun fill(charging: Boolean, level: Int): Int = if (ChargingFill.shows(charging, level)) chargeFill else fill
+        fun fill(stripes: Boolean): Int = if (stripes) chargeFill else fill
     }
 
     private fun palette(f: DisplayRules.Family) = when (f) {
@@ -388,6 +388,7 @@ object Notifications {
         DeviceKind.CONTROLLER -> R.drawable.ic_bs_controller
         DeviceKind.STYLUS -> R.drawable.ic_bs_stylus
         DeviceKind.OTHER -> R.drawable.ic_bs_bluetooth
+        DeviceKind.LAPTOP -> R.drawable.ic_bs_laptop
     }
 
     /** Collapsed view = the head row. */
@@ -408,7 +409,7 @@ object Notifications {
         val p = palette(if (block.low) DisplayRules.Family.LOW else DisplayRules.Family.PHONE)
         val ink = context.getColor(p.content)
         rv.setInt(R.id.notif_block, "setBackgroundResource", p.track)
-        rv.setImageViewResource(R.id.notif_block_fill, p.fill(m.charging, m.phone?.level ?: 0))
+        rv.setImageViewResource(R.id.notif_block_fill, p.fill(ChargingFill.shows(m.charging, m.phone?.level ?: 0)))
         rv.setInt(R.id.notif_block_fill, "setImageLevel", (m.phone?.level ?: 0).coerceIn(0, 100) * 100)
         rv.setTextViewText(R.id.notif_block_num, block.num)
         rv.setTextColor(R.id.notif_block_num, ink)
@@ -474,7 +475,7 @@ object Notifications {
         val error = context.getColor(R.color.notif_error)
         if (!compact) {
             rv.setInt(R.id.notif_bar, "setBackgroundResource", p.track)
-            rv.setImageViewResource(R.id.notif_bar_fill, p.fill(row.charging, row.level))
+            rv.setImageViewResource(R.id.notif_bar_fill, p.fill(row.showsStripes))
             rv.setInt(R.id.notif_bar_fill, "setImageLevel", row.level.coerceIn(0, 100) * 100)
             rv.setTextViewText(R.id.notif_status, NotificationText.statusText(row))
             if (!layout.bar) rv.setViewVisibility(R.id.notif_bar, View.GONE)

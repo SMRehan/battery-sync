@@ -73,6 +73,7 @@ internal fun stateIconRes(s: BatteryState, now: Long): Int {
             DeviceKind.CONTROLLER -> R.drawable.ic_bs_controller
             DeviceKind.STYLUS -> R.drawable.ic_bs_stylus
             DeviceKind.OTHER -> R.drawable.ic_bs_bluetooth
+            DeviceKind.LAPTOP -> R.drawable.ic_bs_laptop
         }
     }
 }

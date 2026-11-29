@@ -18,7 +18,7 @@ import androidx.room.Upsert
 import kotlinx.coroutines.flow.Flow
 
 /** Where a reading came from, so methods can be compared side by side. */
-enum class Source { OWN, SHIZUKU, AUTOMATE, WATCH, BLUETOOTH }
+enum class Source { OWN, SHIZUKU, AUTOMATE, WATCH, BLUETOOTH, MAC }
 
 /**
  * One battery reading for one device. The phone writes one on every level or charge-state

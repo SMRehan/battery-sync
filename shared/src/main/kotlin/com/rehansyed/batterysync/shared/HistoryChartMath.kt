@@ -92,7 +92,7 @@ object HistoryChartMath {
             .associateBy { it.timestampMs }.values.map { ReadingDot(it.timestampMs, it.level) }
 
     /** Phones and watches report on their own; everything else is a Bluetooth accessory. */
-    fun isBluetooth(kind: DeviceKind): Boolean = kind != DeviceKind.PHONE && kind != DeviceKind.WATCH
+    fun isBluetooth(kind: DeviceKind): Boolean = kind != DeviceKind.PHONE && kind != DeviceKind.WATCH && kind != DeviceKind.LAPTOP
 
     /** The y-axis maximum for the week bars: the next multiple of 50 above [maxPct], at least 100. */
     fun barAxisMax(maxPct: Double): Int = maxOf(100, (Math.ceil(maxPct / 50.0) * 50).toInt())

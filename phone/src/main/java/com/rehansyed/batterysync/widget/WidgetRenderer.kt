@@ -10,7 +10,6 @@ import android.view.View
 import android.widget.RemoteViews
 import com.rehansyed.batterysync.R
 import com.rehansyed.batterysync.shared.BatteryState
-import com.rehansyed.batterysync.shared.ChargingFill
 import com.rehansyed.batterysync.shared.DeviceKind
 import com.rehansyed.batterysync.shared.DisplayRules
 import com.rehansyed.batterysync.shared.DisplayRules.Family
@@ -177,7 +176,7 @@ internal object WidgetRenderer {
         private fun bindCommon(rv: RemoteViews, row: WidgetRow) {
             val roles = palette.roles(row.family)
             rv.setInt(R.id.wp_root, "setBackgroundResource", trackRes(row.family))
-            rv.setImageViewResource(R.id.wp_fill, fillRes(row.family, ChargingFill.shows(row.status == WidgetStatus.CHARGING, row.level)))
+            rv.setImageViewResource(R.id.wp_fill, fillRes(row.family, row.stripes))
             rv.setInt(R.id.wp_fill, "setImageLevel", row.level.coerceIn(0, 100) * 100)
             rv.setImageViewResource(R.id.wp_icon, iconRes(row))
             palette.set(rv, R.id.wp_icon, "setColorFilter", roles.content)
@@ -238,6 +237,7 @@ internal object WidgetRenderer {
             DeviceKind.CONTROLLER -> R.drawable.ic_bs_controller
             DeviceKind.STYLUS -> R.drawable.ic_bs_stylus
             DeviceKind.OTHER -> R.drawable.ic_bs_bluetooth
+            DeviceKind.LAPTOP -> R.drawable.ic_bs_laptop
         }
     }
 }
@@ -259,6 +259,7 @@ internal object WidgetText {
                 DeviceKind.CONTROLLER -> R.string.widget_type_controller
                 DeviceKind.STYLUS -> R.string.widget_type_stylus
                 DeviceKind.OTHER -> R.string.widget_type_other
+                DeviceKind.LAPTOP -> R.string.widget_type_laptop
             }
         },
     )

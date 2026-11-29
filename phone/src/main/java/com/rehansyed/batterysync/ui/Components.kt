@@ -69,6 +69,7 @@ fun iconFor(kind: DeviceKind, connected: Boolean = true): Int = when (kind) {
     DeviceKind.CONTROLLER -> R.drawable.ic_bs_controller
     DeviceKind.STYLUS -> R.drawable.ic_bs_stylus
     DeviceKind.OTHER -> R.drawable.ic_bs_bluetooth
+    DeviceKind.LAPTOP -> R.drawable.ic_bs_laptop
 }
 
 /** Device icon with its state badge (DESIGN.md "State lives in the icon"). */
@@ -172,7 +173,7 @@ fun DevicePill(state: BatteryState, nowMs: Long, onClick: () -> Unit) {
             Column(Modifier.weight(1f)) {
                 Text(state.name, style = BatteryType.titleMedium, color = roles.content, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    SourceMark(com.rehansyed.batterysync.shared.ReadingSource.of(state.kind), roles.content, modifier = Modifier.padding(top = 3.dp))
+                    SourceMark(com.rehansyed.batterysync.shared.ReadingSource.of(state), roles.content, modifier = Modifier.padding(top = 3.dp))
                     Text(line, style = BatteryType.bodyMedium, color = roles.content, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
             }

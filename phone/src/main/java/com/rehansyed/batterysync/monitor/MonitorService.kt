@@ -166,6 +166,8 @@ class MonitorService : LifecycleService() {
             onDisconnected = { id -> lifecycleScope.launch { repo.markDisconnected(id, System.currentTimeMillis()) } },
         )
         inputDevices.start()
+        // Mac companion: one sync when the service starts (skipped when a snapshot is under a minute old, or no Mac is paired).
+        lifecycleScope.launch { runCatching { com.rehansyed.batterysync.mac.MacSync.get(this@MonitorService).syncOnce(minGapMs = 60_000) } }
         notifPrefs = NotificationPrefs(this)
         lifecycleScope.launch { notifPrefs.hideUntilMs.collect { hideUntilMs = it; scheduleUnhide(); updateNotification() } }
         // Status check: first run a minute after start (readings need to arrive), then hourly; a failing Needed row shows the Devices banner.

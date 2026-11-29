@@ -12,6 +12,8 @@ class BatterySyncApp : Application() {
         Notifications.createChannels(this)
         com.rehansyed.batterysync.update.AppUpdates.init(this)
         com.rehansyed.batterysync.privileged.ShizukuSource.get(this).startPeriodic()
+        // The 15 minute Mac sync, only while a Mac is paired (KEEP: leaves the queued job alone).
+        if (com.rehansyed.batterysync.mac.MacPairingStore(this).isPaired) com.rehansyed.batterysync.mac.MacSyncWorker.schedule(this)
         // Summaries and the daily prune: make the queued work match the settings (keeps what is already queued).
         kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
             runCatching { com.rehansyed.batterysync.summary.SummaryWork.sync(this@BatterySyncApp, com.rehansyed.batterysync.data.SettingsStore(this@BatterySyncApp).current(), replace = false) }

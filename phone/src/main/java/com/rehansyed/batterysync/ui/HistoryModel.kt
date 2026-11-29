@@ -175,7 +175,8 @@ class HistoryViewModel(app: Application) : AndroidViewModel(app) {
                 days = days, chargedPct = days.sumOf { it.chargedPct },
                 wearCycles = HistoryChartMath.wearCycles(sessions),
                 budsPlot = if (HistoryChartMath.isBluetooth(state?.kind ?: DeviceKind.PHONE)) BudsSeries.build(
-                    readings.filter { it.timestampMs <= end }.map { StoredReading(it.timestampMs, it.level, it.leftLevel, it.rightLevel, it.caseLevel) },
+                    readings.filter { it.timestampMs <= end }.map { StoredReading(it.timestampMs, it.level, it.leftLevel, it.rightLevel, it.caseLevel, it.leftCharging, it.rightCharging, it.caseCharging) },
+                    nowMs = if (k.offset == 0) k.now else null,
                 ) else null,
             )
         }

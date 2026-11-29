@@ -69,7 +69,7 @@ fun BudsRow(state: BatteryState, nowMs: Long, onClick: () -> Unit) {
             Column(Modifier.weight(1f)) {
                 Text(state.name, style = BatteryType.titleMedium, color = m.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    SourceMark(ReadingSource.of(state.kind), m.onSurfaceVariant)
+                    SourceMark(ReadingSource.of(state), m.onSurfaceVariant)
                     Text(budsStatus(state, nowMs), style = BatteryType.bodyMedium, color = m.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
             }
@@ -97,7 +97,7 @@ internal fun budsStatus(s: BatteryState, nowMs: Long): String {
 @Composable
 private fun BudsBoxView(box: BudsBox, modifier: Modifier) {
     val roles = LocalBatteryColors.current.roles(box.family)
-    FillBox(box.level ?: 0, roles, RoundedCornerShape(14.dp), modifier) {
+    FillBox(box.level ?: 0, roles, RoundedCornerShape(14.dp), modifier, stripes = box.stripes) {
         Column(
             Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(horizontal = 10.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.Center,

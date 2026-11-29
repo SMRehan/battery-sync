@@ -19,6 +19,7 @@ import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.rehansyed.batterysync.shared.BudsSeries
 import com.rehansyed.batterysync.shared.ChargePeriod
 import com.rehansyed.batterysync.shared.ChartGaps
 import com.rehansyed.batterysync.shared.ChartLabels
@@ -35,9 +36,45 @@ import com.rehansyed.batterysync.ui.theme.BatteryType
 /**
  * One line on the chart. A chart with a single series without a [color] is the device's level (line, charging area,
  * value labels). A chart whose series carry a [color] is the earbuds' parts chart: one line and dot set per part, each in
- * its own tone, [dashed] to tell tones apart without colour; the charging area, chips and value labels are not drawn there.
+ * its own tone, [dashed] to tell tones apart without colour; the device charging area, chips and value labels are not
+ * drawn there. A part's own [charging] spans are filled and hatched under that part's line in its tone, and each part
+ * gets its own labelled strip ([label]) under the axis (see [chargeStripLayout]).
  */
-data class LevelSeries(val points: List<ReadingPoint>, val color: Color? = null, val dashed: Boolean = false)
+data class LevelSeries(
+    val points: List<ReadingPoint>, val color: Color? = null, val dashed: Boolean = false,
+    val charging: List<Span> = emptyList(), val label: String? = null,
+)
+
+/** One "Charge" strip row: its label, the periods it shows and the top of its track relative to the first strip. */
+data class ChargeStripRow(val label: String, val spans: List<Span>, val series: Int?)
+
+/** Where the strips of a chart sit: the row height, the gap between rows and the label size. */
+data class ChargeStripLayout(val rows: List<ChargeStripRow>, val heightDp: Float, val gapDp: Float, val labelSp: Float)
+
+/**
+ * Which "Charge" strips a chart draws and how tall they are. A device chart, and an earbuds chart where no part
+ * was charging, keeps the one "Charge" strip of [LevelChartSpec.charging]. An earbuds chart with any part charging gets one strip per
+ * part series (a part that was never charging shows an empty track), each in that part's tone, when they fit in
+ * [roomDp] (the space between the first strip's top and the x tick labels, less a 2 dp margin): 6 dp strips 5 dp apart,
+ * else 5 dp and 4 dp, else 4 dp and 3 dp. When even those do not fit, one combined "Charge" strip is drawn. With the
+ * History layout (52 dp bottom, 8 dp offset, tick labels about 15 dp tall) about 27 dp are left: three 6 dp strips would
+ * need 28 dp, so three strips of 5 dp with 4 dp gaps (23 dp) are used.
+ */
+fun chargeStripLayout(spec: LevelChartSpec, roomDp: Float): ChargeStripLayout {
+    val lay = spec.layout
+    val single = ChargeStripLayout(listOf(ChargeStripRow("Charge", spec.charging, null)), lay.stripDp, lay.stripGapDp, lay.stripSp)
+    val parts = spec.series.withIndex().filter { it.value.color != null && it.value.label != null }
+    if (parts.none { it.value.charging.isNotEmpty() }) return single
+    val rows = parts.map { (i, sr) -> ChargeStripRow(sr.label!!, sr.charging, i) }
+    for ((h, g) in listOf(lay.stripDp to lay.stripGapDp, 5f to 4f, 4f to 3f)) {
+        if (rows.size * h + (rows.size - 1) * g <= roomDp) {
+            val pitch = h + g
+            return ChargeStripLayout(rows, h, g, if (pitch >= 11f) lay.stripSp else lay.stripSp - 1f)
+        }
+    }
+    val union = BudsSeries.union(rows.flatMap { it.spans })
+    return single.copy(rows = listOf(ChargeStripRow("Charge", union, null)))
+}
 
 /**
  * Where the plot sits and which parts are drawn. [HISTORY] is the History page's chart (356 x 214 dp at 412 dp
@@ -162,7 +199,16 @@ fun DrawScope.drawLevelChart(spec: LevelChartSpec, colors: LevelChartColors, mea
     }
 
     // Charging: the area under the line, family container plus 45 degree hatching. Short periods keep 4 dp.
-    periods.forEach { p -> chargingArea(p, points, colors, ::x, ::y, floor, top, 4.dp.toPx()) }
+    periods.forEach { p -> chargingArea(p, points, colors.container, colors.line, ::x, ::y, floor, top, 4.dp.toPx()) }
+    // Earbuds: each part's own charging, under that part's line in its tone (container = the tone at low alpha, hatch = the tone).
+    if (parts) spec.series.forEach { sr ->
+        val tone = sr.color ?: return@forEach
+        val pts = sr.points
+        HistoryChartMath.chargePeriods(pts, sr.charging).forEach { p ->
+            // A span is drawn only along this part's own readings; a point-less span has nothing to fill.
+            if (pts.isNotEmpty()) chargingArea(p, pts, tone.copy(alpha = 0.18f), tone, ::x, ::y, floor, top, 4.dp.toPx())
+        }
+    }
 
     // Screen-on periods are drawn only in the labelled "Screen" strip under the axis, never on the plot floor.
     val obstacles = mutableListOf<LabelBox>()
@@ -254,10 +300,20 @@ fun DrawScope.drawLevelChart(spec: LevelChartSpec, colors: LevelChartColors, mea
     // Strips: "Charge", then "Screen"; each a track whose periods are at least 4 dp wide.
     val stripH = lay.stripDp.dp.toPx()
     val cy = floor + lay.stripOffsetDp.dp.toPx()
-    strip("Charge", stripLabel, measurer, colors.track, colors.line, HistoryChartMath.stripRects(spec.charging, startMs, endMs, left, pw, 4.dp.toPx()), cy, stripH, left, pw)
+    val tickH = if (lay.xTicks) measurer.measure("00", axis).size.height.toFloat() else 0f
+    val room = (size.height - tickH - cy) / density - 2f
+    val chargeStrips = chargeStripLayout(spec, room)
+    val rowH = chargeStrips.heightDp.dp.toPx(); val rowGap = chargeStrips.gapDp.dp.toPx()
+    var rowY = cy
+    chargeStrips.rows.forEach { row ->
+        val tone = row.series?.let { spec.series[it].color } ?: colors.line
+        val labelStyle = stripLabel.copy(fontSize = chargeStrips.labelSp.sp, color = if (row.series != null) tone else colors.onSurfaceVariant)
+        strip(row.label, labelStyle, measurer, colors.track, tone, HistoryChartMath.stripRects(row.spans, startMs, endMs, left, pw, 4.dp.toPx()), rowY, rowH, left, pw)
+        rowY += rowH + rowGap
+    }
     if (spec.showScreenStrip) {
         strip("Screen", stripLabel, measurer, colors.track, colors.screen, HistoryChartMath.stripRects(spec.screenOn, startMs, endMs, left, pw, 4.dp.toPx()),
-            cy + stripH + lay.stripGapDp.dp.toPx(), stripH, left, pw)
+            rowY, stripH, left, pw)
     }
 
     // X ticks.
@@ -267,9 +323,9 @@ fun DrawScope.drawLevelChart(spec: LevelChartSpec, colors: LevelChartColors, mea
     }
 }
 
-/** The filled, hatched area under the line for one charging period. */
+/** The filled, hatched area under [points] for one charging period: [container] fill plus 45 degree hatching in [line]. */
 private fun DrawScope.chargingArea(
-    p: ChargePeriod, points: List<ReadingPoint>, colors: LevelChartColors, x: (Long) -> Float, y: (Float) -> Float,
+    p: ChargePeriod, points: List<ReadingPoint>, container: Color, line: Color, x: (Long) -> Float, y: (Float) -> Float,
     floor: Float, top: Float, minWidth: Float,
 ) {
     val inner = points.filter { it.timestampMs > p.startMs && it.timestampMs < p.endMs }
@@ -285,8 +341,8 @@ private fun DrawScope.chargingArea(
         lineTo(poly.last().x, floor)
         close()
     }
-    drawPath(area, colors.container)
-    val hatch = colors.line.copy(alpha = 0.5f)
+    drawPath(area, container)
+    val hatch = line.copy(alpha = 0.5f)
     val stroke = 1.6.dp.toPx()
     val step = 6.dp.toPx() * 1.4142135f
     val h = floor - top

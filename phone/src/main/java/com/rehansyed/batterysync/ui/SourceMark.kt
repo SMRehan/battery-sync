@@ -31,7 +31,11 @@ import com.rehansyed.batterysync.ui.theme.BatteryType
 
 @DrawableRes
 internal fun sourceIcon(source: ReadingSource): Int =
-    if (source == ReadingSource.SYNC) R.drawable.ic_bs_sync else R.drawable.ic_bs_bluetooth
+    when (source) {
+        ReadingSource.SYNC -> R.drawable.ic_bs_sync
+        ReadingSource.MAC -> R.drawable.ic_bs_laptop
+        ReadingSource.BLUETOOTH -> R.drawable.ic_bs_bluetooth
+    }
 
 /** The glyph before a status text: sync = battery-sync runs on the device, bluetooth = level only. Decorative. */
 @Composable
@@ -57,6 +61,17 @@ fun SourceNote(source: ReadingSource, first: String, rest: String) {
     }
 }
 
+/** The source notes under an accessory's hero: Bluetooth level only, or "From your Mac" for a device only the Mac sees, plus which values the Mac supplied on a merged one. */
+@Composable
+fun DeviceSourceNotes(s: com.rehansyed.batterysync.shared.BatteryState) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (!s.fromMac && s.kind != com.rehansyed.batterysync.shared.DeviceKind.LAPTOP) {
+            SourceNote(ReadingSource.BLUETOOTH, "Bluetooth level only.", "No health or temperature from the device; history is built from the levels battery-sync sees.")
+        }
+        com.rehansyed.batterysync.shared.MacMerge.sourceNote(s)?.let { SourceNote(ReadingSource.MAC, it.first, it.second) }
+    }
+}
+
 /** Sheet behind the info button next to "Other devices": both sources explained. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -74,6 +89,10 @@ fun SourcesSheet(onDismiss: () -> Unit) {
             SourceRow(
                 ReadingSource.BLUETOOTH, MaterialTheme.colorScheme.onSurfaceVariant, "Bluetooth level only",
                 "Earbuds, headphones, controllers and keyboards report a battery level and little else. No health or temperature; history is built from the levels battery-sync sees.",
+            )
+            SourceRow(
+                ReadingSource.MAC, MaterialTheme.colorScheme.onSurfaceVariant, "From your Mac",
+                "Your Mac's own battery and devices connected to it, read by the battery-sync Mac app and sent over Bluetooth.",
             )
             Row(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 12.dp), horizontalArrangement = Arrangement.End) {
                 Button(onClick = onDismiss) { Text("Got it") }

@@ -8,6 +8,8 @@ data class BudsBox(
     val level: Int?,
     /** Charging flag, only ever true while [level] is known and the reading is live. */
     val charging: Boolean,
+    /** The box fills with the charging stripes ([BudsPartFill]): charging, live and below 100 %. */
+    val stripes: Boolean,
     val low: Boolean,
     val family: DisplayRules.Family,
     /** "64%" for a seen part, "not seen · 2h" (or "not seen") for a missing one. */
@@ -56,7 +58,8 @@ object BudsRow {
             }
             val value = level?.let { "$it%" } ?: notSeenText(s, part, nowMs)
             BudsBox(
-                part, part.label, level, charging, family == DisplayRules.Family.LOW, family, value,
+                part, part.label, level, charging, BudsPartFill.of(level, flag, live) == PartFill.CHARGING_STRIPES,
+                family == DisplayRules.Family.LOW, family, value,
                 "${part.label}, $value" + if (charging) ", charging" else "",
             )
         }
@@ -70,12 +73,19 @@ enum class ReadingSource {
     SYNC,
 
     /** Bluetooth battery level only: earbuds, headphones, controllers and the rest. */
-    BLUETOOTH;
+    BLUETOOTH,
+
+    /** Read by the battery-sync Mac app and sent over Bluetooth: the Mac itself and devices only the Mac sees. */
+    MAC;
 
     companion object {
         fun of(kind: DeviceKind): ReadingSource = when (kind) {
             DeviceKind.PHONE, DeviceKind.WATCH -> SYNC
+            DeviceKind.LAPTOP -> MAC
             else -> BLUETOOTH
         }
+
+        /** Like [of], but a device that only the Mac sees is [MAC] whatever its kind. */
+        fun of(state: BatteryState): ReadingSource = if (state.fromMac) MAC else of(state.kind)
     }
 }

@@ -89,8 +89,10 @@ fun historyChartDescription(name: String, ui: HistoryUi): String {
     val pts = ui.points
     if (pts.isEmpty()) return "Battery level for $name, ${ui.dateLabel}: no readings"
     val low = pts.minBy { it.level }
+    val partsCharging = if (ui.bluetooth) ui.budsPlot?.chargingParts.orEmpty() else emptyList()
     return "Battery level for $name, ${ui.dateLabel}: from ${pts.first().level}% to ${pts.last().level}%, lowest ${low.level}%, " +
-        "${ui.sessions.size} charges" + (ui.forecast?.let { ", forecast ${it.label}" } ?: "")
+        "${ui.sessions.size} charges" + (ui.forecast?.let { ", forecast ${it.label}" } ?: "") +
+        (if (partsCharging.isEmpty()) "" else ", charging shown for ${partsCharging.joinToString(" and ") { it.label.lowercase() }}")
 }
 
 /** The History page's chart: the daily bars for a week, the level chart otherwise. */
@@ -106,7 +108,7 @@ fun HistoryChart(ui: HistoryUi, name: String, modifier: Modifier = Modifier) {
     val plot = ui.budsPlot
     val partsSeries = if (bluetooth && plot != null && plot.hasParts) plot.series.map { sr ->
         val style = budPartStyle(sr.part)
-        LevelSeries(sr.points.map { ReadingPoint(it.timestampMs, it.level, false, null) }, style.color, style.dashed)
+        LevelSeries(sr.points.map { ReadingPoint(it.timestampMs, it.level, false, null) }, style.color, style.dashed, sr.charging, sr.part.label)
     } else null
     LevelChart(
         seriesOverride = partsSeries,
@@ -225,7 +227,7 @@ fun DailyBars(days: List<DayTotals>, family: ChartFamily, labels: List<String>, 
 fun HistoryLegend(
     showForecast: Boolean, showScreen: Boolean, modifier: Modifier = Modifier,
     family: ChartFamily = ChartFamily.PHONE, week: Boolean = false, bluetoothText: String? = null,
-    parts: List<BudPart> = emptyList(),
+    parts: List<BudPart> = emptyList(), chargingParts: List<BudPart> = emptyList(),
 ) {
     val fc = familyColors(family)
     val tertiary = MaterialTheme.colorScheme.tertiary
@@ -236,15 +238,25 @@ fun HistoryLegend(
                 Key("Charged") { Canvas(Modifier.width(18.dp).height(8.dp)) { drawRoundRect(charge, size = size, cornerRadius = CornerRadius(2.dp.toPx())) } }
                 Key("Used") { Canvas(Modifier.width(18.dp).height(8.dp)) { drawRoundRect(fc.line, size = size, cornerRadius = CornerRadius(2.dp.toPx())) } }
             }
-            parts.isNotEmpty() && !week -> parts.forEach { part ->
-                val style = budPartStyle(part)
-                Key(part.label) {
-                    Canvas(Modifier.width(22.dp).height(10.dp)) {
-                        val cy = size.height / 2
-                        drawLine(style.color, Offset(0f, cy), Offset(size.width, cy), 2.dp.toPx(), cap = StrokeCap.Round,
-                            pathEffect = if (style.dashed) PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 3.dp.toPx())) else null)
-                        drawCircle(style.color, 3.dp.toPx(), Offset(size.width / 2f, cy))
+            parts.isNotEmpty() && !week -> {
+                parts.forEach { part ->
+                    val style = budPartStyle(part)
+                    Key(part.label) {
+                        Canvas(Modifier.width(22.dp).height(10.dp)) {
+                            val cy = size.height / 2
+                            drawLine(style.color, Offset(0f, cy), Offset(size.width, cy), 2.dp.toPx(), cap = StrokeCap.Round,
+                                pathEffect = if (style.dashed) PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 3.dp.toPx())) else null)
+                            drawCircle(style.color, 3.dp.toPx(), Offset(size.width / 2f, cy))
+                        }
                     }
+                }
+                if (chargingParts.isNotEmpty()) {
+                    val ink = MaterialTheme.colorScheme.onSurfaceVariant
+                    Key("Charging") { HatchSwatch(FamilyColors(line = ink, container = ink.copy(alpha = 0.18f), onLine = MaterialTheme.colorScheme.surface)) }
+                    Text(
+                        "Hatched: charging. Left and right charge in the case; the case charges on its charger.",
+                        style = BatteryType.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.fillMaxWidth(),
+                    )
                 }
             }
             bluetoothText != null -> {

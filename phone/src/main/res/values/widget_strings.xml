@@ -30,6 +30,7 @@
     <string name="widget_type_controller">Controller</string>
     <string name="widget_type_stylus">Stylus</string>
     <string name="widget_type_other">Bluetooth</string>
+    <string name="widget_type_laptop">Laptop</string>
 
     <!-- Status lines and content descriptions -->
     <string name="widget_left">Left</string>

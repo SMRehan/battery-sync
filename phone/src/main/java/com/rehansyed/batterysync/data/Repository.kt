@@ -1,7 +1,10 @@
 package com.rehansyed.batterysync.data
 
 import android.content.Context
+import com.rehansyed.batterysync.mac.MacRecordResult
+import com.rehansyed.batterysync.mac.MacStore
 import com.rehansyed.batterysync.shared.BatteryState
+import com.rehansyed.batterysync.shared.MacSnapshot
 import com.rehansyed.batterysync.shared.BudParts
 import com.rehansyed.batterysync.shared.BudsText
 import com.rehansyed.batterysync.shared.DeviceKind
@@ -116,6 +119,17 @@ class Repository private constructor(context: Context) {
         if (rows.isNotEmpty()) dao.insertReadings(rows)
         return rows.size
     }
+
+    /**
+     * Applies a verified snapshot from the Mac companion ([MacStore]): the Mac itself as `mac:<id>`, devices both the phone and the Mac see
+     * merged per value by [com.rehansyed.batterysync.shared.MacMerge], devices only the Mac sees added as accessories; history rows carry
+     * source [Source.MAC]. [sentAtMs] is the frame's sentAtMs (the Mac's clock); readings are clamped to [nowMs].
+     */
+    suspend fun recordMacSnapshot(
+        snapshot: MacSnapshot,
+        sentAtMs: Long = System.currentTimeMillis(),
+        nowMs: Long = System.currentTimeMillis(),
+    ): MacRecordResult = MacStore(dao).record(snapshot, sentAtMs, nowMs)
 
     /** The device's newest stored row that carries part levels, for the earbuds history dedupe. */
     suspend fun lastPartsReading(deviceId: String): ReadingEntity? = dao.lastPartsReading(deviceId)

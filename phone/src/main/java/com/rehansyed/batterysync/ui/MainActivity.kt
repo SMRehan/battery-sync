@@ -49,6 +49,7 @@ private sealed interface Screen {
     data object Apps : Screen
     data object Sessions : Screen
     data object Wear : Screen
+    data object AddMac : Screen
     data class Session(val id: String) : Screen
     data class Device(val id: String, val name: String) : Screen
 }
@@ -83,6 +84,17 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: android.content.Intent) {
         super.onNewIntent(intent)
         readWidgetRequest(intent)
+    }
+
+    // The Mac link is held open (live notifications) only while the app is shown.
+    override fun onStart() {
+        super.onStart()
+        com.rehansyed.batterysync.mac.MacSync.get(this).setForeground(true)
+    }
+
+    override fun onStop() {
+        com.rehansyed.batterysync.mac.MacSync.get(this).setForeground(false)
+        super.onStop()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -144,6 +156,7 @@ private fun App(vm: AppViewModel) {
         Screen.Apps -> "Apps"
         Screen.Sessions -> "Sessions"
         Screen.Wear -> "Wear"
+        Screen.AddMac -> "Add Mac"
         is Screen.Session -> sessionTitle(screen.id)
         is Screen.Device -> screen.name
     }
@@ -196,7 +209,7 @@ private fun App(vm: AppViewModel) {
                 Screen.History -> HistoryScreen(vm)
                 Screen.Alerts -> AlertsScreen(vm) { push(Screen.AllAlerts) }
                 Screen.AllAlerts -> AllAlertsScreen(vm)
-                Screen.Settings -> SettingsScreen(vm, onDataSource = { push(Screen.DataSource) }, onDataSettings = { push(Screen.DataSettings) }, onStatusCheck = { push(Screen.StatusCheck) })
+                Screen.Settings -> SettingsScreen(vm, onDataSource = { push(Screen.DataSource) }, onDataSettings = { push(Screen.DataSettings) }, onStatusCheck = { push(Screen.StatusCheck) }, onAddMac = { push(Screen.AddMac) })
                 Screen.Phone -> PhoneScreen(
                     vm,
                     onHealth = { push(Screen.Health) },
@@ -206,6 +219,7 @@ private fun App(vm: AppViewModel) {
                 )
                 Screen.Sessions -> SessionsScreen { id -> push(Screen.Session(id)) }
                 Screen.Wear -> WearScreen()
+                Screen.AddMac -> AddMacScreen(onDone = { stack = stack.dropLast(1) })
                 is Screen.Session -> SessionScreen(screen.id)
                 Screen.Health -> HealthScreen(vm)
                 Screen.DataSource -> DataSourceScreen(vm)
