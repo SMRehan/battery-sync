@@ -276,7 +276,7 @@ fun DeviceScreen(vm: AppViewModel, deviceId: String) {
                         Text(it, style = BatteryType.bodyMedium, color = roles.content, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                     }
                     Text("${s.level}%", style = BatteryType.numeralLarge, color = roles.content)
-                    Text(statusLine(s, now), style = BatteryType.bodyLarge, color = roles.content)
+                    Text(withRate(s, now, statusLine(s, now)), style = BatteryType.bodyLarge, color = roles.content)
                 }
             }
         }

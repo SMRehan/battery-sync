@@ -284,6 +284,15 @@ data class BatteryState(
      * see [DeviceNaming.mergeNames]. Null when unknown; older builds ignore the key.
      */
     val aliasFromBluetooth: Boolean? = null,
+    /**
+     * Signed % of battery per hour the level is moving at, from successive level readings ([RateEstimator]): negative while
+     * draining, positive while charging. Null when unknown. Shown by [RateText] as "≈ −4 %/h". Older builds ignore the key.
+     */
+    val drainPctPerHour: Double? = null,
+    /** True (the default) when [drainPctPerHour] is an estimate from level readings; false when the source measured it. */
+    val rateEstimated: Boolean = true,
+    /** Epoch ms of the newest reading behind [drainPctPerHour]; the estimate goes stale [RateEstimator.STALE_MS] after it. */
+    val rateAtMs: Long? = null,
 ) {
     val isCharging: Boolean get() = chargeState == ChargeState.CHARGING || chargeState == ChargeState.FULL
 }

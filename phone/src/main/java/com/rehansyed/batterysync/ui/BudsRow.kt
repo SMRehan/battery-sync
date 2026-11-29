@@ -70,7 +70,7 @@ fun BudsRow(state: BatteryState, nowMs: Long, onClick: () -> Unit) {
                 Text(state.name, style = BatteryType.titleMedium, color = m.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     SourceMark(ReadingSource.of(state), m.onSurfaceVariant)
-                    Text(withModel(state, budsStatus(state, nowMs)), style = BatteryType.bodyMedium, color = m.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(withModel(state, withRate(state, nowMs, budsStatus(state, nowMs))), style = BatteryType.bodyMedium, color = m.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
             }
             Icon(painterResource(R.drawable.ic_bs_chevron), null, tint = m.onSurfaceVariant, modifier = Modifier.size(24.dp))

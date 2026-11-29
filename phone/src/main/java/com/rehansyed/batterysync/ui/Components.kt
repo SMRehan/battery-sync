@@ -160,6 +160,17 @@ fun statusLine(s: BatteryState, nowMs: Long): String {
     return parts.joinToString(" · ")
 }
 
+/**
+ * [line] with the device's rate after it: "Connected · ≈ −3 %/h", "Charging · +7.2 W". The phone has its own current tiles, so it is left out.
+ * Nothing is added without a rate ([com.rehansyed.batterysync.shared.RateText]).
+ */
+@Composable
+fun withRate(s: BatteryState, nowMs: Long, line: String): String {
+    if (s.kind == DeviceKind.PHONE) return line
+    val rate = com.rehansyed.batterysync.shared.RateText.of(s, com.rehansyed.batterysync.data.rememberRateUnits(), nowMs) ?: return line
+    return if (line.isEmpty()) rate else "$line · $rate"
+}
+
 /** The model ("Pixel Buds Pro 2") ahead of a status line, when the title is the owner's alias; just the line otherwise. */
 fun withModel(s: BatteryState, line: String): String =
     listOfNotNull(com.rehansyed.batterysync.shared.DeviceNaming.modelLine(s.name, s.model), line.takeIf { it.isNotEmpty() }).joinToString(" · ")
@@ -168,7 +179,7 @@ fun withModel(s: BatteryState, line: String): String =
 fun DevicePill(state: BatteryState, nowMs: Long, onClick: () -> Unit) {
     val family = DisplayRules.family(state, nowMs)
     val roles = LocalBatteryColors.current.roles(family)
-    val line = withModel(state, statusLine(state, nowMs))
+    val line = withModel(state, withRate(state, nowMs, statusLine(state, nowMs)))
     FillBox(
         state.level, roles, DeviceRowShape,
         Modifier.fillMaxWidth().heightIn(min = 68.dp).clickable(onClick = onClick)

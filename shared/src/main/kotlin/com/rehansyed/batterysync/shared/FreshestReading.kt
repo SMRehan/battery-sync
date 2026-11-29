@@ -7,6 +7,9 @@ package com.rehansyed.batterysync.shared
  * and an older reading never overwrites a newer one.
  */
 object FreshestReading {
+    /** A current taken this long before (or after) the fresh reading no longer describes it: the watch's report comes at least every 15 min. */
+    const val CURRENT_CARRY_MS = 20 * 60_000L
+
     /** The state to store after [incoming] arrives on top of [existing] (null = nothing stored yet). */
     fun merge(existing: BatteryState?, incoming: BatteryState): BatteryState {
         if (existing == null) return incoming
@@ -17,13 +20,14 @@ object FreshestReading {
         // and the watch app's report only supplies the model line; a watch-side rename still applies until a Bluetooth alias is known.
         // See DeviceNaming.mergeNames.
         val named = DeviceNaming.mergeNames(existing, incoming)
+        val currentFits = kotlin.math.abs(fresh.timestampMs - other.timestampMs) <= CURRENT_CARRY_MS
         return fresh.copy(
             name = named.name,
             model = named.model,
             aliasFromBluetooth = named.fromBluetooth,
             kind = if (fresh.kind == DeviceKind.OTHER) other.kind else fresh.kind,
             chargeState = if (fresh.chargeState == ChargeState.UNKNOWN) other.chargeState else fresh.chargeState,
-            currentMa = fresh.currentMa ?: other.currentMa,
+            currentMa = fresh.currentMa ?: other.currentMa.takeIf { currentFits },
             temperatureC = fresh.temperatureC ?: other.temperatureC,
             voltageMv = fresh.voltageMv ?: other.voltageMv,
             healthPct = fresh.healthPct ?: other.healthPct,

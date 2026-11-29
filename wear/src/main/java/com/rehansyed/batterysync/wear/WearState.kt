@@ -13,10 +13,12 @@ import com.google.android.gms.wearable.PutDataMapRequest
 import com.google.android.gms.wearable.Wearable
 import com.rehansyed.batterysync.shared.BatteryState
 import com.rehansyed.batterysync.shared.ChargeState
+import com.rehansyed.batterysync.shared.CurrentCalibration
 import com.rehansyed.batterysync.shared.DeviceKind
 import com.rehansyed.batterysync.shared.DeviceNaming
 import com.rehansyed.batterysync.shared.Protocol
 import com.rehansyed.batterysync.shared.ReadingStoreRule
+import com.rehansyed.batterysync.shared.WatchCurrent
 import com.rehansyed.batterysync.wear.complication.CombinedComplicationService
 import com.rehansyed.batterysync.wear.complication.LowestComplicationService
 import com.rehansyed.batterysync.wear.complication.PhoneComplicationService
@@ -34,6 +36,8 @@ object WearState {
     private const val KEY_DEVICES = "devices"
     private const val KEY_LAST_SENT = "last_sent"
     private const val KEY_LAST_SENT_MS = "last_sent_ms"
+    private const val KEY_CUR_MULT = "current_multiplier"
+    private const val KEY_CUR_INVERT = "current_invert"
 
     private fun prefs(c: Context) = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
@@ -68,7 +72,8 @@ object WearState {
             else -> if (plugged) ChargeState.CHARGING else ChargeState.DISCHARGING
         }
         val bm = c.getSystemService(BatteryManager::class.java)
-        val currentUa = bm.getLongProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW).takeIf { it != Long.MIN_VALUE && it != 0L }
+        val rawCurrent = bm?.getLongProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW)
+        val currentMa = WatchCurrent.toMa(rawCurrent, status, learnCurrent(c, rawCurrent, status))
         val names = watchNames(c)
         return BatteryState(
             deviceId = "watch",
@@ -77,9 +82,9 @@ object WearState {
             kind = DeviceKind.WATCH,
             level = (raw * 100f / scale).roundToInt(),
             chargeState = status,
-            currentMa = currentUa?.let { (it / 1000).toInt() },
+            currentMa = currentMa,
             temperatureC = i.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, Int.MIN_VALUE).takeIf { it != Int.MIN_VALUE }?.let { it / 10f },
-            voltageMv = i.getIntExtra(BatteryManager.EXTRA_VOLTAGE, -1).takeIf { it > 0 },
+            voltageMv = i.getIntExtra(BatteryManager.EXTRA_VOLTAGE, -1).takeIf { it > 0 }?.let { if (it < 50) it * 1000 else it },
             timestampMs = System.currentTimeMillis(),
             appVersionCode = installedVersionCode(c),
             appVersionName = runCatching { c.packageManager.getPackageInfo(c.packageName, 0).versionName }.getOrNull(),
@@ -88,6 +93,27 @@ object WearState {
             chargingAutoAllowed = ChargingScreenRotation.autoAllowed(c),
             chargingTurns = ChargingScreenRotation.appliedTurns(c),
         )
+    }
+
+    private val currentSamples = mutableListOf<Long>()
+    private var currentSamplesCharging: Boolean? = null
+
+    /**
+     * The watch's current calibration (units and sign differ between watches): loaded from the preferences, else learned from raw
+     * readings taken while the direction is known, like the phone's reader, and saved once learned. Null until then.
+     */
+    @Synchronized
+    private fun learnCurrent(c: Context, raw: Long?, state: ChargeState): CurrentCalibration? {
+        val p = prefs(c)
+        if (p.contains(KEY_CUR_MULT)) return CurrentCalibration(p.getInt(KEY_CUR_MULT, 1), p.getBoolean(KEY_CUR_INVERT, false))
+        if (raw == null || raw == Long.MIN_VALUE || raw == 0L || !WatchCurrent.teaches(state)) return null
+        val charging = state == ChargeState.CHARGING
+        if (currentSamplesCharging != charging) { currentSamples.clear(); currentSamplesCharging = charging }
+        currentSamples += raw
+        if (currentSamples.size > WatchCurrent.MAX_SAMPLES) currentSamples.removeAt(0)
+        val learned = CurrentCalibration.calibrate(currentSamples, charging) ?: return null
+        p.edit().putInt(KEY_CUR_MULT, learned.multiplierToMicroAmps).putBoolean(KEY_CUR_INVERT, learned.invertSign).apply()
+        return learned
     }
 
     /**

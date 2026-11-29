@@ -30,6 +30,17 @@ fun rememberDisplayUnits(): DisplayUnits {
     return settings.units(settings.designCapacityMah.takeIf { it > 0 } ?: system)
 }
 
+/**
+ * The unit setting alone as [DisplayUnits] (no capacity: the system capacity is the phone's and costs a hidden-API read), for rows and pages
+ * of other devices, whose rate text takes its capacity from the device's own state ([com.rehansyed.batterysync.shared.RateText]).
+ */
+@Composable
+fun rememberRateUnits(): DisplayUnits {
+    val context = LocalContext.current
+    val settings by remember { SettingsStore(context).settings }.collectAsState(AppSettings())
+    return settings.units(null)
+}
+
 /** Blocking-free one-shot version for non-UI code. */
 suspend fun loadDisplayUnits(context: Context): DisplayUnits = withContext(Dispatchers.IO) {
     val s = SettingsStore(context).current()

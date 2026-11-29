@@ -7,6 +7,7 @@ import com.rehansyed.batterysync.shared.BatteryState
 import com.rehansyed.batterysync.shared.MacSnapshot
 import com.rehansyed.batterysync.shared.BudParts
 import com.rehansyed.batterysync.shared.BudsText
+import com.rehansyed.batterysync.shared.ChargeState
 import com.rehansyed.batterysync.shared.DeviceKind
 import com.rehansyed.batterysync.shared.DeviceNaming
 import com.rehansyed.batterysync.shared.FreshestReading
@@ -17,6 +18,8 @@ import com.rehansyed.batterysync.shared.MacDevice
 import com.rehansyed.batterysync.shared.MacMerge
 import com.rehansyed.batterysync.shared.LevelPoint
 import com.rehansyed.batterysync.shared.Protocol
+import com.rehansyed.batterysync.shared.RateEstimator
+import com.rehansyed.batterysync.shared.RatePoint
 import com.rehansyed.batterysync.shared.ReadingPoint
 import com.rehansyed.batterysync.shared.ReadingStoreRule
 import com.rehansyed.batterysync.shared.WatchBacklog
@@ -62,7 +65,9 @@ class Repository private constructor(context: Context) {
         val readingAt = listOfNotNull(merged.readingAtMs, stored?.readingAtMs).maxOrNull()
         // The name follows the Bluetooth alias and is never replaced by a source that cannot read it (the watch row did its own above).
         val named = if (state.deviceId == WATCH_ID) merged else DeviceNaming.applyNames(stored, merged)
-        val state = if (readingAt != named.readingAtMs) named.copy(readingAtMs = readingAt) else named
+        val timed = if (readingAt != named.readingAtMs) named.copy(readingAtMs = readingAt) else named
+        val rowAt = readingAtMs ?: incoming.timestampMs
+        val state = withRate(timed, stored, listOf(RateEstimator.pointOf(rowAt, incoming.level, incoming.chargeState.name)))
         dao.upsertDevice(
             DeviceEntity(
                 id = state.deviceId,
@@ -99,6 +104,28 @@ class Repository private constructor(context: Context) {
                 ),
             )
         }
+    }
+
+    /** When each device's rate was last computed (at most once a minute per device; in memory, so a restart recomputes). */
+    private val rateComputedAt = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
+    /**
+     * [state] with its estimated rate ([RateEstimator]) from the device's stored readings of the last hours plus [extra] (the reading being
+     * recorded, not stored yet). Only for devices whose current nobody measures: not the phone or the watch, and not a state that carries a
+     * real current. Between computations the stored estimate is carried over, since the writers (Bluetooth tracker, collector) know nothing of it.
+     */
+    private suspend fun withRate(state: BatteryState, stored: BatteryState?, extra: List<RatePoint>, nowMs: Long = System.currentTimeMillis()): BatteryState {
+        if (state.deviceId == PHONE_ID || state.deviceId == WATCH_ID) return state
+        if (state.currentMa != null && state.currentMa != 0) return state.copy(drainPctPerHour = null, rateAtMs = null)
+        val last = rateComputedAt[state.deviceId]
+        if (last != null && nowMs - last < RATE_EVERY_MS) {
+            return if (state.drainPctPerHour != null || stored?.drainPctPerHour == null) state
+            else state.copy(drainPctPerHour = stored.drainPctPerHour, rateEstimated = stored.rateEstimated, rateAtMs = stored.rateAtMs)
+        }
+        rateComputedAt[state.deviceId] = nowMs
+        val points = dao.readingsSince(state.deviceId, nowMs - RateEstimator.LOOKBACK_MS).map { RateEstimator.pointOf(it.timestampMs, it.level, it.chargeState) } + extra
+        val estimate = RateEstimator.estimate(points, nowMs)
+        return state.copy(drainPctPerHour = estimate?.pctPerHour, rateEstimated = true, rateAtMs = estimate?.atMs)
     }
 
     /**
@@ -175,7 +202,13 @@ class Repository private constructor(context: Context) {
                 if (merged != old) dao.upsertDevice(existing.copy(lastStateJson = Protocol.json.encodeToString(merged)))
             }
         } else {
-            val next = HomeAssistant.toState(id, name, level, charging, old)
+            // TODO(ha-power): when a power or current sensor of the same Home Assistant device is mapped (see HomeAssistant.chargingFor for the
+            // way the charging sensor is matched), put its value in currentMa/voltageMv here: RateText then shows it as a real rate and
+            // withRate below stands down. Nothing maps a power entity yet, so every Home Assistant rate is an estimate from level rows.
+            val next = HomeAssistant.toState(id, name, level, charging, old)?.let { n ->
+                withRate(n, old, rows.map { RatePoint(it.atMs, it.level, it.chargeState == ChargeState.CHARGING || it.chargeState == ChargeState.FULL) } +
+                    RateEstimator.pointOf(n.timestampMs, n.level, n.chargeState.name))
+            }
             // A reply older than what is stored (two syncs crossing) never overwrites the newer one.
             val state = if (next != null && old != null && next.connected && next.timestampMs < old.timestampMs) old else next
             if (state != null) {
@@ -288,6 +321,10 @@ class Repository private constructor(context: Context) {
     companion object {
         /** The watch's device row: written by the Data Layer listener and by the Bluetooth tracker. */
         const val WATCH_ID = "watch"
+        private const val PHONE_ID = "phone"
+
+        /** A device's estimated rate is recomputed at most this often. */
+        private const val RATE_EVERY_MS = 60_000L
 
         @Volatile private var instance: Repository? = null
         fun get(context: Context): Repository = instance ?: synchronized(this) {
