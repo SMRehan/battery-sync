@@ -20,7 +20,7 @@ import kotlinx.coroutines.launch
 
 /** Headphones, speakers, controllers and any other Bluetooth device (board "Other device"). */
 @Composable
-fun OtherDeviceScreen(vm: AppViewModel, deviceId: String, onBack: () -> Unit) {
+fun OtherDeviceScreen(vm: AppViewModel, deviceId: String, onBack: () -> Unit, nav: DeviceNav = DeviceNav()) {
     val devices by vm.devices.collectAsState()
     val now by vm.now.collectAsState()
     val entity by rememberDeviceEntity(deviceId)
@@ -38,6 +38,7 @@ fun OtherDeviceScreen(vm: AppViewModel, deviceId: String, onBack: () -> Unit) {
             val age = if (DisplayRules.showsAge(s, now)) ", ${DisplayRules.shortAge(DisplayRules.ageMs(s, now))} ago" else ", now"
             Text("Last level ${s.level}%$age", style = BatteryType.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
+        item { DeviceHistoryCard(deviceId, s.name) { nav.onHistory(deviceId) } }
         item { DeviceSection("Health") }
         item { AccessoryHealthCard(points, entity?.ratedHours, entity?.designCapacityMah) { sheet = true } }
         item { CycleChart(remember(points) { com.rehansyed.batterysync.shared.AccessoryHealth().cycles(points) }, entity?.ratedHours, "Use time per full charge") }
@@ -61,11 +62,11 @@ fun OtherDeviceScreen(vm: AppViewModel, deviceId: String, onBack: () -> Unit) {
 
 /** Picks the device screen by kind: earbuds, watch, or the other-device screen for everything else. */
 @Composable
-fun DeviceRoute(vm: AppViewModel, deviceId: String, onBack: () -> Unit) {
+fun DeviceRoute(vm: AppViewModel, deviceId: String, onBack: () -> Unit, nav: DeviceNav = DeviceNav()) {
     val devices by vm.devices.collectAsState()
     when (devices.firstOrNull { it.deviceId == deviceId }?.kind) {
-        com.rehansyed.batterysync.shared.DeviceKind.EARBUDS -> EarbudsScreen(vm, deviceId, onBack)
-        com.rehansyed.batterysync.shared.DeviceKind.WATCH -> WatchScreen(vm, deviceId, onBack)
-        else -> OtherDeviceScreen(vm, deviceId, onBack)
+        com.rehansyed.batterysync.shared.DeviceKind.EARBUDS -> EarbudsScreen(vm, deviceId, onBack, nav)
+        com.rehansyed.batterysync.shared.DeviceKind.WATCH -> WatchScreen(vm, deviceId, onBack, nav)
+        else -> OtherDeviceScreen(vm, deviceId, onBack, nav)
     }
 }

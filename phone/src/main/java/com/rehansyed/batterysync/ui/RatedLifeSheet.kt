@@ -51,6 +51,8 @@ fun RatedLifeSheet(
     designMah: Double?,
     onSave: (hours: Double, mah: Double?) -> Unit,
     onDismiss: () -> Unit,
+    /** The built-in spec figure for this model, shown as the default; null when the model is not in the table. */
+    specHours: Double? = null,
 ) {
     var hours by remember { mutableStateOf(ratedHours.field()) }
     var mah by remember { mutableStateOf(designMah.field()) }
@@ -71,7 +73,10 @@ fun RatedLifeSheet(
             OutlinedTextField(
                 value = hours, onValueChange = { hours = it }, modifier = Modifier.fillMaxWidth(),
                 label = { Text("Rated battery life per charge") }, suffix = { Text("hours") },
-                supportingText = { Text("From the box or the maker's site. Use the figure for how you listen, for example with noise cancelling on.") },
+                supportingText = {
+                    Text(if (specHours != null) "From the model's spec: ${com.rehansyed.batterysync.shared.RatedLifeTable.hoursText(specHours)} h, with noise cancelling on. Change it to use your own figure."
+                    else "From the box or the maker's site. Use the figure for how you listen, for example with noise cancelling on.")
+                },
                 isError = hours.isNotBlank() && !hoursOk, singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
             )

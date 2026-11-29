@@ -94,7 +94,7 @@ private fun PartPill(p: Part, s: BatteryState, now: Long) {
 
 /** Earbuds: left, right and case, health against rated life, what is coming up, settings. */
 @Composable
-fun EarbudsScreen(vm: AppViewModel, deviceId: String, onBack: () -> Unit) {
+fun EarbudsScreen(vm: AppViewModel, deviceId: String, onBack: () -> Unit, nav: DeviceNav = DeviceNav()) {
     RefreshOnOpen()
     val devices by vm.devices.collectAsState()
     val now by vm.now.collectAsState()
@@ -106,6 +106,8 @@ fun EarbudsScreen(vm: AppViewModel, deviceId: String, onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
     var sheet by remember { mutableStateOf(false) }
     val parts = budParts(s, now)
+    // The user's value, else the model's built-in spec.
+    val rated = remember(s.name, entity?.ratedHours) { com.rehansyed.batterysync.shared.RatedLifeTable.resolve(s.name, entity?.ratedHours) }
     // Placeholder until the prediction track record exists: "Learning: N more days".
     val daysSeen = points.firstOrNull()?.let { ((now - it.timestampMs) / (24 * 3_600_000L)).toInt() } ?: 0
     val learning = "Learning: ${(7 - daysSeen).coerceAtLeast(1)} more days"
@@ -114,11 +116,15 @@ fun EarbudsScreen(vm: AppViewModel, deviceId: String, onBack: () -> Unit) {
         item { DeviceHero(s, now) }
         item { DeviceSourceNotes(s) }
         if (parts.isNotEmpty()) items(parts.size) { PartPill(parts[it], s, now) }
+        item { DeviceHistoryCard(deviceId, s.name) { nav.onHistory(deviceId) } }
+        item { DeviceSection("Charges") }
+        item { DeviceChargesSection(s, nav, s.timestampMs) }
         item { DeviceSection("Coming up") }
         item { PredictionRow(R.drawable.ic_bs_clock, s.nextPrediction ?: "No prediction yet", null, learning) }
         item { DeviceSection("Health") }
-        item { AccessoryHealthCard(points, entity?.ratedHours, entity?.designCapacityMah) { sheet = true } }
-        item { CycleChart(remember(points) { AccessoryHealth().cycles(points) }, entity?.ratedHours, "Listening time per full charge") }
+        item { AccessoryHealthCard(points, rated.earbudHours, entity?.designCapacityMah) { sheet = true } }
+        item { CycleChart(remember(points) { AccessoryHealth().cycles(points) }, rated.earbudHours, "Listening time per full charge") }
+        item { BudsPartHealthSection(vm, deviceId, s.name, entity?.ratedHours) { sheet = true } }
         item { DeviceSection("Last 7 days") }
         item { WeekLows(week) }
         item { DeviceSection("On this phone") }
@@ -130,10 +136,11 @@ fun EarbudsScreen(vm: AppViewModel, deviceId: String, onBack: () -> Unit) {
         }
     }
     if (sheet) RatedLifeSheet(
-        deviceName = s.name, ratedHours = entity?.ratedHours, designMah = entity?.designCapacityMah,
+        deviceName = s.name, ratedHours = rated.earbudHours, specHours = rated.specEarbudHours, designMah = entity?.designCapacityMah,
         onSave = { hours, mah ->
             scope.launch {
-                DeviceSettings.get(context).setRatedHours(deviceId, hours)
+                // Saving the spec's own figure keeps following the spec instead of storing it as the user's value.
+                DeviceSettings.get(context).setRatedHours(deviceId, hours.takeIf { it != rated.specEarbudHours })
                 DeviceSettings.get(context).setDesignCapacityMah(deviceId, mah)
             }
             sheet = false

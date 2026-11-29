@@ -89,11 +89,14 @@ fun SessionScreen(id: String) {
 private fun SessionBody(d: SessionDetail, nowMs: Long) {
     val item = d.item
     val charge = item.kind == SessionKind.CHARGE
-    val roles = LocalBatteryColors.current.phone
+    val roles = LocalBatteryColors.current.let { if (d.subjectName != null) it.accessory else it.phone }
     val end = if (item.ongoing) "now" else SessionsData.clock(item.endMs)
     val span = (sessionWhen(item.startMs, nowMs).replaceFirstChar { it.uppercase() } + "–" + end) +
         (item.mah?.takeIf { it > 0 }?.let { " · " + (if (charge) "+" else "−") + sessionInt(it) + " mAh" } ?: "")
     LazyColumn(contentPadding = sessionPadding, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        d.subjectName?.let { name ->
+            item("subject") { Text(name, style = BatteryType.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 4.dp)) }
+        }
         item("hero") {
             FillBox(item.endLevel, roles, RoundedCornerShape(28.dp), Modifier.fillMaxWidth().semantics {
                 contentDescription = "${SessionsLogic.title(item)}, $span"
@@ -160,6 +163,21 @@ private fun SessionSplitCard(d: SessionDetail) {
 private fun SessionTiles(d: SessionDetail) {
     val item = d.item
     val charge = item.kind == SessionKind.CHARGE
+    if (d.subjectName != null) {
+        // A watch, earbuds part or other device: only what its readings say (no current, temperature or screen split).
+        val rate = com.rehansyed.batterysync.shared.DeviceSessions.ratePerHour(item)
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                StatTile("Gained", "+${item.pct}", "%", "${item.startLevel}% to ${item.endLevel}%", Modifier.weight(1f))
+                StatTile("Duration", AppsTabLogic.duration(item.durationMs), "", if (item.ongoing) "so far" else null, Modifier.weight(1f))
+            }
+            Row(Modifier.height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                StatTile("Rate", rate?.let { "%.0f".format(Locale.ENGLISH, it) } ?: "—", "% per hour", if (rate == null) "needs a finished charge of 10 min" else null, Modifier.weight(1f))
+                StatTile("Wear", "%.2f".format(Locale.ENGLISH, item.wear), "cycles", if (item.endLevel > 80) "includes charging above 80%" else null, Modifier.weight(1f))
+            }
+        }
+        return
+    }
     val units = com.rehansyed.batterysync.data.rememberDisplayUnits().let { u -> if (u.capacityMah == null) u.copy(capacityMah = d.capacityMah) else u }
     val avg = d.stats.avgCurrentMa
     val current = avg?.let { units.currentParts(it).value } ?: "—"

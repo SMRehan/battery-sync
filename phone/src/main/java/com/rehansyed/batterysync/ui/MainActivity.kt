@@ -48,6 +48,7 @@ private sealed interface Screen {
     data object StatusCheck : Screen
     data object Apps : Screen
     data object Sessions : Screen
+    data class SessionsFor(val subject: String) : Screen
     data object Wear : Screen
     data object AddMac : Screen
     data class Session(val id: String) : Screen
@@ -116,6 +117,8 @@ private fun neededPermissions(): Array<String> = buildList {
 private fun App(vm: AppViewModel) {
     val context = androidx.compose.ui.platform.LocalContext.current
     var stack by remember { mutableStateOf(listOf<Screen>(Screen.Devices)) }
+    // The History tab's own model (one per activity): a device page's "Full history" selects its device there.
+    val historyVm: HistoryViewModel = androidx.lifecycle.viewmodel.compose.viewModel()
     val screen = stack.last()
     fun push(s: Screen) { stack = stack + s }
     fun root(s: Screen) { stack = listOf(s) }
@@ -154,7 +157,7 @@ private fun App(vm: AppViewModel) {
         Screen.DataSettings -> "Data, units and charts"
         Screen.StatusCheck -> "Status check"
         Screen.Apps -> "Apps"
-        Screen.Sessions -> "Sessions"
+        Screen.Sessions, is Screen.SessionsFor -> "Sessions"
         Screen.Wear -> "Wear"
         Screen.AddMac -> "Add Mac"
         is Screen.Session -> sessionTitle(screen.id)
@@ -215,9 +218,10 @@ private fun App(vm: AppViewModel) {
                     onHealth = { push(Screen.Health) },
                     onSessions = { push(Screen.Sessions) },
                     onWear = { push(Screen.Wear) },
-                    onHistory = { root(Screen.History) },
+                    onHistory = { historyVm.select(BatteryReader.PHONE_ID); root(Screen.History) },
                 )
-                Screen.Sessions -> SessionsScreen { id -> push(Screen.Session(id)) }
+                Screen.Sessions -> SessionsScreen(vm) { id -> push(Screen.Session(id)) }
+                is Screen.SessionsFor -> SessionsScreen(vm, screen.subject) { id -> push(Screen.Session(id)) }
                 Screen.Wear -> WearScreen()
                 Screen.AddMac -> AddMacScreen(onDone = { stack = stack.dropLast(1) })
                 is Screen.Session -> SessionScreen(screen.id)
@@ -231,7 +235,14 @@ private fun App(vm: AppViewModel) {
                 Screen.DataSettings -> DataSettingsScreen(vm)
                 // APPS TAB ROUTE: the Apps tab agent replaces this line with AppsTabScreen.
                 Screen.Apps -> com.rehansyed.batterysync.perapp.AppsTabScreen(vm)
-                is Screen.Device -> DeviceRoute(vm, screen.id) { stack = stack.dropLast(1) }
+                is Screen.Device -> DeviceRoute(
+                    vm, screen.id, onBack = { stack = stack.dropLast(1) },
+                    nav = DeviceNav(
+                        onHistory = { id -> historyVm.select(id); root(Screen.History) },
+                        onSession = { id -> push(Screen.Session(id)) },
+                        onAllCharges = { key -> push(Screen.SessionsFor(key)) },
+                    ),
+                )
             }
         }
     }

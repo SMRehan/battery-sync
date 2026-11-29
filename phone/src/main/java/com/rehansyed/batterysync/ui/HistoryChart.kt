@@ -95,9 +95,15 @@ fun historyChartDescription(name: String, ui: HistoryUi): String {
         (if (partsCharging.isEmpty()) "" else ", charging shown for ${partsCharging.joinToString(" and ") { it.label.lowercase() }}")
 }
 
-/** The History page's chart: the daily bars for a week, the level chart otherwise. */
+/**
+ * The History page's chart: the daily bars for a week, the level chart otherwise. A device page draws the same chart over
+ * a rolling window (3 hours, 24 hours, 3 days) by passing its own [ticks] and, for a window over a day, a wider [holeMs].
+ */
 @Composable
-fun HistoryChart(ui: HistoryUi, name: String, modifier: Modifier = Modifier) {
+fun HistoryChart(
+    ui: HistoryUi, name: String, modifier: Modifier = Modifier,
+    ticks: List<ChartTick> = historyTicks(ui.range, ui.startMs), holeMs: Long? = null,
+) {
     val family = if (ui.kind == DeviceKind.PHONE) ChartFamily.PHONE else ChartFamily.ACCESSORY
     if (ui.range == HistoryRange.WEEK) {
         DailyBars(ui.days, family, historyTicks(ui.range, ui.startMs).map { it.text }, historyChartDescription(name, ui), modifier)
@@ -116,9 +122,9 @@ fun HistoryChart(ui: HistoryUi, name: String, modifier: Modifier = Modifier) {
         startMs = ui.startMs, endMs = ui.endMs, nowMs = ui.nowMs, family = family, charging = ui.charging,
         screenOn = if (ui.kind == DeviceKind.PHONE) ui.screenOn else emptyList(),
         showScreenStrip = ui.kind == DeviceKind.PHONE && ui.hasScreenData,
-        forecast = ui.forecast, ticks = historyTicks(ui.range, ui.startMs), dots = bluetooth,
+        forecast = ui.forecast, ticks = ticks, dots = bluetooth,
         chips = ui.range == HistoryRange.DAY,
-        holeMs = if (partsSeries != null) BudsSeries.DEFAULT_HOLE_MS else if (bluetooth) Long.MAX_VALUE else if (ui.range == HistoryRange.DAY) 30 * 60_000L else 3 * 3_600_000L,
+        holeMs = holeMs ?: if (partsSeries != null) BudsSeries.DEFAULT_HOLE_MS else if (bluetooth) Long.MAX_VALUE else if (ui.range == HistoryRange.DAY) 30 * 60_000L else 3 * 3_600_000L,
         description = historyChartDescription(name, ui), modifier = modifier,
     )
 }

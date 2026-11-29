@@ -11,6 +11,13 @@ import com.rehansyed.batterysync.perapp.AppUsageSource
 import com.rehansyed.batterysync.perapp.UsageAccess
 import com.rehansyed.batterysync.shared.AppUsageMath
 import com.rehansyed.batterysync.shared.AppsTabLogic
+import com.rehansyed.batterysync.shared.BatteryState
+import com.rehansyed.batterysync.shared.ChargeTotals
+import com.rehansyed.batterysync.shared.DeviceKind
+import com.rehansyed.batterysync.shared.DeviceSessions
+import com.rehansyed.batterysync.shared.HistoryChartMath
+import com.rehansyed.batterysync.shared.SessionReading
+import com.rehansyed.batterysync.shared.SessionSubject
 import com.rehansyed.batterysync.shared.DrainMath
 import com.rehansyed.batterysync.shared.ReadingPoint
 import com.rehansyed.batterysync.shared.ScreenSplit
@@ -23,6 +30,7 @@ import com.rehansyed.batterysync.shared.SessionsLogic
 import com.rehansyed.batterysync.shared.WearSession
 import com.rehansyed.batterysync.shared.WeekSummary
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import java.time.Instant
 import java.time.ZoneId
@@ -32,7 +40,17 @@ internal const val SESSION_LIST_DAYS = 14
 private const val DAY_MS = 24 * 3_600_000L
 
 /** One row of the Sessions list with its text already worked out. */
-internal data class SessionRowUi(val item: SessionItem, val title: String, val sub: String, val delta: String, val whenText: String)
+internal data class SessionRowUi(
+    val item: SessionItem, val title: String, val sub: String, val delta: String, val whenText: String,
+    /** Navigation id for the session page: the phone's "c<start>", or "c<start>@<subject key>" for another device or earbuds part. */
+    val openId: String = item.id,
+)
+
+/** The charges of one device (or one earbuds part) with the totals over the list window, for the Sessions page and the device pages. */
+internal data class SubjectCharges(val subject: SessionSubject, val label: String, val rows: List<SessionRowUi>, val totals: ChargeTotals, val nowMs: Long)
+
+/** How far back the charge lists of watches and Bluetooth devices look. */
+internal const val DEVICE_SESSION_DAYS = 30
 
 internal data class SessionsUi(val nowMs: Long, val rows: List<SessionRowUi>, val week: WeekSummary)
 
@@ -50,6 +68,8 @@ internal data class SessionDetail(
     val apps: List<SessionAppUi>?,
     val appsNeedAccess: Boolean,
     val capNote: String?,
+    /** Name of the device or part for a session that is not the phone's; null for the phone. */
+    val subjectName: String? = null,
 )
 
 /** Everything the Wear page draws, for all time; the screen filters it by range. */
@@ -95,8 +115,60 @@ internal object SessionsData {
         SessionsUi(nowMs, items.map { rowUi(it, points, tempUnit) }, SessionsLogic.week(items, nowMs))
     }
 
+    fun sessionReadings(rows: List<ReadingEntity>): List<SessionReading> = rows.map {
+        SessionReading(it.timestampMs, it.level, isCharging(it.chargeState), it.leftLevel, it.rightLevel, it.caseLevel,
+            it.leftCharging, it.rightCharging, it.caseCharging)
+    }
+
+    private fun subjectLabel(subject: SessionSubject, deviceName: String): String =
+        subject.part?.let { "$deviceName ${it.label.lowercase()}" } ?: deviceName
+
+    private fun deviceRowUi(item: SessionItem, subject: SessionSubject, nowMs: Long, longWhen: Boolean) = SessionRowUi(
+        item, SessionsLogic.title(item), DeviceSessions.subLine(item), SessionsLogic.deltaText(item),
+        if (longWhen) sessionWhen(item.startMs, nowMs) else clock(item.startMs), item.id + "@" + subject.key,
+    )
+
+    private suspend fun deviceReadings(ctx: Context, deviceId: String, sinceMs: Long): List<SessionReading> =
+        sessionReadings(Repository.get(ctx).rawReadings(deviceId, sinceMs))
+
+    /**
+     * Charge sessions of one device, built from its stored readings (so rows backfilled from the watch's offline backlog
+     * count): one entry for a whole device, or one per earbuds part that has levels. Newest first in each.
+     */
+    suspend fun loadDeviceCharges(ctx: Context, deviceId: String, name: String, kind: DeviceKind, nowMs: Long, longWhen: Boolean): List<SubjectCharges> =
+        withContext(Dispatchers.IO) {
+            val since = nowMs - DEVICE_SESSION_DAYS * DAY_MS
+            val readings = deviceReadings(ctx, deviceId, since - DeviceSessions.HOLE_MS)
+            DeviceSessions.subjects(deviceId, HistoryChartMath.isBluetooth(kind), readings).map { subject ->
+                val items = DeviceSessions.charges(subject, readings, nowMs).filter { it.endMs >= since }
+                SubjectCharges(subject, subjectLabel(subject, name), items.map { deviceRowUi(it, subject, nowMs, longWhen) }, DeviceSessions.totals(items, since), nowMs)
+            }
+        }
+
+    /** Charges of every device but the phone for the Sessions page; a subject with no charges is kept only for the watch. */
+    suspend fun loadOtherCharges(ctx: Context, devices: List<BatteryState>, nowMs: Long): List<SubjectCharges> =
+        devices.filter { it.deviceId != BatteryReader.PHONE_ID }.flatMap { d ->
+            loadDeviceCharges(ctx, d.deviceId, d.name, d.kind, nowMs, longWhen = false)
+                .filter { it.rows.isNotEmpty() || d.kind == DeviceKind.WATCH }
+        }
+
+    private suspend fun loadDeviceDetail(ctx: Context, head: String, startMs: Long, subject: SessionSubject, nowMs: Long): SessionDetail? {
+        val readings = deviceReadings(ctx, subject.deviceId, startMs - 2 * DeviceSessions.HOLE_MS)
+        val item = DeviceSessions.charges(subject, readings, nowMs).firstOrNull { it.id == head } ?: return null
+        val window = DeviceSessions.points(subject, readings).filter { it.timestampMs in item.startMs..item.endMs }
+        val name = Repository.get(ctx).devices.first().firstOrNull { it.deviceId == subject.deviceId }?.name ?: subject.deviceId
+        return SessionDetail(
+            item, window, ScreenSplit(0, 0, 0.0, 0.0, false), SessionStats(null, null, null, null),
+            capacityMah = null, heatC = 0f, apps = null, appsNeedAccess = false, capNote = null, subjectName = subjectLabel(subject, name),
+        )
+    }
+
     suspend fun loadDetail(ctx: Context, id: String, nowMs: Long): SessionDetail? = withContext(Dispatchers.IO) {
-        val startMs = id.drop(1).toLongOrNull() ?: return@withContext null
+        val head = id.substringBefore('@')
+        val startMs = head.drop(1).toLongOrNull() ?: return@withContext null
+        id.substringAfter('@', "").takeIf { it.isNotEmpty() }?.let {
+            return@withContext loadDeviceDetail(ctx, head, startMs, SessionSubject.parse(it), nowMs)
+        }
         val dao = BatteryDatabase.get(ctx).dao()
         val raw = Repository.get(ctx).rawReadings(BatteryReader.PHONE_ID, startMs - 2 * 3_600_000L)
         val points = readingPoints(raw)
