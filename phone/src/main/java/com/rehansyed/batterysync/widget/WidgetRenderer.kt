@@ -13,13 +13,22 @@ import com.rehansyed.batterysync.shared.BatteryState
 import com.rehansyed.batterysync.shared.DeviceKind
 import com.rehansyed.batterysync.shared.DisplayRules
 import com.rehansyed.batterysync.shared.DisplayRules.Family
+import com.rehansyed.batterysync.shared.DisplayUnits
+import com.rehansyed.batterysync.shared.WidgetCurrent
+import com.rehansyed.batterysync.shared.WidgetCurrentRule
+import com.rehansyed.batterysync.shared.WidgetSizeClass
 import com.rehansyed.batterysync.shared.WidgetPart
 import com.rehansyed.batterysync.shared.WidgetRow
 import com.rehansyed.batterysync.shared.WidgetStatus
 import com.rehansyed.batterysync.ui.MainActivity
 
 /** The seven widget sizes. */
-internal enum class WidgetKind { ONE, SMALL, PAIR, ROW, GRID, HERO, TALL }
+internal enum class WidgetKind {
+    ONE, SMALL, PAIR, ROW, GRID, HERO, TALL;
+
+    /** The same size for the shared rules (which sizes draw the phone's current). */
+    val sizeClass: WidgetSizeClass get() = WidgetSizeClass.valueOf(name)
+}
 
 /** Extras a widget tap puts on the intent that opens [MainActivity]. */
 object WidgetIntents {
@@ -35,10 +44,10 @@ internal object WidgetRenderer {
     /** Width each pill needs on the 4x1 row (HANDOVER.md §7: one pill per 110dp). */
     private const val ROW_PILL_DP = 110
 
-    fun render(ctx: Context, kind: WidgetKind, rows: List<WidgetRow>, widthDp: Int? = null, now: Long = System.currentTimeMillis(), forceRowPills: Int? = null): RemoteViews {
+    fun render(ctx: Context, kind: WidgetKind, rows: List<WidgetRow>, widthDp: Int? = null, now: Long = System.currentTimeMillis(), forceRowPills: Int? = null, units: DisplayUnits = DisplayUnits()): RemoteViews {
         if (rows.isEmpty()) return empty(ctx)
         val palette = WidgetPalette(ctx)
-        val b = Binder(ctx, palette, now)
+        val b = Binder(ctx, palette, now, units, kind.sizeClass)
         return when (kind) {
             WidgetKind.ONE -> row(ctx, 1) { rv -> rv.setViewPadding(R.id.widget_root, dp(ctx, 6), dp(ctx, 6), dp(ctx, 6), dp(ctx, 6)); put(rv, 0, b.square(rows.first(), label = false, maxScale = 1f, baseDp = 16f)) }
             WidgetKind.SMALL -> row(ctx, 1) { rv -> put(rv, 0, b.pill(rows.first(), text = Text.NONE, icon = true)) }
@@ -112,12 +121,13 @@ internal object WidgetRenderer {
     }
 
     /** From this font scale the icon on a row pill drops so the percentage keeps its room. */
-    private const val ICON_DROP_FONT_SCALE = 1.7f
+    private const val ICON_DROP_FONT_SCALE = WidgetCurrentRule.LABELS_DROP_FONT_SCALE
 
     private enum class Text { NONE, NAME, NAME_AND_LINE }
 
-    private class Binder(val ctx: Context, val palette: WidgetPalette, val now: Long) {
+    private class Binder(val ctx: Context, val palette: WidgetPalette, val now: Long, val units: DisplayUnits, val size: WidgetSizeClass) {
         private val bigText = ctx.resources.configuration.fontScale >= ICON_DROP_FONT_SCALE
+        private val currentFits = WidgetCurrentRule.shows(size, ctx.resources.configuration.fontScale)
 
         fun pill(row: WidgetRow, text: Text, icon: Boolean): RemoteViews {
             val rv = RemoteViews(ctx.packageName, R.layout.widget_pill)
@@ -193,7 +203,16 @@ internal object WidgetRenderer {
                 palette.set(rv, R.id.wp_badge_bg, "setColorFilter", roles.statusBg)
                 palette.set(rv, R.id.wp_badge_glyph, "setColorFilter", roles.statusGlyph)
             }
-            rv.setContentDescription(R.id.wp_root, WidgetText.description(ctx, row, now))
+            val current = if (currentFits) WidgetCurrent.of(row, units) else null
+            if (current != null) {
+                rv.setViewVisibility(R.id.wp_current, View.VISIBLE)
+                rv.setTextViewText(R.id.wp_cur_text, current.text)
+                rv.setImageViewResource(R.id.wp_cur_icon, if (current.charging) R.drawable.ic_bs_bolt else R.drawable.ic_bs_down)
+                palette.set(rv, R.id.wp_cur_text, "setTextColor", roles.content)
+                palette.set(rv, R.id.wp_cur_icon, "setColorFilter", roles.content)
+            }
+            val description = WidgetText.description(ctx, row, now)
+            rv.setContentDescription(R.id.wp_root, if (current != null) "$description, ${current.text}" else description)
             rv.setOnClickPendingIntent(R.id.wp_root, open(row))
         }
 

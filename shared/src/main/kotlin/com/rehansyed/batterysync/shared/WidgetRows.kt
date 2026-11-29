@@ -11,6 +11,8 @@ enum class WidgetStatus { NONE, CHARGING, LOW, NOT_CONNECTED, IN_CASE, NEARBY }
  *
  * @property left,right,case Levels of a merged earbuds row (for its line and description); null otherwise.
  * @property full A charged device still on its charger.
+ * @property currentMa,voltageMv The phone row's live current (positive = charging) and voltage; the current is
+ *   null when unknown, 0 or stale. Null on every other row.
  * @property stripes The fill is the charging stripes: the device charges on a live reading, or for an earbuds part
  *   its own charging flag is true ([BudsPartFill]); never at 100 %.
  */
@@ -30,6 +32,8 @@ data class WidgetRow(
     val case: Int? = null,
     val state: BatteryState,
     val stripes: Boolean = false,
+    val currentMa: Int? = null,
+    val voltageMv: Int? = null,
 ) {
     /** Unique per row: a device id, plus the part for split earbuds. */
     val rowId: String get() = if (part == WidgetPart.WHOLE) deviceId else "$deviceId#${part.name}"
@@ -82,6 +86,9 @@ object WidgetRows {
                 full = charging && c.state.chargeState == ChargeState.FULL,
                 ageMs = DisplayRules.ageMs(s, nowMs), showsAge = DisplayRules.showsAge(s, nowMs),
                 left = c.left, right = c.right, case = c.case, state = c.state, stripes = stripes,
+                // The phone's own current, on a live reading only (same freshness rule as the phone card); never 0.
+                currentMa = if (c.kind == DeviceKind.PHONE && c.part == WidgetPart.WHOLE && !DisplayRules.isStale(s, nowMs)) s.currentMa?.takeIf { it != 0 } else null,
+                voltageMv = if (c.kind == DeviceKind.PHONE && c.part == WidgetPart.WHOLE) s.voltageMv else null,
             )
         }
     }
