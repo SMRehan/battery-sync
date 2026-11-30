@@ -79,6 +79,7 @@ object PhoneSnapshot {
                     leftCharging = s.leftCharging, rightCharging = s.rightCharging, caseCharging = s.caseCharging,
                     connected = s.connected, readingAtMs = DisplayRules.readingMs(s),
                     src = if (mac != null) SRC_MAC else sourceOf(s), macId = mac?.id, via = mac?.name,
+                    vid = s.vendorId, pid = s.productId,
                 )
             }
             .sortedByDescending { it.readingAtMs ?: 0L }
@@ -112,6 +113,84 @@ object PhoneSnapshot {
             body = body(d)
         }
         return encodeFrameRaw(key, seq, sentAtMs, body) to d
+    }
+
+    /** The most parts one snapshot may have (part 0 plus 7 continuations); devices beyond them (oldest readings) are dropped. */
+    const val MAX_PARTS = 8
+    const val PART_TYPE: Byte = 0x05
+    /** `0x05 | seq(8) | sentAtMs(8) | bodyLen(4) | index(1) | count(1)`. */
+    const val PART_HEADER_LEN = MacProtocol.FRAME_HEADER_LEN + 2
+    private const val PART_OVERHEAD = PART_HEADER_LEN + MacProtocol.MAC_LEN
+    private val PART_LABEL = "phone-snap-part-v1".toByteArray(Charsets.UTF_8)
+    /** Room kept in part 0 for the `"parts":N` field and the few bytes the compression of a different N can add. */
+    private const val PARTS_SLACK = 24
+
+    /** A verified continuation frame: part [index] of [count] of the snapshot [seq] (the seq of its part 0). */
+    class Part(val seq: Long, val sentAtMs: Long, val index: Int, val count: Int, val body: ByteArray) {
+        fun bodyJson(): String? = runCatching { MacProtocol.gunzipIfNeeded(body).decodeToString() }.getOrNull()
+    }
+
+    fun encodePartRaw(key: ByteArray, seq: Long, sentAtMs: Long, index: Int, count: Int, body: ByteArray): ByteArray {
+        val h = byteArrayOf(PART_TYPE) + be(seq, 8) + be(sentAtMs, 8) + be(body.size.toLong(), 4) + byteArrayOf(index.toByte(), count.toByte())
+        return h + body + MacProtocol.hmacSha256(key, PART_LABEL, h, body)
+    }
+
+    /** Verifies a continuation frame; null when malformed, not a part, an impossible index or count, or the HMAC does not match. */
+    fun decodePart(key: ByteArray, frame: ByteArray): Part? {
+        if (frame.size < PART_OVERHEAD || frame[0] != PART_TYPE) return null
+        val len = readBe(frame, 17, 4)
+        if (len != (frame.size - PART_OVERHEAD).toLong()) return null
+        val index = frame[21].toInt() and 0xFF
+        val count = frame[22].toInt() and 0xFF
+        if (count !in 2..MAX_PARTS || index !in 1 until count) return null
+        val head = frame.copyOfRange(0, PART_HEADER_LEN)
+        val body = frame.copyOfRange(PART_HEADER_LEN, PART_HEADER_LEN + len.toInt())
+        val tag = frame.copyOfRange(frame.size - MacProtocol.MAC_LEN, frame.size)
+        if (!MacProtocol.constantTimeEquals(MacProtocol.hmacSha256(key, PART_LABEL, head, body), tag)) return null
+        return Part(readBe(frame, 1, 8), readBe(frame, 9, 8), index, count, body)
+    }
+
+    /** The frames of one snapshot, in write order: part 0 (a normal `0x04` frame) then the continuations. [delivered] is what they carry. */
+    class Frames(val frames: List<ByteArray>, val delivered: PhoneSnapshotDoc)
+
+    /**
+     * Every device of [doc] in as many frames of at most [maxBytes] as needed (up to [MAX_PARTS]; the devices with the oldest readings
+     * are dropped beyond that). Part 0 is a normal phone frame with the phone itself and the freshest devices, plus `"parts":N` when
+     * there are continuations; an older Mac build reads it as before and rejects the continuations. All parts carry [seq], the
+     * snapshot id. A snapshot that fits one frame is exactly what [frame] returns.
+     */
+    fun frames(key: ByteArray, seq: Long, sentAtMs: Long, doc: PhoneSnapshotDoc, maxBytes: Int = MAX_FRAME_BYTES): Frames {
+        val sorted = doc.devices.sortedByDescending { it.readingAtMs ?: 0L }
+        val whole = doc.copy(devices = sorted)
+        if (body(whole).size + OVERHEAD <= maxBytes) return Frames(listOf(encodeFrameRaw(key, seq, sentAtMs, body(whole))), whole)
+
+        val head = doc.copy(parts = 2, devices = emptyList())
+        val headCount = fit(sorted) { n -> body(head.copy(devices = sorted.take(n))).size + OVERHEAD <= maxBytes - PARTS_SLACK }
+        var rest = sorted.drop(headCount)
+        val chunks = mutableListOf<List<PhoneDevice>>()
+        while (rest.isNotEmpty() && chunks.size < MAX_PARTS - 1) {
+            val n = fit(rest) { k -> body(PhoneSnapshotDoc(devices = rest.take(k))).size + PART_OVERHEAD <= maxBytes }
+            if (n == 0) { rest = rest.drop(1); continue }   // a device that cannot fit a frame alone is dropped
+            chunks += rest.take(n); rest = rest.drop(n)
+        }
+        val count = chunks.size + 1
+        if (chunks.isEmpty()) return Frames(listOf(encodeFrameRaw(key, seq, sentAtMs, body(doc.copy(devices = sorted.take(headCount))))), doc.copy(devices = sorted.take(headCount)))
+        val first = head.copy(parts = count, devices = sorted.take(headCount))
+        val out = mutableListOf(encodeFrameRaw(key, seq, sentAtMs, body(first)))
+        chunks.forEachIndexed { i, c -> out += encodePartRaw(key, seq, sentAtMs, i + 1, count, body(PhoneSnapshotDoc(devices = c))) }
+        return Frames(out, first.copy(parts = null, devices = first.devices + chunks.flatten()))
+    }
+
+    /** The largest n in 0..list.size for which [ok] holds (binary search, then walked down in case the size is not monotonic). */
+    private fun fit(list: List<*>, ok: (Int) -> Boolean): Int {
+        var lo = 0
+        var hi = list.size
+        while (lo < hi) {
+            val mid = (lo + hi + 1) / 2
+            if (ok(mid)) lo = mid else hi = mid - 1
+        }
+        while (lo > 0 && !ok(lo)) lo--
+        return lo
     }
 
     fun body(doc: PhoneSnapshotDoc): ByteArray = MacProtocol.gzip(json.encodeToString(PhoneSnapshotDoc.serializer(), doc).toByteArray(Charsets.UTF_8))
@@ -164,6 +243,8 @@ data class PhoneSnapshotDoc(
     @EncodeDefault val v: Int = 1,
     val phone: PhoneInfo? = null,
     val devices: List<PhoneDevice> = emptyList(),
+    /** Part 0 only, when the snapshot has continuation frames (`0x05`): how many frames there are in all. Absent: this frame is everything. */
+    val parts: Int? = null,
 )
 
 @Serializable
@@ -205,4 +286,7 @@ data class PhoneDevice(
     /** With src `mac`: the id and name of the other Mac that read it (a `mac:<id>` row is that Mac itself). */
     val macId: String? = null,
     val via: String? = null,
+    /** Vendor and product ID where the phone knows them (a device a Mac reported with them); the Mac matches on them. Absent is fine. */
+    val vid: Int? = null,
+    val pid: Int? = null,
 )

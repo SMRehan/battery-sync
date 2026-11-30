@@ -414,4 +414,7 @@ data class MacDevice(
     val readingAtMs: Long? = null,
     /** Where the Mac got it: profiler, ioreg or ble. */
     val src: String? = null,
+    /** USB/Bluetooth vendor and product ID when the Mac's source knows them (accessory list, profiler); absent otherwise. */
+    val vid: Int? = null,
+    val pid: Int? = null,
 )

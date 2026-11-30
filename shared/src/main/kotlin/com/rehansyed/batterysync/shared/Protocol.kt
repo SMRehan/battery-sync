@@ -313,6 +313,9 @@ data class BatteryState(
     val viaMacDesktop: Boolean? = null,
     /** Other paired Macs that also report this device (id to name), besides [viaMacId]: what "also seen by Mac mini" says. */
     val alsoMacs: Map<String, String>? = null,
+    /** Vendor and product ID of a device only a Mac sees, when the Mac knew them (relayed on so another Mac can match the device). */
+    val vendorId: Int? = null,
+    val productId: Int? = null,
 ) {
     val isCharging: Boolean get() = chargeState == ChargeState.CHARGING || chargeState == ChargeState.FULL
 }
