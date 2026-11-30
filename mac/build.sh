@@ -34,7 +34,7 @@ BIN_DIR="$(swift build -c release --show-bin-path)"
 rm -rf "$OUT"
 mkdir -p "$OUT/Contents/MacOS" "$OUT/Contents/Resources" "$OUT/Contents/Library/LaunchAgents"
 cp "$BIN_DIR/$EXECUTABLE" "$OUT/Contents/MacOS/$EXECUTABLE"
-cp Resources/archivo_variable.ttf Resources/Archivo-OFL.txt "$OUT/Contents/Resources/"
+cp Resources/archivo_variable.ttf Resources/Archivo-OFL.txt Resources/AppIcon.icns "$OUT/Contents/Resources/"
 
 cat > "$OUT/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
@@ -46,6 +46,10 @@ cat > "$OUT/Contents/Info.plist" <<PLIST
   <key>CFBundleIdentifier</key><string>${BUNDLE_ID}</string>
   <key>CFBundleName</key><string>${APP_NAME}</string>
   <key>CFBundleDisplayName</key><string>${APP_NAME}</string>
+  <key>CFBundleIconFile</key><string>AppIcon</string>
+  <key>CFBundleIconName</key><string>AppIcon</string>
+  <key>NSHumanReadableCopyright</key><string>© 2026 SMRehan · MIT License</string>
+  <key>LSApplicationCategoryType</key><string>public.app-category.utilities</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
   <key>CFBundleShortVersionString</key><string>${VERSION}</string>
@@ -79,6 +83,30 @@ cat > "$OUT/Contents/Library/LaunchAgents/${BUNDLE_ID}.agent.plist" <<PLIST
 </plist>
 PLIST
 plutil -lint "$OUT/Contents/Info.plist" "$OUT/Contents/Library/LaunchAgents/${BUNDLE_ID}.agent.plist" >/dev/null
+
+# With Xcode, also compile the icon into an asset catalog (Assets.car): macOS 26 surfaces such as the widget gallery look the
+# icon up by CFBundleIconName there and show a generic icon for an .icns alone. The .icns stays for the CLT-only build.
+if has_xcode && [[ "$WIDGETS" != 0 ]]; then
+  ICONSET="build/AppIcon.iconset"; XCASSETS="build/Assets.xcassets"
+  rm -rf "$ICONSET" "$XCASSETS"
+  iconutil -c iconset Resources/AppIcon.icns -o "$ICONSET"
+  mkdir -p "$XCASSETS/AppIcon.appiconset"
+  cp "$ICONSET"/*.png "$XCASSETS/AppIcon.appiconset/"
+  images=""
+  for base in 16 32 128 256 512; do
+    for scale in 1 2; do
+      suffix=""; if [[ $scale == 2 ]]; then suffix="@2x"; fi
+      f="icon_${base}x${base}${suffix}.png"
+      images+="{\"idiom\":\"mac\",\"size\":\"${base}x${base}\",\"scale\":\"${scale}x\",\"filename\":\"$f\"},"
+    done
+  done
+  printf '{"images":[%s],"info":{"version":1,"author":"xcode"}}\n' "${images%,}" > "$XCASSETS/AppIcon.appiconset/Contents.json"
+  printf '{"info":{"version":1,"author":"xcode"}}\n' > "$XCASSETS/Contents.json"
+  xcrun actool "$XCASSETS" --compile "$OUT/Contents/Resources" --platform macosx --minimum-deployment-target 14.0 \
+    --app-icon AppIcon --output-partial-info-plist build/assetcatalog-info.plist --output-format human-readable-text \
+    --notices --warnings | grep -v "^/\* com.apple.actool" || true
+  [[ -f "$OUT/Contents/Resources/Assets.car" ]] || { echo "actool did not write Assets.car" >&2; exit 1; }
+fi
 
 APP_ENTITLEMENTS=()
 if $build_widgets; then
