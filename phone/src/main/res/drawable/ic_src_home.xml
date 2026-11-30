@@ -1,8 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Provisional 10dp connection-source glyph (home); the final art comes from the design boards. -->
-<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="10dp" android:height="10dp"
-        android:viewportWidth="960" android:viewportHeight="960">
-    <group android:translateY="960">
-        <path android:fillColor="@android:color/white" android:pathData="M240-200h120v-200q0-17 11.5-28.5T400-440h160q17 0 28.5 11.5T600-400v200h120v-360L480-740 240-560v360Zm-80 0v-360q0-19 8.5-36t23.5-28l240-180q21-16 48-16t48 16l240 180q15 11 23.5 28t8.5 36v360q0 33-23.5 56.5T720-120H560q-17 0-28.5-11.5T520-160v-200h-80v200q0 17-11.5 28.5T400-120H240q-33 0-56.5-23.5T160-200Zm320-270Z"/>
-    </group>
+<!-- Data-path glyph, 14 dp, single colour: Home Assistant (board: our own home drawing, common.py ICON_PATHS["home"]). Tinted by colorControlNormal or set by code. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="14dp" android:height="14dp"
+    android:viewportWidth="24" android:viewportHeight="24" android:tint="?android:attr/colorControlNormal">
+    <path android:fillColor="@android:color/white" android:fillType="evenOdd" android:pathData="M12 3.2 20.8 10v9.2A1.8 1.8 0 0 1 19 21h-4.6v-6.2H9.6V21H5a1.8 1.8 0 0 1-1.8-1.8V10zm0 2.3L5 10.9v8.3h2.8V13h8.4v6.2H19v-8.3z"/>
 </vector>

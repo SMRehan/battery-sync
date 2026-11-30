@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- PROVISIONAL "full, on the charger" mark (a plug), drawn for battery-sync until the design boards' art replaces this one file. -->
+<!-- "Full, on the charger" plug: the board's plug glyph (design/canvas/build/common.py ICON_PATHS["plug"], 24 grid), like ic_bs_bolt for charging. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp"
-    android:viewportWidth="960" android:viewportHeight="960" android:tint="?android:attr/colorControlNormal">
-    <path android:fillColor="@android:color/white" android:pathData="M300,80h90v220h-90ZM570,80h90v220h-90ZM200,300h560v180q0,140 -160,190v210h-240v-210q-160,-50 -160,-190Z"/>
+    android:viewportWidth="24" android:viewportHeight="24" android:tint="?android:attr/colorControlNormal">
+    <path android:fillColor="@android:color/white" android:pathData="M8.6 3.4a.9.9 0 0 1 .9.9V7h5V4.3a.9.9 0 0 1 1.8 0V7h.9a.9.9 0 0 1 .9.9v3.3a5.1 5.1 0 0 1-4.2 5v4.1a.9.9 0 0 1-1.8 0v-4.1a5.1 5.1 0 0 1-4.2-5V7.9a.9.9 0 0 1 .9-.9h.9V4.3a.9.9 0 0 1 .9-.9z"/>
 </vector>
