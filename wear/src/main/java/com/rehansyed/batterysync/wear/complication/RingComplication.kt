@@ -137,6 +137,8 @@ class RingComplicationService : SuspendingComplicationDataSourceService() {
         val image = SmallImage.Builder(Icon.createWithBitmap(RingRenderer.render(this, m, ambient = false)), SmallImageType.PHOTO)
             .setAmbientImage(Icon.createWithBitmap(RingRenderer.render(this, m, ambient = true)))
             .build()
-        return SmallImageComplicationData.Builder(image, PlainComplicationText.Builder(m.description).build()).build()
+        return SmallImageComplicationData.Builder(image, PlainComplicationText.Builder(m.description).build())
+            .setTapAction(ComplicationTap.openApp(this, ComplicationSource.RING, ComplicationType.SMALL_IMAGE))
+            .build()
     }
 }
