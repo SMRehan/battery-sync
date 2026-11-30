@@ -34,7 +34,7 @@ BIN_DIR="$(swift build -c release --show-bin-path)"
 rm -rf "$OUT"
 mkdir -p "$OUT/Contents/MacOS" "$OUT/Contents/Resources" "$OUT/Contents/Library/LaunchAgents"
 cp "$BIN_DIR/$EXECUTABLE" "$OUT/Contents/MacOS/$EXECUTABLE"
-cp Resources/archivo_variable.ttf Resources/Archivo-OFL.txt "$OUT/Contents/Resources/"
+cp Resources/archivo_variable.ttf Resources/Archivo-OFL.txt Resources/AppIcon.icns "$OUT/Contents/Resources/"
 
 cat > "$OUT/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
@@ -46,6 +46,9 @@ cat > "$OUT/Contents/Info.plist" <<PLIST
   <key>CFBundleIdentifier</key><string>${BUNDLE_ID}</string>
   <key>CFBundleName</key><string>${APP_NAME}</string>
   <key>CFBundleDisplayName</key><string>${APP_NAME}</string>
+  <key>CFBundleIconFile</key><string>AppIcon</string>
+  <key>NSHumanReadableCopyright</key><string>© 2026 SMRehan · MIT License</string>
+  <key>LSApplicationCategoryType</key><string>public.app-category.utilities</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
   <key>CFBundleShortVersionString</key><string>${VERSION}</string>
