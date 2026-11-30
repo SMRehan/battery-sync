@@ -5,6 +5,8 @@ import com.rehansyed.batterysync.data.Source
 import com.rehansyed.batterysync.shared.BatteryState
 import com.rehansyed.batterysync.shared.ChargeState
 import com.rehansyed.batterysync.shared.DeviceKind
+import com.rehansyed.batterysync.shared.HomeAssistant
+import com.rehansyed.batterysync.shared.MacMerge
 import kotlin.math.PI
 import kotlin.math.pow
 import kotlin.math.roundToInt
@@ -32,13 +34,31 @@ object DemoSeed {
     const val MAC_ID = "mac:demo-macbook-pro"
     const val DOORBELL_ID = "ha:sensor.demo_doorbell_battery"
 
+    /** The sources scenario: two Macs (ids as the Mac companion makes them), the devices only they see, a second Home Assistant sensor. */
+    const val MAC_SHORT_ID = "demo-macbook-pro"
+    const val MAC_NAME = "MacBook Pro"
+    const val MINI_SHORT_ID = "demo-mac-mini"
+    const val MINI_NAME = "Mac mini"
+    const val MOUSE_ID = "00:00:5E:00:53:04"
+    const val KEYBOARD_ID = "00:00:5E:00:53:05"
+    const val DISPLAY_SPEAKER_ID = "00:00:5E:00:53:06"
+    const val TRACKPAD_ID = "00:00:5E:00:53:07"
+    const val GARAGE_ID = "ha:sensor.demo_garage_battery"
+
+    /** The Home Assistant address the sources scenario writes into the settings: .test never resolves, and no token is saved, so nothing syncs. */
+    const val DEMO_HA_URL = "http://homeassistant.demo.test:8123"
+
     /** The priority list: [count] seeds a prefix of it. */
     val DEVICE_IDS = listOf(WATCH_ID, BUDS_ID, CONTROLLER_ID, MAC_ID, DOORBELL_ID, SPEAKER_ID)
 
+    /** The sources scenario's list: [count] seeds a prefix of it (the default is all ten). */
+    val SOURCES_IDS = listOf(WATCH_ID, BUDS_ID, CONTROLLER_ID, MAC_ID, MOUSE_ID, KEYBOARD_ID, DISPLAY_SPEAKER_ID, TRACKPAD_ID, DOORBELL_ID, GARAGE_ID)
+
     /** Everything "clear" removes: the seeded devices and the phone's seeded history. */
-    val CLEAR_IDS = DEVICE_IDS + PHONE_ID
+    val CLEAR_IDS = (DEVICE_IDS + SOURCES_IDS + PHONE_ID).distinct()
 
     const val MAX_COUNT = 6
+    val MAX_SOURCES_COUNT get() = SOURCES_IDS.size
     private const val MIN = 60_000L
     private const val HOUR = 60 * MIN
 
@@ -49,6 +69,13 @@ object DemoSeed {
         /** The watch full on its charger and the left bud full with its charging flag, then the rest of the list per count. */
         FULL,
 
+        /**
+         * Round 5: every source on the Devices page. The watch just full with a real current, buds with a Mac-supplied case and a
+         * drain rate, a fast-draining low controller, a MacBook Pro with two devices only it sees, a Mac mini without a battery with two,
+         * both Macs seeing the buds, and Home Assistant with a sync time.
+         */
+        SOURCES,
+
         /** Removes everything seeded. */
         CLEAR;
 
@@ -56,6 +83,7 @@ object DemoSeed {
             fun parse(text: String?): Scenario? = when (text?.trim()?.lowercase()) {
                 null, "", "notification" -> NOTIFICATION
                 "full" -> FULL
+                "sources" -> SOURCES
                 "clear" -> CLEAR
                 else -> null
             }
@@ -66,7 +94,17 @@ object DemoSeed {
     data class Device(val state: BatteryState, val source: Source, val history: List<ReadingEntity>)
 
     /** [phoneHistory] are rows of the live phone (its own row is written by the monitor, never by the seeder). */
-    data class Plan(val phoneHistory: List<ReadingEntity>, val devices: List<Device>)
+    data class Plan(
+        val phoneHistory: List<ReadingEntity>,
+        val devices: List<Device>,
+        /** Device id to when it reached 100 % on its charger: the "priority-signals" `fullSince` entries (the watch ranks "Full · unplug"). */
+        val fullSince: Map<String, Long> = emptyMap(),
+        /** Home Assistant's settings when the scenario sets it up (null: leave them alone): its sensors and when the last sync worked. */
+        val ha: HaSeed? = null,
+    )
+
+    /** What goes into the Home Assistant settings (no token: nothing syncs, the group header reads the stored sync time). */
+    data class HaSeed(val baseUrl: String, val lastOkMs: Long, val selections: List<HomeAssistant.Selection>)
 
     /**
      * What to seed. [count] is how many devices besides the phone (1 to [MAX_COUNT], a prefix of [DEVICE_IDS]); the full scenario
@@ -82,6 +120,8 @@ object DemoSeed {
         appVersionCode: Long = 1,
         appVersionName: String = "debug",
     ): Plan {
+        val level = (phoneLevel ?: if (chargingPhone) 62 else 54).coerceIn(1, 100)
+        if (scenario == Scenario.SOURCES) return sourcesPlan(count, level, chargingPhone, nowMs, appVersionCode, appVersionName)
         val full = scenario == Scenario.FULL
         val n = count.coerceIn(1, MAX_COUNT).let { if (full) maxOf(it, 2) else it }
         val all = listOf(
@@ -92,8 +132,105 @@ object DemoSeed {
             doorbell(nowMs),
             speaker(nowMs),
         )
-        val level = (phoneLevel ?: if (chargingPhone) 62 else 54).coerceIn(1, 100)
         return Plan(phoneHistory(nowMs, level, chargingPhone), all.take(n))
+    }
+
+    // ---- Sources scenario --------------------------------------------------------------------------------------------
+
+    private fun sourcesPlan(count: Int, level: Int, chargingPhone: Boolean, now: Long, code: Long, name: String): Plan {
+        val n = count.coerceIn(1, MAX_SOURCES_COUNT)
+        val all = listOf(
+            sourcesWatch(now, code, name),
+            sourcesBuds(now),
+            sourcesController(now),
+            sourcesMac(now),
+            macOnly(now, MOUSE_ID, "Magic Mouse", DeviceKind.OTHER, MAC_SHORT_ID, MAC_NAME, false, 58, 70.0, 1),
+            macOnly(now, KEYBOARD_ID, "Keyboard", DeviceKind.OTHER, MAC_SHORT_ID, MAC_NAME, false, 91, 96.0, 1),
+            macOnly(now, DISPLAY_SPEAKER_ID, "Studio Display speaker", DeviceKind.SPEAKER, MINI_SHORT_ID, MINI_NAME, true, 70, 78.0, 3),
+            macOnly(now, TRACKPAD_ID, "Trackpad", DeviceKind.OTHER, MINI_SHORT_ID, MINI_NAME, true, 45, 62.0, 3),
+            haSensor(now, DOORBELL_ID, "Doorbell", 45, 52.0, 2 * HOUR),
+            haSensor(now, GARAGE_ID, "Garage sensor", 88, 91.0, 4 * MIN),
+        ).take(n)
+        val ids = all.map { it.state.deviceId }.toSet()
+        val ha = all.filter { HomeAssistant.isHaDevice(it.state.deviceId) }
+        return Plan(
+            phoneHistory(now, level, chargingPhone),
+            all,
+            // The watch has been full for 10 minutes: "Full · unplug" ranks it first.
+            fullSince = if (WATCH_ID in ids) mapOf(WATCH_ID to now - 10 * MIN) else emptyMap(),
+            ha = if (ha.isEmpty()) null else HaSeed(
+                DEMO_HA_URL, now - 4 * MIN,
+                ha.map { HomeAssistant.Selection(it.state.deviceId.removePrefix(HomeAssistant.ID_PREFIX), it.state.name) },
+            ),
+        )
+    }
+
+    /** The watch full on its charger for 10 minutes, with the real current the watch reports: +410 mA. */
+    private fun sourcesWatch(now: Long, code: Long, name: String): Device {
+        val d = watch(now, true, code, name)
+        return d.copy(state = d.state.copy(currentMa = 410, voltageMv = 4385))
+    }
+
+    /** Left 64 %, case 41 % (read by the Mac mini, fresher than the phone's), right bud not seen; both Macs also see them; about -4 %/h. */
+    private fun sourcesBuds(now: Long): Device {
+        val d = buds(now, false)
+        val mini = MacMerge.macSource(MINI_SHORT_ID)
+        return d.copy(
+            state = d.state.copy(
+                valueSources = mapOf("level" to MacMerge.SRC_PHONE, "left" to MacMerge.SRC_PHONE, "case" to mini, "leftCharging" to MacMerge.SRC_PHONE, "caseCharging" to mini),
+                alsoMacs = linkedMapOf(MAC_SHORT_ID to MAC_NAME, MINI_SHORT_ID to MINI_NAME),
+                caseSeenMs = now - MIN,
+                drainPctPerHour = -4.0, rateEstimated = true, rateAtMs = now,
+            ),
+        )
+    }
+
+    /** 12 % and low, draining about 9 % an hour in the last two hours, far above its own 7-day average (about 3 to 4 %/h). */
+    private fun sourcesController(now: Long): Device {
+        val state = BatteryState(
+            deviceId = CONTROLLER_ID, name = "Wireless controller", kind = DeviceKind.CONTROLLER,
+            level = 12, chargeState = ChargeState.DISCHARGING, connected = true, timestampMs = now,
+            drainPctPerHour = -9.0, rateEstimated = true, rateAtMs = now,
+        )
+        val rows = sample(
+            listOf(Seg(now - 7 * HOUR, now - 2 * HOUR, 38.0, 30.0, false), Seg(now - 2 * HOUR, now, 30.0, 12.0, false)),
+            30 * MIN, now,
+        ).map { reading(CONTROLLER_ID, it.atMs, it.level, ChargeState.DISCHARGING) }
+        return Device(state, Source.BLUETOOTH, rows)
+    }
+
+    /** The MacBook Pro as the Mac companion reports it ([MacMerge.macState]): on battery, about 6 h 10 min left, 8.4 W, 312 cycles. */
+    private fun sourcesMac(now: Long): Device {
+        val at = now - MIN
+        val state = BatteryState(
+            deviceId = MAC_ID, name = MAC_NAME, model = "Mac14,9", kind = DeviceKind.LAPTOP,
+            level = 76, chargeState = ChargeState.DISCHARGING, currentMa = -680, voltageMv = 12_340, temperatureC = 33.0f,
+            healthPct = 91f, minutesToTarget = 370, connected = true, timestampMs = at,
+            valueSources = mapOf("level" to MacMerge.macSource(MAC_SHORT_ID)), fromMac = true,
+            viaMacId = MAC_SHORT_ID, viaMacName = MAC_NAME,
+            cycleCount = 312, designCapacityMah = 8_700, fullCapacityMah = 7_920, batteryCondition = "Normal", systemPowerW = 8.4f,
+        )
+        return Device(state, Source.MAC, linear(MAC_ID, at - 6 * HOUR, at, 20 * MIN, 96.0, 76.0, ChargeState.DISCHARGING))
+    }
+
+    /** A device only a Mac sees (a `fromMac` row): [via] supplies it; a Mac mini ([viaDesktop]) has no battery of its own. */
+    private fun macOnly(
+        now: Long, id: String, name: String, kind: DeviceKind, via: String, viaName: String, viaDesktop: Boolean, level: Int, from: Double, agoMin: Int,
+    ): Device {
+        val at = now - agoMin * MIN
+        val state = BatteryState(
+            deviceId = id, name = name, kind = kind, level = level, chargeState = ChargeState.UNKNOWN, connected = true,
+            timestampMs = at, readingAtMs = at, valueSources = mapOf("level" to MacMerge.macSource(via)), fromMac = true,
+            viaMacId = via, viaMacName = viaName, viaMacDesktop = viaDesktop.takeIf { it },
+        )
+        return Device(state, Source.MAC, linear(id, at - 6 * HOUR, at, 30 * MIN, from, level.toDouble(), ChargeState.UNKNOWN))
+    }
+
+    /** A Home Assistant sensor [ageMs] old (the last sync, 4 minutes ago, read the newer ones). */
+    private fun haSensor(now: Long, id: String, name: String, level: Int, from: Double, ageMs: Long): Device {
+        val at = now - ageMs
+        val state = BatteryState(deviceId = id, name = name, kind = DeviceKind.OTHER, level = level, chargeState = ChargeState.DISCHARGING, connected = true, timestampMs = at)
+        return Device(state, Source.HOME_ASSISTANT, linear(id, at - 6 * HOUR, at, 30 * MIN, from, level.toDouble(), ChargeState.DISCHARGING))
     }
 
     // ---- Devices -----------------------------------------------------------------------------------------------------

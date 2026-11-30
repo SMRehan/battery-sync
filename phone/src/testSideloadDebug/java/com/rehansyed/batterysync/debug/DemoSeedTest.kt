@@ -3,6 +3,8 @@ package com.rehansyed.batterysync.debug
 import com.rehansyed.batterysync.data.Source
 import com.rehansyed.batterysync.shared.ChargeState
 import com.rehansyed.batterysync.shared.DeviceKind
+import com.rehansyed.batterysync.shared.MacMerge
+import com.rehansyed.batterysync.shared.SourceGroups
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -159,5 +161,127 @@ class DemoSeedTest {
     @Test fun clearCoversEverySeededIdAndThePhone() {
         assertTrue(DemoSeed.CLEAR_IDS.containsAll(DemoSeed.DEVICE_IDS))
         assertTrue(DemoSeed.PHONE_ID in DemoSeed.CLEAR_IDS)
+    }
+
+    // ---- sources scenario --------------------------------------------------------------------------------------------
+
+    private fun sources(count: Int = 10) = plan(DemoSeed.Scenario.SOURCES, count)
+    private fun sourceStates(count: Int = 10) = sources(count).devices.associateBy { it.state.deviceId }
+
+    @Test fun sourcesParsingAndCount() {
+        assertEquals(DemoSeed.Scenario.SOURCES, DemoSeed.Scenario.parse("Sources"))
+        assertEquals(DemoSeed.SOURCES_IDS, sources().devices.map { it.state.deviceId })
+        assertEquals(10, sources(count = 99).devices.size)
+        assertEquals(DemoSeed.SOURCES_IDS.take(4), sources(count = 4).devices.map { it.state.deviceId })
+        assertEquals(DemoSeed.SOURCES_IDS.size, DemoSeed.SOURCES_IDS.toSet().size)
+    }
+
+    @Test fun sourcesWatchIsJustFullWithARealCurrent() {
+        val p = sources()
+        val watch = p.devices[0].state
+        assertEquals(100, watch.level)
+        assertEquals(ChargeState.FULL, watch.chargeState)
+        assertEquals(410, watch.currentMa)
+        assertEquals("Google Pixel Watch 2", watch.model)
+        assertEquals(mapOf(DemoSeed.WATCH_ID to now - 10 * 60_000L), p.fullSince)
+        // The full time follows the watch's history: it reached 100 % ten minutes ago and stayed.
+        val atFull = p.devices[0].history.first { it.level == 100 }
+        assertEquals(now - 10 * 60_000L, atFull.timestampMs)
+        assertTrue(sources(count = 2).fullSince.isNotEmpty())
+    }
+
+    @Test fun sourcesBudsCaseFromAMacAndBothMacsAlsoSeeThem() {
+        val buds = sourceStates().getValue(DemoSeed.BUDS_ID).state
+        assertEquals(64, buds.leftLevel)
+        assertEquals(41, buds.caseLevel)
+        assertNull(buds.rightLevel)
+        assertEquals(-4.0, buds.drainPctPerHour!!, 0.0)
+        assertTrue(buds.rateEstimated)
+        assertEquals(mapOf(DemoSeed.MAC_SHORT_ID to "MacBook Pro", DemoSeed.MINI_SHORT_ID to "Mac mini"), buds.alsoMacs)
+        assertEquals(MacMerge.macSource(DemoSeed.MINI_SHORT_ID), buds.valueSources!!["case"])
+        assertEquals(MacMerge.SRC_PHONE, buds.valueSources!!["level"])
+    }
+
+    @Test fun sourcesControllerIsLowAndDrainingAboveItsBaseline() {
+        val c = sourceStates().getValue(DemoSeed.CONTROLLER_ID)
+        assertEquals(12, c.state.level)
+        assertEquals(-9.0, c.state.drainPctPerHour!!, 0.0)
+        // The seeded 7-hour history gives a baseline well under the fast threshold.
+        val pts = c.history.map { com.rehansyed.batterysync.shared.ReadingPoint(it.timestampMs, it.level, false, null) }
+        val baseline = com.rehansyed.batterysync.shared.DevicePriority.baselinePctPerHour(pts, now)!!
+        assertTrue(baseline in 3.0..5.0)
+        assertTrue(9.0 > com.rehansyed.batterysync.shared.DevicePriority.fastThreshold(baseline))
+    }
+
+    @Test fun sourcesMacCarriesTheMacFields() {
+        val mac = sourceStates().getValue(DemoSeed.MAC_ID).state
+        assertEquals("MacBook Pro", mac.name)
+        assertEquals(DeviceKind.LAPTOP, mac.kind)
+        assertTrue(mac.fromMac)
+        assertEquals(76, mac.level)
+        assertEquals(ChargeState.DISCHARGING, mac.chargeState)
+        assertEquals(370, mac.minutesToTarget)
+        assertEquals(8.4f, mac.systemPowerW!!, 0.0f)
+        assertEquals(312, mac.cycleCount)
+        assertEquals(91f, mac.healthPct!!, 0.0f)
+        assertEquals(DemoSeed.MAC_SHORT_ID, mac.viaMacId)
+        assertEquals(MacMerge.macDeviceId(DemoSeed.MAC_SHORT_ID), DemoSeed.MAC_ID)
+        assertEquals(Source.MAC, sourceStates().getValue(DemoSeed.MAC_ID).source)
+    }
+
+    @Test fun sourcesMacOnlyDevicesAreNestedUnderTheirMac() {
+        val d = sourceStates()
+        for ((id, name, level) in listOf(Triple(DemoSeed.MOUSE_ID, "Magic Mouse", 58), Triple(DemoSeed.KEYBOARD_ID, "Keyboard", 91))) {
+            val s = d.getValue(id).state
+            assertEquals(name, s.name); assertEquals(level, s.level)
+            assertTrue(s.fromMac)
+            assertEquals(DemoSeed.MAC_SHORT_ID, s.viaMacId); assertEquals("MacBook Pro", s.viaMacName); assertNull(s.viaMacDesktop)
+        }
+        for ((id, name, level) in listOf(Triple(DemoSeed.DISPLAY_SPEAKER_ID, "Studio Display speaker", 70), Triple(DemoSeed.TRACKPAD_ID, "Trackpad", 45))) {
+            val s = d.getValue(id).state
+            assertEquals(name, s.name); assertEquals(level, s.level)
+            assertTrue(s.fromMac)
+            assertEquals(DemoSeed.MINI_SHORT_ID, s.viaMacId); assertEquals("Mac mini", s.viaMacName); assertEquals(true, s.viaMacDesktop)
+        }
+        // The Mac mini has no battery: no `mac:` row of its own.
+        assertTrue(d.keys.none { it == MacMerge.macDeviceId(DemoSeed.MINI_SHORT_ID) })
+    }
+
+    @Test fun sourcesHomeAssistantDevicesAndSyncTime() {
+        val p = sources()
+        val d = p.devices.associateBy { it.state.deviceId }
+        assertEquals(45, d.getValue(DemoSeed.DOORBELL_ID).state.level)
+        assertEquals(now - 2 * hour, d.getValue(DemoSeed.DOORBELL_ID).state.timestampMs)
+        assertEquals(88, d.getValue(DemoSeed.GARAGE_ID).state.level)
+        assertEquals(Source.HOME_ASSISTANT, d.getValue(DemoSeed.GARAGE_ID).source)
+        val ha = p.ha!!
+        assertEquals(now - 4 * 60_000L, ha.lastOkMs)
+        assertEquals(listOf("sensor.demo_doorbell_battery", "sensor.demo_garage_battery"), ha.selections.map { it.entityId })
+        assertNull(sources(count = 3).ha)
+    }
+
+    @Test fun sourcesGroupIntoThePhoneTwoMacsAndHomeAssistant() {
+        val p = sources()
+        val groups = SourceGroups.group(p.devices.map { it.state }, now, ha = SourceGroups.HaHead(true, p.ha!!.lastOkMs))
+        assertEquals(listOf("This phone", "MacBook Pro", "Mac mini", "Home Assistant"), groups.map { it.title })
+        val book = groups[1]
+        assertEquals(listOf(SourceGroups.RowRole.MAC, SourceGroups.RowRole.NESTED, SourceGroups.RowRole.NESTED), book.rows.map { it.role })
+        assertEquals(listOf("Magic Mouse", "Keyboard"), book.rows.drop(1).map { it.state!!.name })
+        assertTrue(book.rows.drop(1).all { it.sourceLine == "via MacBook Pro" })
+        val mini = groups[2]
+        assertEquals(SourceGroups.RowRole.MAC_NO_BATTERY, mini.rows.first().role)
+        assertEquals(listOf("Studio Display speaker", "Trackpad"), mini.rows.drop(1).map { it.state!!.name })
+        val buds = groups[0].rows.first { it.id == DemoSeed.BUDS_ID }
+        assertEquals("also seen by MacBook Pro and Mac mini", buds.note)
+        assertEquals("synced 4 min ago", groups[3].detail)
+    }
+
+    @Test fun sourcesPlanKeepsEveryRowTaggedAndClearable() {
+        val p = sources()
+        assertTrue(p.devices.all { it.history.isNotEmpty() && it.history.all { r -> r.source == DemoSeed.SOURCE_DEMO } })
+        assertTrue(DemoSeed.CLEAR_IDS.containsAll(DemoSeed.SOURCES_IDS))
+        assertTrue(DemoSeed.CLEAR_IDS.containsAll(p.fullSince.keys))
+        // 6 hours of history each (the controller 7, for its baseline).
+        assertTrue(p.devices.all { d -> d.history.last().timestampMs - d.history.first().timestampMs >= 6 * hour })
     }
 }
