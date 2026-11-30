@@ -51,6 +51,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.rehansyed.batterysync.R
@@ -61,7 +62,9 @@ import com.rehansyed.batterysync.shared.BatteryState
 import com.rehansyed.batterysync.shared.DeviceChoice
 import com.rehansyed.batterysync.shared.DisplayUnits
 import com.rehansyed.batterysync.shared.EarbudsMode
+import com.rehansyed.batterysync.shared.DevicePriority
 import com.rehansyed.batterysync.shared.PhonePolicy
+import com.rehansyed.batterysync.shared.SourceLegend
 import com.rehansyed.batterysync.shared.WidgetSettings
 import com.rehansyed.batterysync.shared.WidgetSlots
 import com.rehansyed.batterysync.ui.theme.BatterySyncTheme
@@ -135,7 +138,7 @@ class WidgetConfigActivity : ComponentActivity() {
 private data class KnownDevice(val id: String, val name: String)
 
 /** What the screen needs from the app: the states widgets draw from, the units, and the devices to choose from. */
-private class ConfigData(val states: List<BatteryState>, val units: DisplayUnits, val devices: List<KnownDevice>)
+private class ConfigData(val states: List<BatteryState>, val units: DisplayUnits, val devices: List<KnownDevice>, val signals: DevicePriority.Signals = DevicePriority.Signals.NONE)
 
 /** Preview size per widget (dp), as on the boards; the width is capped to the screen. */
 private fun previewSize(kind: WidgetKind): Pair<Int, Int> = when (kind) {
@@ -214,6 +217,7 @@ private fun WidgetConfigScreen(kind: WidgetKind, initial: WidgetSettings, onClos
                     }
                 }
             }
+            SourceLegendCard()
             Text(
                 stringResource(R.string.widget_config_note), style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
@@ -241,13 +245,35 @@ private fun Preview(kind: WidgetKind, data: ConfigData?, settings: WidgetSetting
                     val ctx = frame.context
                     val rv = WidgetRenderer.render(
                         ctx, kind, data.states, WidgetUpdater.lowLevel(ctx), settings, width, System.currentTimeMillis(),
-                        forceRowPills = WidgetSlots.rowSlotsFor(width), units = data.units,
+                        forceRowPills = WidgetSlots.rowSlotsFor(width), units = data.units, signals = data.signals,
                     )
                     frame.addView(rv.apply(ctx, frame))
                 },
             )
             // The preview is not a button: swallow taps so the widget's own tap (open Devices) does not fire.
             Box(Modifier.size(width.dp, h.dp).pointerInput(Unit) { detectTapGestures { } })
+        }
+    }
+}
+
+/**
+ * "Where readings come from": the small legend of the data-path glyphs a cell carries (sync, Bluetooth, laptop, desktop, home, phone),
+ * glyph and label per row ([SourceLegend], the boards' `srcleg`). Decorative glyphs: each row reads as its label.
+ */
+@Composable
+private fun SourceLegendCard() {
+    Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(SourceLegend.TITLE, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+            SourceLegend.rows.forEach { row ->
+                Row(Modifier.semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Icon(
+                        painterResource(WidgetRenderer.sourceRes(row.glyph)), contentDescription = null,
+                        modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(row.label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
+                }
+            }
         }
     }
 }
@@ -303,5 +329,6 @@ private suspend fun loadConfigData(ctx: Context): ConfigData {
             .map { KnownDevice(it.id, it.name) }
             .sortedBy { it.name.lowercase() }
     }.getOrDefault(emptyList())
-    return ConfigData(states, runCatching { loadDisplayUnits(ctx) }.getOrDefault(DisplayUnits()), devices)
+    val signals = runCatching { PrioritySignals.load(ctx, states, System.currentTimeMillis()) }.getOrDefault(DevicePriority.Signals.NONE)
+    return ConfigData(states, runCatching { loadDisplayUnits(ctx) }.getOrDefault(DisplayUnits()), devices, signals)
 }

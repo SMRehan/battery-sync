@@ -59,7 +59,7 @@ class WidgetSlotsTest {
         assertEquals(5, WidgetSlots.slots(WidgetSizeClass.ROW, rowSlots = 9))
         assertEquals(6, WidgetSlots.slots(WidgetSizeClass.WIDE))
         assertEquals(6, WidgetSlots.slots(WidgetSizeClass.TALL))
-        assertEquals(6, WidgetSlots.slots(WidgetSizeClass.GRID))
+        assertEquals(4, WidgetSlots.slots(WidgetSizeClass.GRID))
         assertEquals(4, WidgetSlots.slots(WidgetSizeClass.HERO))
     }
 
@@ -82,30 +82,45 @@ class WidgetSlotsTest {
 
     private fun others(n: Int) = (1..n).map { dev("d$it", 10 + it * 10) } // d1 20, d2 30, ... all above the low level
 
-    @Test fun twoOtherDevicesAllFitWithThePhoneFirstEverywhereButSmall() {
+    @Test fun twoOtherDevicesAllFitWithThePhoneLastEverywhereButSmall() {
         val s = arrayOf(phone(), *others(2).toTypedArray())
         for (size in listOf(WidgetSizeClass.ROW, WidgetSizeClass.WIDE, WidgetSizeClass.TALL, WidgetSizeClass.GRID)) {
             val p = plan(*s, size = size)
-            assertEquals(size.name, listOf("phone", "d1", "d2"), p.shape())
+            assertEquals(size.name, listOf("d1", "d2", "phone"), p.shape())
             assertTrue(p.phoneShown); assertFalse(p.phoneDropped)
         }
     }
 
-    @Test fun fourOtherDevicesFitWithThePhoneOnEverySizeWithSixOrFiveSlots() {
+    @Test fun fourOtherDevicesFitWithThePhoneLastOnEverySizeWithSixOrFiveSlots() {
         val s = arrayOf(phone(), *others(4).toTypedArray())
-        for (size in listOf(WidgetSizeClass.ROW, WidgetSizeClass.WIDE, WidgetSizeClass.TALL, WidgetSizeClass.GRID)) {
-            assertEquals(size.name, listOf("phone", "d1", "d2", "d3", "d4"), plan(*s, size = size).shape())
+        for (size in listOf(WidgetSizeClass.ROW, WidgetSizeClass.WIDE, WidgetSizeClass.TALL)) {
+            assertEquals(size.name, listOf("d1", "d2", "d3", "d4", "phone"), plan(*s, size = size).shape())
         }
+        // The 2x2 has four slots: the phone would be the fifth, so it is the one to go.
+        val grid = plan(*s, size = WidgetSizeClass.GRID)
+        assertEquals(listOf("d1", "d2", "d3", "d4"), grid.shape())
+        assertTrue(grid.phoneDropped)
+    }
+
+    @Test fun theTwoByTwoHasFourSlotsInTwoRowsAndPlusNTakesTheLast() {
+        assertEquals(listOf(listOf(1, 1), listOf(1, 1)), plan(phone(), *others(3).toTypedArray(), size = WidgetSizeClass.GRID).rowSizes())
+        assertEquals(listOf("d1", "d2", "d3", "phone"), plan(phone(), *others(3).toTypedArray(), size = WidgetSizeClass.GRID).shape())
+        val p = plan(phone(), *others(9).toTypedArray(), size = WidgetSizeClass.GRID)
+        assertEquals(listOf("d1", "d2", "d3", "+6"), p.shape())
+        assertEquals(4, p.cells.size)
+        assertEquals(listOf("d4", "d5", "d6", "d7", "d8", "d9"), (p.cells.last() as WidgetCell.More).hidden.map { it.deviceId })
     }
 
     @Test fun sixOtherDevicesDropThePhoneAndFillTheSlots() {
         val s = arrayOf(phone(), *others(6).toTypedArray())
         // 6-slot sizes: the six devices exactly fill, so the phone goes (its level is in the status bar).
-        for (size in listOf(WidgetSizeClass.WIDE, WidgetSizeClass.TALL, WidgetSizeClass.GRID)) {
+        for (size in listOf(WidgetSizeClass.WIDE, WidgetSizeClass.TALL)) {
             val p = plan(*s, size = size)
             assertEquals(size.name, listOf("d1", "d2", "d3", "d4", "d5", "d6"), p.shape())
             assertTrue(p.phoneDropped); assertFalse(p.phoneShown)
         }
+        // The 2x2 has 4: three devices and "+3".
+        assertEquals(listOf("d1", "d2", "d3", "+3"), plan(*s, size = WidgetSizeClass.GRID).shape())
         // The 4x1 row has 5: the phone is dropped, four devices and "+2".
         val row = plan(*s, size = WidgetSizeClass.ROW)
         assertEquals(listOf("d1", "d2", "d3", "d4", "+2"), row.shape())
@@ -156,9 +171,9 @@ class WidgetSlotsTest {
         // Phone + watch + pad + buds (case charging).
         val s = arrayOf(phone(), dev("watch", 70, DeviceKind.WATCH), dev("pad", 40), buds(cc = true))
         val wide = plan(*s, size = WidgetSizeClass.WIDE, settings = split)
-        // Phone first; the pair (charging case) spans its own row, so the pad moves up beside the phone and the watch follows.
-        assertEquals(listOf("phone", "pad", "buds*", "watch"), wide.shape())
-        assertEquals(listOf(listOf(1, 1), listOf(2), listOf(1)), wide.rowSizes())
+        // The charging buds lead and span their own row; the pad and the watch share the next; the phone is last.
+        assertEquals(listOf("buds*", "pad", "watch", "phone"), wide.shape())
+        assertEquals(listOf(listOf(2), listOf(1, 1), listOf(1)), wide.rowSizes())
         val split0 = wide.cells.first { it is WidgetCell.Split } as WidgetCell.Split
         assertEquals(listOf(WidgetPart.LEFT, WidgetPart.CASE, WidgetPart.RIGHT), split0.parts.map { it.part })
         assertTrue("the charging case stripes on its own", split0.parts.first { it.part == WidgetPart.CASE }.stripes)
@@ -166,7 +181,7 @@ class WidgetSlotsTest {
         assertFalse(wide.splitFellBack)
         // The tall column keeps the split in one slot.
         val tall = plan(*s, size = WidgetSizeClass.TALL, settings = split)
-        assertEquals(listOf("phone", "buds*", "pad", "watch"), tall.shape())
+        assertEquals(listOf("buds*", "pad", "watch", "phone"), tall.shape())
         assertEquals(listOf(listOf(1), listOf(1), listOf(1), listOf(1)), tall.rowSizes())
     }
 
@@ -174,7 +189,7 @@ class WidgetSlotsTest {
         val pair = buds(r = null) // left + case reporting
         // Row of 5: phone (1) + split pair (2) + 2 devices = 5.
         val row = plan(phone(), pair, dev("a", 50), dev("b", 65), size = WidgetSizeClass.ROW, settings = split)
-        assertEquals("phone", row.shape().first())
+        assertEquals("phone", row.shape().last())
         assertEquals(listOf(1, 1, 2, 1).sum() , row.rowSizes().single().sum())
         assertEquals(2, row.rows.single().first { it.cell is WidgetCell.Split }.span)
         assertTrue(row.phoneShown)
@@ -243,12 +258,16 @@ class WidgetSlotsTest {
     }
 
     @Test fun aSplitPairPacksAroundSingleCellsInTwoColumns() {
-        // 2x2 grid: phone, split pair, watch: the watch moves up beside the phone, the pair spans the next row.
+        // 2x2 grid: the pair spans a row of its own, the watch and the phone (last) share the other.
         val p = plan(phone(), buds(), dev("watch", 70, DeviceKind.WATCH), size = WidgetSizeClass.GRID, settings = split)
         assertEquals(2, p.rows.size)
-        assertEquals(listOf(1, 1), p.rows[0].map { it.span })
-        assertEquals(listOf(2), p.rows[1].map { it.span })
-        assertTrue(p.rows[1].single().cell is WidgetCell.Split)
+        assertEquals(listOf(2), p.rows[0].map { it.span })
+        assertTrue(p.rows[0].single().cell is WidgetCell.Split)
+        assertEquals(listOf(1, 1), p.rows[1].map { it.span })
+        // On the 4x2 a single moves up into the hole the pair leaves: pad, pair, watch and the phone fill three rows.
+        val wide = plan(phone(), buds(), dev("watch", 70, DeviceKind.WATCH), dev("pad", 40), size = WidgetSizeClass.WIDE, settings = split)
+        assertEquals(listOf(listOf(1, 1), listOf(2), listOf(1)), wide.rowSizes())
+        assertEquals(listOf("pad", "watch", "buds*", "phone"), wide.shape())
     }
 
     @Test fun aSingleReportingPartIsAnOrdinaryCellNotAMiniature() {
@@ -259,7 +278,7 @@ class WidgetSlotsTest {
 
     @Test fun combinedModeKeepsOneCellForTheBuds() {
         val p = plan(phone(), buds(), size = WidgetSizeClass.WIDE)
-        assertEquals(listOf("phone", "buds"), p.shape())
+        assertEquals(listOf("buds", "phone"), p.shape())
     }
 
     // ---- phone policy ------------------------------------------------------------------------------------------------------
@@ -268,11 +287,12 @@ class WidgetSlotsTest {
         val s = arrayOf(phone(), *others(8).toTypedArray())
         val always = WidgetSettings(phone = PhonePolicy.ALWAYS)
         val wide = plan(*s, size = WidgetSizeClass.WIDE, settings = always)
-        assertEquals(listOf("phone", "d1", "d2", "d3", "d4", "+4"), wide.shape())
+        // The phone keeps its slot (last of the devices); the last slot is "+N" for the four that do not fit.
+        assertEquals(listOf("d1", "d2", "d3", "d4", "phone", "+4"), wide.shape())
         assertTrue(wide.phoneShown)
         // Six other devices: WHEN_ROOM would drop the phone; ALWAYS keeps it and hides the last two.
         val six = plan(phone(), *others(6).toTypedArray(), size = WidgetSizeClass.TALL, settings = always)
-        assertEquals(listOf("phone", "d1", "d2", "d3", "d4", "+2"), six.shape())
+        assertEquals(listOf("d1", "d2", "d3", "d4", "phone", "+2"), six.shape())
         // Small widgets honour it too.
         assertEquals(listOf("phone", "d1"), plan(phone(), *others(3).toTypedArray(), size = WidgetSizeClass.SMALL, settings = always).shape())
         assertEquals(listOf("phone"), plan(phone(), *others(3).toTypedArray(), size = WidgetSizeClass.ONE, settings = always).shape())
@@ -283,7 +303,7 @@ class WidgetSlotsTest {
         val p = plan(phone(), buds(), *others(5).toTypedArray(), size = WidgetSizeClass.TALL, settings = split.copy(phone = PhonePolicy.ALWAYS))
         assertTrue(p.phoneShown)
         assertTrue(p.splitFellBack)
-        assertEquals("phone", p.shape().first())
+        assertTrue(p.shape().contains("phone"))
     }
 
     @Test fun phoneNeverRemovesThePhone() {
@@ -306,7 +326,7 @@ class WidgetSlotsTest {
     @Test fun chooseDevicesKeepsOnlyTheChosenOnesInPriorityOrderAndTheirPhone() {
         val s = arrayOf(phone(), dev("a", 40), dev("b", 20), dev("c", 60))
         val p = plan(*s, size = WidgetSizeClass.TALL, settings = WidgetSettings(devices = DeviceChoice.Chosen(setOf("c", "b"))))
-        assertEquals(listOf("phone", "b", "c"), p.shape())
+        assertEquals(listOf("b", "c", "phone"), p.shape())
         // An empty choice: the phone alone (policy permitting).
         val none = plan(*s, size = WidgetSizeClass.TALL, settings = WidgetSettings(devices = DeviceChoice.Chosen(emptySet())))
         assertEquals(listOf("phone"), none.shape())
@@ -335,7 +355,7 @@ class WidgetSlotsTest {
     @Test fun staleDevicesFreeTheirSlotsForOthers() {
         val stale = dev("old", 10).copy(timestampMs = now - 90 * min)
         val p = plan(phone(), stale, *others(5).toTypedArray(), size = WidgetSizeClass.WIDE)
-        assertEquals(listOf("phone", "d1", "d2", "d3", "d4", "d5"), p.shape())
+        assertEquals(listOf("d1", "d2", "d3", "d4", "d5", "phone"), p.shape())
     }
 
     @Test fun nonReportingBudsPartsAreLeftOutAndTheRestShareTheSlot() {
@@ -389,7 +409,7 @@ class WidgetSlotsTest {
         assertTrue(p.phoneDropped)
         // Phone: always keeps it on top of that priority.
         val always = planWith(DevicePriority.Signals.NONE, phone(5), *others(6).toTypedArray(), size = WidgetSizeClass.WIDE, settings = WidgetSettings(phone = PhonePolicy.ALWAYS))
-        assertEquals("phone", always.shape().first())
+        assertTrue(always.shape().contains("phone"))
         assertTrue(always.phoneShown)
     }
 

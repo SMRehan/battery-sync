@@ -10,7 +10,6 @@ import android.view.View
 import android.widget.RemoteViews
 import com.rehansyed.batterysync.R
 import com.rehansyed.batterysync.shared.BatteryState
-import com.rehansyed.batterysync.shared.ConnectionSource
 import com.rehansyed.batterysync.shared.DeviceKind
 import com.rehansyed.batterysync.shared.DevicePriority
 import com.rehansyed.batterysync.shared.DisplayRules
@@ -24,6 +23,9 @@ import com.rehansyed.batterysync.shared.WidgetPercentFit
 import com.rehansyed.batterysync.shared.WidgetPlaced
 import com.rehansyed.batterysync.shared.WidgetPlan
 import com.rehansyed.batterysync.shared.WidgetRow
+import com.rehansyed.batterysync.shared.GlyphPlacement
+import com.rehansyed.batterysync.shared.SourceGlyph
+import com.rehansyed.batterysync.shared.WidgetSecondLine
 import com.rehansyed.batterysync.shared.WidgetSourceFit
 import com.rehansyed.batterysync.shared.WidgetSettings
 import com.rehansyed.batterysync.shared.WidgetSizeClass
@@ -131,7 +133,7 @@ internal object WidgetRenderer {
 
     /** The widget is one tap target (opens Devices) with one content description naming everything it shows. */
     private fun finish(ctx: Context, rv: RemoteViews, plan: WidgetPlan, b: Binder): RemoteViews {
-        rv.setContentDescription(R.id.widget_root, WidgetText.widgetDescription(ctx, plan, b.now) { row -> b.currentFor(row)?.text })
+        rv.setContentDescription(R.id.widget_root, WidgetText.widgetDescription(ctx, plan, b.now, b.units) { row -> b.currentFor(row)?.text })
         rv.setOnClickPendingIntent(R.id.widget_root, WidgetIntents.openDevices(ctx))
         return rv
     }
@@ -160,17 +162,17 @@ internal object WidgetRenderer {
         fun currentFor(row: WidgetRow) = if (currentFits) WidgetCurrent.of(row, units) else null
 
         fun cell(p: WidgetPlaced): RemoteViews = when (val c = p.cell) {
-            is WidgetCell.Single -> single(c.row, p.span)
+            is WidgetCell.Single -> single(c.row, p.span, c.rank)
             is WidgetCell.Split -> split(c)
             is WidgetCell.More -> more(c)
         }
 
-        private fun single(row: WidgetRow, span: Int): RemoteViews = when (kind) {
+        private fun single(row: WidgetRow, span: Int, rank: DevicePriority.Rank): RemoteViews = when (kind) {
             WidgetKind.ONE -> square(row, label = false, maxScale = 1f, baseDp = 16f)
             WidgetKind.PAIR -> square(row, label = false)
             WidgetKind.SMALL, WidgetKind.ROW -> stack(row)
-            WidgetKind.GRID -> if (currentFor(row) != null) twoLine(row, span) else card(row, showName = aliasFits(), span = span)
-            WidgetKind.WIDE, WidgetKind.TALL, WidgetKind.HERO -> card(row, showName = true)
+            WidgetKind.GRID -> if (currentFor(row) != null) twoLine(row, span) else card(row, showName = aliasFits(), span = span, rank = rank)
+            WidgetKind.WIDE, WidgetKind.TALL, WidgetKind.HERO -> card(row, showName = true, rank = rank)
         }
 
         /** The 2x2 draws an alias only when a card is wide enough (about 120dp; two columns, 12dp padding, 4dp gaps). */
@@ -194,26 +196,39 @@ internal object WidgetRenderer {
             if (fit.dropIcon) rv.setViewVisibility(R.id.wp_icon_frame, View.GONE)
         }
 
-        /** Icon · alias · percentage (alias only when [showName]); the phone's current sits under its alias. */
-        fun card(row: WidgetRow, showName: Boolean, span: Int = 1): RemoteViews {
+        /**
+         * Icon · alias · percentage (alias only when [showName]). On the cards with a second line (4x2, 2x3, the hero's pills) the line says why
+         * the device is here ([WidgetSecondLine]) with the data-path glyph leading it; on the 2x2 the glyph sits in the top-end corner.
+         */
+        fun card(row: WidgetRow, showName: Boolean, span: Int = 1, rank: DevicePriority.Rank = DevicePriority.Rank.CONNECTED): RemoteViews {
             val rv = RemoteViews(ctx.packageName, R.layout.widget_pill)
-            bindCommon(rv, row)
+            val leads = WidgetSourceFit.placement(kind.sizeClass) == GlyphPlacement.LEADS_LINE
+            bindCommon(rv, row, withCurrent = !leads)
             rv.setTextViewText(R.id.wp_pct, "${row.level}%")
             val content = palette.roles(row.family).content
             palette.set(rv, R.id.wp_pct, "setTextColor", content)
-            val current = currentFor(row)
-            // At the largest text size the alias goes and the percentage stays; the current is already gone by then.
+            // At the largest text size the alias and the line go and the percentage stays.
             val nameShown = showName && !bigText
             if (!nameShown) fitPercent(rv, row, span, paddingDp = 22f, iconDp = 28f)
-            sourceGlyph(rv, row, cardRoomDp(span, paddingDp = 22f, iconDp = 28f))
-            if (nameShown || current != null) {
+            if (!leads) cornerGlyph(rv, row, cardRoomDp(span, paddingDp = 22f, iconDp = 28f))
+            if (nameShown) {
                 rv.setViewVisibility(R.id.wp_text, View.VISIBLE)
                 rv.setTextViewText(R.id.wp_name, row.name)
                 palette.set(rv, R.id.wp_name, "setTextColor", content)
-                if (!nameShown) rv.setViewVisibility(R.id.wp_name, View.GONE)
+                if (leads) secondLine(rv, row, rank, content)
             }
-            rv.setViewVisibility(R.id.wp_line, View.GONE)
             return rv
+        }
+
+        /** The card's second line: the reason (or the cell's own status when it has none), the source glyph leading it. */
+        private fun secondLine(rv: RemoteViews, row: WidgetRow, rank: DevicePriority.Rank, content: WidgetPalette.Role) {
+            rv.setViewVisibility(R.id.wp_line_row, View.VISIBLE)
+            rv.setTextViewText(R.id.wp_line, WidgetText.secondLine(ctx, row, rank, units, now))
+            palette.set(rv, R.id.wp_line, "setTextColor", content)
+            val glyph = SourceGlyph.of(row.source) ?: return
+            rv.setViewVisibility(R.id.wp_line_src, View.VISIBLE)
+            rv.setImageViewResource(R.id.wp_line_src, sourceRes(glyph))
+            palette.set(rv, R.id.wp_line_src, "setColorFilter", content)
         }
 
         /** Icon over percentage, no name (4x1 row, 2x1 small). */
@@ -222,7 +237,8 @@ internal object WidgetRenderer {
             bindCommon(rv, row)
             rv.setTextViewText(R.id.wp_pct, "${row.level}%")
             palette.set(rv, R.id.wp_pct, "setTextColor", palette.roles(row.family).content)
-            // At the largest text size the icon drops so the percentage keeps its room.
+            // At the largest text size the glyph goes first, then the icon, so the percentage keeps its room.
+            cornerGlyph(rv, row, if (bigText) -1f else null)
             if (bigText) rv.setViewVisibility(R.id.wp_icon_frame, View.GONE)
             return rv
         }
@@ -232,7 +248,7 @@ internal object WidgetRenderer {
             val rv = RemoteViews(ctx.packageName, R.layout.widget_cell_two)
             bindCommon(rv, row)
             fitPercent(rv, row, span, paddingDp = 20f, iconDp = 26f)
-            sourceGlyph(rv, row, cardRoomDp(span, paddingDp = 20f, iconDp = 26f))
+            cornerGlyph(rv, row, cardRoomDp(span, paddingDp = 20f, iconDp = 26f))
             rv.setTextViewText(R.id.wp_pct, "${row.level}%")
             palette.set(rv, R.id.wp_pct, "setTextColor", palette.roles(row.family).content)
             return rv
@@ -332,20 +348,30 @@ internal object WidgetRenderer {
         }
 
         /**
-         * The connection-source glyph ([ConnectionSource]), a 10dp mark that [WidgetSourceFit] drops before the percentage shrinks
-         * or the icon goes. [roomDp] is the room for the text (null: not measured, drawn; negative: never drawn).
+         * The data-path glyph in the top-end corner ([GlyphPlacement.TOP_END]: 4x1, 2x2, small cells), 11dp, dropped by [WidgetSourceFit] before the
+         * percentage shrinks or the icon goes. [roomDp] is the room for the text (null: not measured, drawn; negative: never drawn).
          */
+        private fun cornerGlyph(rv: RemoteViews, row: WidgetRow, roomDp: Float?) {
+            if (roomDp != null && roomDp < 0f) return
+            if (!WidgetSourceFit.showsInCorner(row.source, row.level, roomDp, fontScale)) return
+            val glyph = SourceGlyph.of(row.source) ?: return
+            rv.setViewVisibility(R.id.wp_corner, View.VISIBLE)
+            rv.setImageViewResource(R.id.wp_corner, sourceRes(glyph))
+            palette.set(rv, R.id.wp_corner, "setColorFilter", palette.roles(row.family).content)
+        }
+
+        /** The glyph inline in a square's or the hero tile's top row, after the icon (11dp); [roomDp] as for [cornerGlyph]. */
         private fun sourceGlyph(rv: RemoteViews, row: WidgetRow, roomDp: Float?) {
             if (roomDp != null && roomDp < 0f) return
             if (!WidgetSourceFit.shows(row.source, row.level, roomDp, fontScale)) return
-            val glyph = row.source.glyph ?: return
+            val glyph = SourceGlyph.of(row.source) ?: return
             rv.setViewVisibility(R.id.wp_source, View.VISIBLE)
             rv.setImageViewResource(R.id.wp_source, sourceRes(glyph))
             palette.set(rv, R.id.wp_source, "setColorFilter", palette.roles(row.family).content)
         }
 
         /** Fill, track, icon, badge and the phone's current (on sizes that draw it). No tap target and no description here: the widget has one of each. */
-        private fun bindCommon(rv: RemoteViews, row: WidgetRow) {
+        private fun bindCommon(rv: RemoteViews, row: WidgetRow, withCurrent: Boolean = true) {
             val roles = palette.roles(row.family)
             rv.setInt(R.id.wp_root, "setBackgroundResource", trackRes(row.family))
             rv.setImageViewResource(R.id.wp_fill, fillRes(row.family, row.stripes))
@@ -360,7 +386,7 @@ internal object WidgetRenderer {
                 palette.set(rv, R.id.wp_badge_bg, "setColorFilter", roles.statusBg)
                 palette.set(rv, R.id.wp_badge_glyph, "setColorFilter", roles.statusGlyph)
             }
-            val current = currentFor(row)
+            val current = if (withCurrent) currentFor(row) else null
             if (current != null) {
                 rv.setViewVisibility(R.id.wp_current, View.VISIBLE)
                 rv.setTextViewText(R.id.wp_cur_text, current.text)
@@ -386,11 +412,14 @@ internal object WidgetRenderer {
         Family.STALE -> if (charging) R.drawable.widget_fill_stale_chg else R.drawable.widget_fill_stale
     }
 
-    private fun sourceRes(g: ConnectionSource.Glyph): Int = when (g) {
-        ConnectionSource.Glyph.BLUETOOTH -> R.drawable.ic_src_bluetooth
-        ConnectionSource.Glyph.WATCH -> R.drawable.ic_src_watch
-        ConnectionSource.Glyph.LAPTOP -> R.drawable.ic_src_laptop
-        ConnectionSource.Glyph.HOME -> R.drawable.ic_src_home
+    /** The drawable of a data-path glyph (`ic_src_<key>`). */
+    internal fun sourceRes(g: SourceGlyph): Int = when (g) {
+        SourceGlyph.SYNC -> R.drawable.ic_src_sync
+        SourceGlyph.BLUETOOTH -> R.drawable.ic_src_bluetooth
+        SourceGlyph.LAPTOP -> R.drawable.ic_src_laptop
+        SourceGlyph.DESKTOP -> R.drawable.ic_src_desktop
+        SourceGlyph.HOME -> R.drawable.ic_src_home
+        SourceGlyph.PHONE -> R.drawable.ic_src_phone
     }
 
     private fun iconRes(row: WidgetRow): Int = when {
@@ -495,9 +524,30 @@ internal object WidgetText {
         else -> ctx.getString(R.string.widget_line_connected)
     }
 
-    /** One description per card: "Pixel Buds, 58%, Left 64% · Right 58% · Case 41%". */
-    fun description(ctx: Context, row: WidgetRow, now: Long): String =
-        "${row.name}, ${row.level}%, ${line(ctx, row, now)}" + (row.source.label?.let { ", $it" } ?: "")
+    /**
+     * The second line of a 4x2 / 2x3 card: why the device is on the widget ([WidgetSecondLine]: "Full · unplug", "Low · ~1 h 45 min",
+     * "≈ −9 %/h · fast", the rate), else the cell's own status ([line]: "Connected", "In case · 4 min ago", "Until 23:40").
+     */
+    fun secondLine(ctx: Context, row: WidgetRow, rank: com.rehansyed.batterysync.shared.DevicePriority.Rank, units: DisplayUnits, now: Long): String =
+        WidgetSecondLine.of(row, rank, units, now).text ?: line(ctx, row, now)
+
+    /** The left, right and case levels of a merged earbuds row ("Left 64% · Right 58% · Case 41%"), null for any other row. */
+    private fun budsParts(ctx: Context, row: WidgetRow): String? =
+        if (row.left != null && row.right != null && row.part == WidgetPart.WHOLE) listOfNotNull(
+            "${ctx.getString(R.string.widget_left)} ${row.left}%",
+            "${ctx.getString(R.string.widget_right)} ${row.right}%",
+            row.case?.let { "${ctx.getString(R.string.widget_case)} $it%" },
+        ).joinToString(" · ") else null
+
+    /** One description per card: "SMR's Watch 100%, full, unplug, via watch app" (name, level, the reason, the data path; earbuds add their parts). */
+    fun description(
+        ctx: Context, row: WidgetRow, now: Long, rank: com.rehansyed.batterysync.shared.DevicePriority.Rank = com.rehansyed.batterysync.shared.DevicePriority.Rank.CONNECTED,
+        units: DisplayUnits = DisplayUnits(),
+    ): String {
+        val reason = WidgetSecondLine.of(row, rank, units, now).text
+        val text = if (reason == null) line(ctx, row, now) else listOfNotNull(reason, budsParts(ctx, row)).joinToString(" · ")
+        return WidgetSecondLine.description(row.name, row.level, text, WidgetSecondLine.sourceLabel(row.source))
+    }
 
     /** A split earbuds slot: "Buds: Left 64%, Case 41% charging, Right 58%". */
     fun splitDescription(ctx: Context, cell: WidgetCell.Split): String =
@@ -517,10 +567,13 @@ internal object WidgetText {
      * The one content description of a widget: every card it shows, then what "+N" hides, then what a tap does.
      * [current] gives the phone's current text when this widget draws it.
      */
-    fun widgetDescription(ctx: Context, plan: WidgetPlan, now: Long, current: (WidgetRow) -> String?): String {
+    fun widgetDescription(ctx: Context, plan: WidgetPlan, now: Long, units: DisplayUnits = DisplayUnits(), current: (WidgetRow) -> String?): String {
         val parts = plan.cells.map { cell ->
             when (cell) {
-                is WidgetCell.Single -> description(ctx, cell.row, now) + (current(cell.row)?.let { ", $it" } ?: "")
+                is WidgetCell.Single -> description(ctx, cell.row, now, cell.rank, units).let { d ->
+                    // The current is spoken once: the reason line may already carry it as its rate.
+                    d + (current(cell.row)?.takeIf { !d.contains(it) }?.let { ", $it" } ?: "")
+                }
                 is WidgetCell.Split -> splitDescription(ctx, cell)
                 is WidgetCell.More -> ctx.getString(R.string.widget_more_desc, cell.hidden.joinToString(", ") { "${it.name} ${it.level}%" })
             }

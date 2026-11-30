@@ -81,8 +81,8 @@
 
             <ImageView
                 android:id="@+id/wp_source"
-                android:layout_width="10dp"
-                android:layout_height="10dp"
+                android:layout_width="11dp"
+                android:layout_height="11dp"
                 android:layout_marginEnd="3dp"
                 android:importantForAccessibility="no"
                 android:visibility="gone" />

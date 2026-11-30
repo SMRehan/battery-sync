@@ -11,11 +11,11 @@
     <string name="widget_desc_one">Your phone as one filled square</string>
     <string name="widget_desc_small">Your phone as a pill</string>
     <string name="widget_desc_pair">Phone and watch side by side</string>
-    <string name="widget_desc_row">One pill per device, side by side</string>
-    <string name="widget_desc_grid">Phone and your three lowest devices</string>
+    <string name="widget_desc_row">Up to five devices, the ones that need you first</string>
+    <string name="widget_desc_grid">Four devices, the ones that need you first</string>
     <string name="widget_desc_hero">Phone with when it runs out, plus three accessories</string>
-    <string name="widget_desc_wide">Up to six devices in two columns with names</string>
-    <string name="widget_desc_tall">Up to four devices with names and status</string>
+    <string name="widget_desc_wide">Up to six devices in two columns, each with why it is here</string>
+    <string name="widget_desc_tall">Up to six devices, each with why it is here</string>
 
     <!-- Widget settings screen (AWidgetConfig) -->
     <string name="widget_config_title">Widget settings</string>

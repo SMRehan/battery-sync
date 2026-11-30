@@ -97,6 +97,8 @@ object WidgetRefreshRule {
             it.rowId, it.name, it.level, it.family, it.status, it.full, it.stripes, it.left, it.right, it.case,
             if (it.showsAge) DisplayRules.shortAge(it.ageMs) else null,
             it.state.chargeState, it.state.nextPrediction, it.state.fullAtMs?.div(60_000), it.state.fullApprox,
+            // The estimated rate in the second line ("≈ −9 %/h"), to a tenth.
+            it.state.drainPctPerHour?.let { r -> Math.round(r * 10) },
         )
     }
 

@@ -2,8 +2,11 @@ package com.rehansyed.batterysync.shared
 
 /** One cell a widget draws. */
 sealed interface WidgetCell {
-    /** One device (or one earbuds part when it is the only one reporting, or a combined earbuds cell). */
-    data class Single(val row: WidgetRow) : WidgetCell
+    /**
+     * One device (or one earbuds part when it is the only one reporting, or a combined earbuds cell). [rank] is why it is on the
+     * widget ([DevicePriority.Rank]: just full, low, draining fast, charging, connected): the second line says it ([WidgetSecondLine]).
+     */
+    data class Single(val row: WidgetRow, val rank: DevicePriority.Rank = DevicePriority.Rank.CONNECTED) : WidgetCell
 
     /** Earbuds as three mini-cells L · C · R in one slot: two or three reporting parts, physical order. */
     data class Split(val deviceId: String, val name: String, val parts: List<WidgetRow>) : WidgetCell
@@ -56,13 +59,13 @@ object WidgetDevices {
 }
 
 /**
- * The slot allocator (HANDOVER.md section 7, "Round 4 density"). Slots per size: 4x1 row 5 (icon over %), 4x2 wide 6 in two
- * columns, 2x3 tall 6 in one column, 2x2 grid 6 in two columns, 2x1 small 2, 1x1 1, pair 2, hero 4 (tile + 3 pills).
+ * The slot allocator (HANDOVER.md section 7, "Round 4 density", and "Smart widgets", Round 5). Slots per size: 4x1 row 5 (icon over
+ * %), 4x2 wide 6 in two columns, 2x3 tall 6 in one column, 2x2 grid 4 in two columns, 2x1 small 2, 1x1 1, pair 2, hero 4 (tile + 3 pills).
  *
  * Order: [DevicePriority] (just full on the charger, low, draining fast, charging, other connected lowest first, not connected),
  * the same list the notification uses. The host phone has the lowest priority of all ([DevicePriority.comparator] puts it last): with
- * [PhonePolicy.WHEN_ROOM] it is drawn (first, as the widgets always did, and the hero's tile) only while everything fits and is the first
- * thing dropped when slots are short; [PhonePolicy.ALWAYS] keeps it. What gives way when space is short, in order: the phone's current (the sizes without room for it never
+ * [PhonePolicy.WHEN_ROOM] it is drawn last ([phoneFirst] sizes, the small widgets, the pair and the hero tile, keep it first) only while
+ * everything fits and is the first thing dropped when slots are short; [PhonePolicy.ALWAYS] keeps it. What gives way when space is short, in order: the phone's current (the sizes without room for it never
  * draw it, see [WidgetCurrentRule]), the phone (its level is in the status bar), split earbuds fall back to combined in
  * that widget, the last slot becomes "+N". A split earbuds group is never cut to fewer parts. Small widgets (1x1, 2x1) show
  * other devices rather than the phone whenever another device exists and have no "+N". [PhonePolicy.ALWAYS] keeps the phone
@@ -77,6 +80,12 @@ object WidgetSlots {
     private const val GAP_DP = 4
     private const val ROW_PADDING_DP = 12
 
+    /** The sizes that lead with the phone: the hero's big tile, the phone-and-watch pair and the small widgets. Everywhere else the phone is last. */
+    fun phoneFirst(size: WidgetSizeClass): Boolean = when (size) {
+        WidgetSizeClass.ONE, WidgetSizeClass.SMALL, WidgetSizeClass.PAIR, WidgetSizeClass.HERO -> true
+        else -> false
+    }
+
     /** How many slots the 4x1 row has at [widthDp] (1..[MAX_ROW_SLOTS]). */
     fun rowSlotsFor(widthDp: Int): Int = ((widthDp - ROW_PADDING_DP + GAP_DP) / (ROW_SLOT_MIN_DP + GAP_DP)).coerceIn(1, MAX_ROW_SLOTS)
 
@@ -88,7 +97,9 @@ object WidgetSlots {
         WidgetSizeClass.SMALL -> WidgetGeometry(columns = 2, capacity = 2, splitSpan = 2, splits = true)
         WidgetSizeClass.PAIR -> WidgetGeometry(columns = 2, capacity = 2, splitSpan = 2, splits = false)
         WidgetSizeClass.ROW -> rowSlots.coerceIn(1, MAX_ROW_SLOTS).let { WidgetGeometry(columns = it, capacity = it, splitSpan = 2, splits = it >= 2) }
-        WidgetSizeClass.WIDE, WidgetSizeClass.GRID -> WidgetGeometry(columns = 2, capacity = 6, splitSpan = 2, splits = true)
+        WidgetSizeClass.WIDE -> WidgetGeometry(columns = 2, capacity = 6, splitSpan = 2, splits = true)
+        // Round 5: the 2x2 has four slots (two rows of two); a cell there is icon and percentage only.
+        WidgetSizeClass.GRID -> WidgetGeometry(columns = 2, capacity = 4, splitSpan = 2, splits = true)
         WidgetSizeClass.TALL -> WidgetGeometry(columns = 1, capacity = 6, splitSpan = 1, splits = true)
         WidgetSizeClass.HERO -> WidgetGeometry(columns = 1, capacity = 4, splitSpan = 1, splits = false)
     }
@@ -120,13 +131,14 @@ object WidgetSlots {
             val split = items(WidgetRows.build(chosen, nowMs, lowLevel, EarbudsMode.SPLIT), geo, size, nowMs, signals).second
             if (split.any { it.cell is WidgetCell.Split }) {
                 // Phone and split earbuds, then the phone dropped; ALWAYS never drops it.
-                val placed = (if (phone != null && !smallRule) place(listOf(phone) + split, geo) else null)
+                val withPhone = if (phone == null) null else if (phoneFirst(size)) listOf(phone) + split else split + phone
+                val placed = (if (phone != null && !smallRule) place(withPhone!!, geo) else null)
                     ?: if (policy == PhonePolicy.ALWAYS && phone != null) null else place(split, geo)
                 if (placed != null) return finish(placed, geo, combined.first, policy)
                 fellBack = true
             }
         }
-        val flat = flat(phone, combined.second, geo, policy, smallRule, noMore)
+        val flat = flat(phone, combined.second, geo, policy, smallRule, noMore, phoneFirst(size))
         val placed = place(flat, geo) ?: flat.chunked(geo.columns).map { it }
         return finish(placed, geo, combined.first, policy, fellBack)
     }
@@ -155,7 +167,10 @@ object WidgetSlots {
         return phoneRow?.let { single(it, nowMs, signals) } to sorted
     }
 
-    private fun single(r: WidgetRow, nowMs: Long, signals: DevicePriority.Signals) = Item(WidgetCell.Single(r), 1, candidate(listOf(r), nowMs, signals))
+    private fun single(r: WidgetRow, nowMs: Long, signals: DevicePriority.Signals): Item {
+        val c = candidate(listOf(r), nowMs, signals)
+        return Item(WidgetCell.Single(r, c.rank), 1, c)
+    }
 
     /** How [DevicePriority] sees the rows of one device (one row, or the parts of a split earbuds group). */
     private fun candidate(rows: List<WidgetRow>, nowMs: Long, signals: DevicePriority.Signals): DevicePriority.Candidate {
@@ -172,18 +187,28 @@ object WidgetSlots {
         )
     }
 
-    /** The items a widget shows once split earbuds are off the table (all one slot each), with "+N" when they still do not fit. */
-    private fun flat(phone: Item?, others: List<Item>, geo: WidgetGeometry, policy: PhonePolicy, smallRule: Boolean, noMore: Boolean): List<Item> {
+    /**
+     * The items a widget shows once split earbuds are off the table (all one slot each), with "+N" when they still do not fit. The
+     * phone goes after the devices (it is the lowest priority) except on the [phoneFirst] sizes. With [PhonePolicy.ALWAYS] the phone
+     * keeps its slot and the devices give way: the last slot is "+N", the one before it the phone.
+     */
+    private fun flat(phone: Item?, others: List<Item>, geo: WidgetGeometry, policy: PhonePolicy, smallRule: Boolean, noMore: Boolean, first: Boolean): List<Item> {
+        val cap = geo.capacity
+        fun withPhone(p: Item) = if (first) listOf(p) + others else others + p
         val items = when {
             phone == null -> others
-            policy == PhonePolicy.ALWAYS -> listOf(phone) + others
+            policy == PhonePolicy.ALWAYS -> withPhone(phone)
             smallRule -> others.ifEmpty { listOf(phone) }
-            1 + others.size <= geo.capacity -> listOf(phone) + others
+            1 + others.size <= cap -> withPhone(phone)
             else -> others
         }
-        val cap = geo.capacity
         if (items.size <= cap) return items
         if (noMore || cap < 2) return items.take(cap)
+        if (phone != null && policy == PhonePolicy.ALWAYS && !first && cap >= 3) {
+            val shown = others.take(cap - 2)
+            val hidden = others.drop(cap - 2).mapNotNull { (it.cell as? WidgetCell.Single)?.row }
+            return shown + phone + Item(WidgetCell.More(hidden), 1, null)
+        }
         val hidden = items.drop(cap - 1).mapNotNull { (it.cell as? WidgetCell.Single)?.row }
         return items.take(cap - 1) + Item(WidgetCell.More(hidden), 1, null)
     }
