@@ -3,9 +3,13 @@
 // squircle on Apple's 1024 grid (824 pt body, 100 pt margin, soft shadow). Brand colours from design/tokens (scheme brand).
 //
 //   swift mac/Xcode/make-icon.swift mac/Resources/AppIcon.icns [preview.png]
+//   swift mac/Xcode/make-icon.swift --icon mac/Resources/AppIcon.icon
+// The second form writes the Icon Composer bundle macOS 26 wants (a layered icon: solid brand fill + one layer with the pills);
+// actool compiles it into Assets.car as an IconImageStack. The .icns stays for older macOS and the Command Line Tools build.
 import AppKit
 
 let out = CommandLine.arguments.dropFirst().first ?? "AppIcon.icns"
+let wantsIconBundle = out == "--icon"
 
 func color(_ hex: UInt32, _ alpha: CGFloat = 1) -> NSColor {
     NSColor(srgbRed: CGFloat((hex >> 16) & 0xff) / 255, green: CGFloat((hex >> 8) & 0xff) / 255, blue: CGFloat(hex & 0xff) / 255, alpha: alpha)
@@ -60,7 +64,62 @@ func draw(size px: Int) -> NSBitmapImageRep {
     return rep
 }
 
+/// The pills alone on a transparent 1024 canvas, the Icon Composer layer (the canvas is the icon body; macOS adds the shape,
+/// the glass and the shadow).
+func drawPillsLayer() -> NSBitmapImageRep {
+    let px = 1024
+    let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: px, pixelsHigh: px, bitsPerSample: 8, samplesPerPixel: 4,
+                               hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
+    NSGraphicsContext.saveGraphicsState()
+    NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
+    // The squircle body's 560 x 160 pills (gap 90) on 824, scaled to the 1024 canvas.
+    let k: CGFloat = 1024 / 824
+    let pillW = 560 * k, pillH = 160 * k, gap = 90 * k
+    let x = (1024 - pillW) / 2
+    let top = (1024 + pillH * 2 + gap) / 2 - pillH
+    func pill(y: CGFloat, level: CGFloat, tint: NSColor) {
+        let r = NSRect(x: x, y: y, width: pillW, height: pillH)
+        let shape = NSBezierPath(roundedRect: r, xRadius: pillH / 2, yRadius: pillH / 2)
+        tint.withAlphaComponent(0.25).setFill()
+        shape.fill()
+        NSGraphicsContext.saveGraphicsState()
+        shape.addClip()
+        tint.setFill()
+        NSRect(x: x, y: y, width: pillW * level, height: pillH).fill()
+        NSGraphicsContext.restoreGraphicsState()
+    }
+    pill(y: top, level: 0.82, tint: phone)
+    pill(y: top - gap - pillH, level: 0.46, tint: accessory)
+    NSGraphicsContext.restoreGraphicsState()
+    return rep
+}
+
 let fm = FileManager.default
+if wantsIconBundle {
+    let dir = URL(fileURLWithPath: CommandLine.arguments.count > 2 ? CommandLine.arguments[2] : "AppIcon.icon")
+    try? fm.removeItem(at: dir)
+    try! fm.createDirectory(at: dir.appendingPathComponent("Assets"), withIntermediateDirectories: true)
+    try! drawPillsLayer().representation(using: .png, properties: [:])!.write(to: dir.appendingPathComponent("Assets/pills.png"))
+    let c = container.usingColorSpace(.sRGB)!
+    let fill = String(format: "srgb:%.5f,%.5f,%.5f,1.00000", c.redComponent, c.greenComponent, c.blueComponent)
+    let json = """
+    {
+      "fill" : { "solid" : "\(fill)" },
+      "groups" : [
+        {
+          "layers" : [ { "image-name" : "pills.png", "name" : "pills" } ],
+          "shadow" : { "kind" : "neutral", "opacity" : 0.5 },
+          "translucency" : { "enabled" : false, "value" : 0.5 }
+        }
+      ],
+      "supported-platforms" : { "squares" : "shared" }
+    }
+
+    """
+    try! json.write(to: dir.appendingPathComponent("icon.json"), atomically: true, encoding: .utf8)
+    print("Wrote \(dir.path)")
+    exit(0)
+}
 let iconset = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("AppIcon-\(getpid()).iconset")
 try? fm.removeItem(at: iconset)
 try! fm.createDirectory(at: iconset, withIntermediateDirectories: true)
