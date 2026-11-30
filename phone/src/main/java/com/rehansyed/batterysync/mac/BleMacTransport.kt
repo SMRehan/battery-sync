@@ -48,6 +48,10 @@ class BleMacTransport(
     private val scanMode: Int = ScanSettings.SCAN_MODE_BALANCED,
     private val scanTimeoutMs: Long = 10_000,
     private val opTimeoutMs: Long = 10_000,
+    /** Addresses of the other paired Macs: passed over while scanning (see [MacScanPicker.pick]). */
+    private val avoidAddresses: Set<String> = emptySet(),
+    /** Pairing may fall back to an avoided address when nothing else is there (a Mac being added again); a sync never does. */
+    private val allowAvoided: Boolean = false,
 ) : MacTransport {
     override val incoming: Channel<MacIncoming> = Channel(Channel.UNLIMITED)
     override var peerName: String? = null
@@ -199,7 +203,7 @@ class BleMacTransport(
                         if (v != null) seen[v.device.address] = v
                         else r.exceptionOrNull()?.let { throw it as? MacLinkException ?: MacLinkException(MacLinkFailure.CONNECT_FAILED) }
                     }
-                    val best = MacScanPicker.pick(seen.values.map { MacScanPicker.Candidate(it.device.address, it.rssi) }, preferred, SystemClock.elapsedRealtime() - start)
+                    val best = MacScanPicker.pick(seen.values.map { MacScanPicker.Candidate(it.device.address, it.rssi) }, preferred, SystemClock.elapsedRealtime() - start, avoidAddresses, allowAvoided)
                     if (best != null) pick = seen[best.address]
                 }
                 pick

@@ -49,4 +49,59 @@ class WidgetConfigTest {
         assertEquals(EarbudsMode.COMBINED, EarbudsMode.parse(null))
         assertEquals(EarbudsMode.SPLIT, EarbudsMode.parse("split"))
     }
+
+    // ---- phone policy and device choice ----
+
+    @Test fun phoneAndDevicesDefaultToRoomAndAutomaticAndStoreNothing() {
+        assertEquals(PhonePolicy.WHEN_ROOM, config.phonePolicy(5))
+        assertEquals(DeviceChoice.Automatic, config.deviceChoice(5))
+        assertEquals(WidgetSettings(), config.settings(5))
+        config.setPhonePolicy(5, PhonePolicy.WHEN_ROOM)
+        config.setDeviceChoice(5, DeviceChoice.Automatic)
+        assertEquals(true, kv.map.isEmpty())
+    }
+
+    @Test fun phonePolicySetsAndReadsBack() {
+        for (p in PhonePolicy.entries) {
+            config.setPhonePolicy(3, p)
+            assertEquals(p, config.phonePolicy(3))
+        }
+        kv.put("phone_3", "from-a-later-version")
+        assertEquals(PhonePolicy.WHEN_ROOM, config.phonePolicy(3))
+        assertEquals(PhonePolicy.WHEN_ROOM, PhonePolicy.parse(null))
+        assertEquals(PhonePolicy.NEVER, PhonePolicy.parse("never"))
+    }
+
+    @Test fun theChosenDeviceSetRoundTripsIncludingAwkwardIds() {
+        val ids = setOf("bt:AA:BB:CC:DD:EE:01", "ha,sensor%1", "wear", "")
+        config.setDeviceChoice(8, DeviceChoice.Chosen(ids))
+        assertEquals(DeviceChoice.Chosen(ids), config.deviceChoice(8))
+        config.setDeviceChoice(8, DeviceChoice.Chosen(setOf("only")))
+        assertEquals(DeviceChoice.Chosen(setOf("only")), config.deviceChoice(8))
+        // Choosing nothing is not the same as Automatic.
+        config.setDeviceChoice(8, DeviceChoice.Chosen(emptySet()))
+        assertEquals(DeviceChoice.Chosen(emptySet<String>()), config.deviceChoice(8))
+        config.setDeviceChoice(8, DeviceChoice.Automatic)
+        assertEquals(DeviceChoice.Automatic, config.deviceChoice(8))
+        assertEquals(true, kv.map.isEmpty())
+    }
+
+    @Test fun allSettingsAreIndependentPerWidgetAndClearTogether() {
+        val a = WidgetSettings(EarbudsMode.SPLIT, PhonePolicy.NEVER, DeviceChoice.Chosen(setOf("x", "y")))
+        config.save(1, a)
+        config.save(2, WidgetSettings(phone = PhonePolicy.ALWAYS))
+        assertEquals(a, config.settings(1))
+        assertEquals(WidgetSettings(phone = PhonePolicy.ALWAYS), config.settings(2))
+        assertEquals(WidgetSettings(), config.settings(3))
+        config.clear(1)
+        assertEquals(WidgetSettings(), config.settings(1))
+        assertEquals(PhonePolicy.ALWAYS, config.phonePolicy(2))
+        config.clear(2)
+        assertEquals(true, kv.map.isEmpty())
+    }
+
+    @Test fun anUnknownChoiceValueReadsAsAutomatic() {
+        kv.put("devices_4", "garbage")
+        assertEquals(DeviceChoice.Automatic, config.deviceChoice(4))
+    }
 }

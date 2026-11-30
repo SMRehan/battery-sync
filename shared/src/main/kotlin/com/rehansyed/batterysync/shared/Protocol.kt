@@ -278,6 +278,41 @@ data class BatteryState(
      * 0.1.3 do not know the key and ignore it, and a state without it decodes with null.
      */
     val model: String? = null,
+    /**
+     * True when [name] was read from the phone's Bluetooth alias (`BluetoothDevice.getAlias()`, the name the owner sees in Android's
+     * settings). A source that cannot see that alias (the watch app's report, the collector, the Mac) then never replaces the title;
+     * see [DeviceNaming.mergeNames]. Null when unknown; older builds ignore the key.
+     */
+    val aliasFromBluetooth: Boolean? = null,
+    /**
+     * Signed % of battery per hour the level is moving at, from successive level readings ([RateEstimator]): negative while
+     * draining, positive while charging. Null when unknown. Shown by [RateText] as "≈ −4 %/h". Older builds ignore the key.
+     */
+    val drainPctPerHour: Double? = null,
+    /** True (the default) when [drainPctPerHour] is an estimate from level readings; false when the source measured it. */
+    val rateEstimated: Boolean = true,
+    /** Epoch ms of the newest reading behind [drainPctPerHour]; the estimate goes stale [RateEstimator.STALE_MS] after it. */
+    val rateAtMs: Long? = null,
+    /**
+     * Mac only ([MacMerge.macState]): the battery's charge cycles, design and full charge capacity in mAh and the condition macOS
+     * reports ("Normal", "Service Recommended"), as the Mac read them from IOKit. Null when unknown; older builds ignore the keys.
+     */
+    val cycleCount: Int? = null,
+    val designCapacityMah: Int? = null,
+    val fullCapacityMah: Int? = null,
+    val batteryCondition: String? = null,
+    /** Mac only: the connected adapter's rating in W and what the whole Mac draws in W; null when unknown or on battery. */
+    val adapterWatts: Int? = null,
+    val systemPowerW: Float? = null,
+    /**
+     * Which Mac supplied this row (a device only a Mac sees, a `mac:<id>` row) or the level of a merged row ([MacMerge]): its id and
+     * name, and whether it is a desktop Mac (no battery, e.g. a Mac mini). Null when no Mac took part. Older builds ignore the keys.
+     */
+    val viaMacId: String? = null,
+    val viaMacName: String? = null,
+    val viaMacDesktop: Boolean? = null,
+    /** Other paired Macs that also report this device (id to name), besides [viaMacId]: what "also seen by Mac mini" says. */
+    val alsoMacs: Map<String, String>? = null,
 ) {
     val isCharging: Boolean get() = chargeState == ChargeState.CHARGING || chargeState == ChargeState.FULL
 }

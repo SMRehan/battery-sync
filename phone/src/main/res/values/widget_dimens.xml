@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Outer radius = the system widget radius on Android 12+, 28dp before. Inner = outer minus the 10dp padding. -->
+    <!-- Outer radius = the system widget radius on Android 12+, 28dp before. Cells are 14dp (Round 4), inset 8dp from the edge, 4dp apart. -->
     <dimen name="widget_radius">28dp</dimen>
-    <dimen name="widget_inner_radius">18dp</dimen>
+    <dimen name="widget_inner_radius">14dp</dimen>
 </resources>

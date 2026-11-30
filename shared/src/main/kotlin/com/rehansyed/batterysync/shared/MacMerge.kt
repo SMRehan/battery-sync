@@ -22,6 +22,24 @@ object MacMerge {
 
     fun macDeviceId(macId: String): String = MAC_PREFIX + macId
 
+    /** A paired Mac as a source of readings: its id, name and whether it is a desktop (no battery, e.g. a Mac mini). */
+    data class MacId(val id: String, val name: String, val desktop: Boolean = false)
+
+    /** The value-source label of one Mac (`mac:<id>`); plain [SRC_MAC] when the Mac's id is not known (older rows, tests). */
+    fun macSource(macId: String?): String = if (macId.isNullOrBlank()) SRC_MAC else "$SRC_MAC:$macId"
+
+    /** True for [SRC_MAC] and for every `mac:<id>` label. */
+    fun isMacSource(src: String?): Boolean = src == SRC_MAC || src?.startsWith("$SRC_MAC:") == true
+
+    /** The Mac id in a `mac:<id>` label; null for plain [SRC_MAC] and for the other sources. */
+    fun macIdOfSource(src: String?): String? = src?.takeIf { it.startsWith("$SRC_MAC:") }?.removePrefix("$SRC_MAC:")
+
+    private val DESKTOP_MODELS = listOf("macmini", "imac", "macpro", "macstudio")
+
+    /** A Mac with no battery (Mac mini, Mac Studio, iMac, Mac Pro): no battery reported, or a desktop model id. */
+    fun isDesktop(info: MacInfo): Boolean =
+        info.battery?.level == null || info.model.orEmpty().lowercase().replace(" ", "").let { m -> DESKTOP_MODELS.any { m.startsWith(it) } }
+
     /** `AA:BB:CC:DD:EE:FF` from any of `aa:bb:...`, `AA-BB-...`, `aabbccddeeff`; null when [raw] is not 12 hex digits. */
     fun normalizeAddress(raw: String?): String? {
         if (raw == null) return null
@@ -72,16 +90,17 @@ object MacMerge {
     fun hasValues(d: MacDevice): Boolean = levelOf(d) != null
 
     /** A device only the Mac sees, as a normal accessory (id [id], default [accessoryId]); null without any level. */
-    fun macOnly(d: MacDevice, macAtMs: Long, id: String = accessoryId(d)): BatteryState? {
+    fun macOnly(d: MacDevice, macAtMs: Long, id: String = accessoryId(d), mac: MacId? = null): BatteryState? {
+        val src = macSource(mac?.id)
         val level = levelOf(d) ?: return null
         val left = d.left?.coerceIn(0, 100)
         val right = d.right?.coerceIn(0, 100)
         val case = d.case?.coerceIn(0, 100)
         val sources = buildMap<String, String> {
-            put("level", SRC_MAC)
-            if (left != null) { put("left", SRC_MAC); if (d.leftCharging != null) put("leftCharging", SRC_MAC) }
-            if (right != null) { put("right", SRC_MAC); if (d.rightCharging != null) put("rightCharging", SRC_MAC) }
-            if (case != null) { put("case", SRC_MAC); if (d.caseCharging != null) put("caseCharging", SRC_MAC) }
+            put("level", src)
+            if (left != null) { put("left", src); if (d.leftCharging != null) put("leftCharging", src) }
+            if (right != null) { put("right", src); if (d.rightCharging != null) put("rightCharging", src) }
+            if (case != null) { put("case", src); if (d.caseCharging != null) put("caseCharging", src) }
         }
         val anyPart = left != null || right != null || case != null
         return BatteryState(
@@ -95,7 +114,46 @@ object MacMerge {
             lastRightLevel = right, rightSeenMs = if (right != null) macAtMs else null,
             lastCaseLevel = case, caseSeenMs = if (case != null) macAtMs else null,
             valueSources = sources, fromMac = true,
+            viaMacId = mac?.id, viaMacName = mac?.name, viaMacDesktop = mac?.desktop?.takeIf { it },
         )
+    }
+
+    /**
+     * [existing], a device only Macs see (`fromMac`), with Mac [mac]'s reading [d] taken at [macAtMs]. The Mac that supplied the row
+     * replaces it; another Mac replaces it only when its reading is newer by more than [TOLERANCE_MS] (the same rule as [merge]),
+     * otherwise it is recorded in [BatteryState.alsoMacs]. A Mac that stops supplying the row stays in [BatteryState.alsoMacs].
+     */
+    fun mergeMacOnly(existing: BatteryState, d: MacDevice, macAtMs: Long, mac: MacId): BatteryState {
+        val fresh = macOnly(d, macAtMs, existing.deviceId, mac) ?: return existing
+        val other = existing.viaMacId != null && existing.viaMacId != mac.id
+        val keep = other && macAtMs - DisplayRules.readingMs(existing) <= TOLERANCE_MS
+        return withMacBookkeeping(if (keep) existing else fresh, existing, mac)
+    }
+
+    /** [next] with [BatteryState.alsoMacs] brought up to date: a Mac that stopped supplying the row joins it, [mac] sees it, the supplier is not "also". */
+    private fun withMacBookkeeping(next: BatteryState, existing: BatteryState, mac: MacId?): BatteryState {
+        val also = LinkedHashMap(existing.alsoMacs.orEmpty())
+        existing.viaMacId?.let { prev -> if (prev != next.viaMacId) existing.viaMacName?.let { also[prev] = it } }
+        if (mac != null) also[mac.id] = mac.name
+        next.viaMacId?.let { also.remove(it) }
+        return next.copy(alsoMacs = also.takeIf { it.isNotEmpty() })
+    }
+
+    /**
+     * [row] after Mac [macId] reported without listing it. That Mac is no longer one that also sees the device; when it was the one
+     * that supplied the row (`fromMac`) and another Mac also sees it, that Mac takes over the row's attribution. The flag says whether
+     * some Mac still lists the device (false: the row's last supplier is gone, the caller marks it not connected).
+     */
+    fun lostBy(row: BatteryState, macId: String): Pair<BatteryState, Boolean> {
+        val also = row.alsoMacs.orEmpty()
+        if (row.viaMacId != null && row.viaMacId != macId) {
+            val next = if (macId in also) row.copy(alsoMacs = also.filterKeys { it != macId }.takeIf { it.isNotEmpty() }) else row
+            return next to true
+        }
+        val heir = also.entries.firstOrNull() ?: return row to false
+        val rest = also.filterKeys { it != heir.key }.takeIf { it.isNotEmpty() }
+        val relabelled = row.valueSources?.mapValues { (_, v) -> if (v == macSource(macId)) macSource(heir.key) else v }
+        return row.copy(viaMacId = heir.key, viaMacName = heir.value, viaMacDesktop = null, alsoMacs = rest, valueSources = relabelled) to true
     }
 
     /** The Mac itself as a device `mac:<id>`; null without an id or a battery level (a desktop Mac has no battery). */
@@ -114,11 +172,19 @@ object MacMerge {
             deviceId = macDeviceId(id), name = info.name?.takeIf { it.isNotBlank() } ?: info.model ?: "Mac",
             // The model id the Mac reports ("Mac14,9") is the secondary line under the computer name.
             model = info.name?.takeIf { it.isNotBlank() }?.let { n -> DeviceNaming.modelLine(n, info.model) }, kind = DeviceKind.LAPTOP,
-            level = level, chargeState = charge, currentMa = b.currentMa, temperatureC = b.tempC, voltageMv = b.voltageMv,
-            healthPct = b.healthPct, minutesToTarget = minutes, connected = true, timestampMs = minOf(sentAtMs, nowMs),
+            level = level, chargeState = charge, currentMa = b.instantCurrentMa ?: b.currentMa, temperatureC = b.tempC, voltageMv = b.voltageMv,
+            healthPct = b.healthPct ?: healthOf(b.fullMah, b.designMah), minutesToTarget = minutes, connected = true, timestampMs = minOf(sentAtMs, nowMs),
             valueSources = mapOf("level" to SRC_MAC), fromMac = true,
+            viaMacId = id, viaMacName = info.name?.takeIf { it.isNotBlank() } ?: info.model ?: "Mac",
+            cycleCount = b.cycles?.takeIf { it >= 0 }, designCapacityMah = b.designMah?.takeIf { it > 0 },
+            fullCapacityMah = b.fullMah?.takeIf { it > 0 }, batteryCondition = b.condition?.trim()?.takeIf { it.isNotEmpty() },
+            adapterWatts = b.adapterW?.takeIf { it > 0 && b.external != false }, systemPowerW = b.systemW?.takeIf { it > 0f },
         )
     }
+
+    /** Full charge capacity as a percentage of design, when the Mac sent both but no percentage. */
+    private fun healthOf(full: Int?, design: Int?): Float? =
+        if (full == null || design == null || design <= 0 || full <= 0) null else full * 100f / design
 
     private class Pick<T>(val value: T?, val src: String?)
 
@@ -130,8 +196,13 @@ object MacMerge {
      * [source] labels the other side: [SRC_MAC], or [SRC_HOME_ASSISTANT] for a Home Assistant reading of a Bluetooth device
      * the phone shows (same rule; a value another source supplied earlier keeps that source's label and counts as the stored one).
      */
-    fun merge(existing: BatteryState, d: MacDevice, macAtMs: Long, source: String = SRC_MAC): BatteryState {
-        val prev = existing.valueSources.orEmpty()
+    fun merge(existing: BatteryState, d: MacDevice, macAtMs: Long, source0: String = SRC_MAC, mac: MacId? = null): BatteryState {
+        // With a known Mac the label is that Mac's own (`mac:<id>`), so several Macs can take part in one row; a plain "mac" label
+        // stored before the Mac was known belongs to this Mac only while the row names no other one.
+        val source = if (source0 == SRC_MAC) macSource(mac?.id) else source0
+        val prev = existing.valueSources.orEmpty().mapValues { (_, v) ->
+            if (v == SRC_MAC && source != SRC_MAC && source0 == SRC_MAC && (existing.viaMacId == null || existing.viaMacId == mac?.id)) source else v
+        }
         val levelAt = DisplayRules.readingMs(existing)
         fun partAt(seen: Long?): Long = seen ?: existing.partsAtMs ?: levelAt
 
@@ -181,7 +252,25 @@ object MacMerge {
         val partFromMac = listOf(left, right, case).any { it.src == source }
         val macKind = kindOf(d)
 
-        return existing.copy(
+        // Which Mac supplied the level now: this one, another one that already did, or none.
+        val levelMac = (if (isMacSource(levelSrc)) levelSrc else sources?.values?.firstOrNull(::isMacSource))
+        val levelMacId = macIdOfSource(levelMac)
+        val viaChanges = source0 == SRC_MAC && mac != null
+        val viaId = if (!viaChanges) existing.viaMacId else when { levelMac == null -> null; levelMacId == null -> existing.viaMacId; else -> levelMacId }
+        val viaName = when {
+            !viaChanges -> existing.viaMacName
+            viaId == null -> null
+            viaId == mac?.id -> mac?.name
+            viaId == existing.viaMacId -> existing.viaMacName
+            else -> existing.alsoMacs?.get(viaId)
+        }
+        val viaDesktop = when {
+            !viaChanges -> existing.viaMacDesktop
+            viaId == null -> null
+            viaId == mac?.id -> mac?.desktop?.takeIf { it }
+            else -> existing.viaMacDesktop.takeIf { viaId == existing.viaMacId }
+        }
+        val merged = existing.copy(
             kind = if (existing.kind == DeviceKind.OTHER && macKind != DeviceKind.OTHER) macKind else existing.kind,
             level = level,
             leftLevel = left.value, rightLevel = right.value, caseLevel = case.value,
@@ -190,7 +279,9 @@ object MacMerge {
             lastLeftLevel = lastL, leftSeenMs = seenL, lastRightLevel = lastR, rightSeenMs = seenR, lastCaseLevel = lastC, caseSeenMs = seenC,
             readingAtMs = if (anyMac) maxOf(existing.readingAtMs ?: 0L, macAtMs) else existing.readingAtMs,
             valueSources = sources,
+            viaMacId = viaId, viaMacName = viaName, viaMacDesktop = viaDesktop,
         )
+        return if (viaChanges) withMacBookkeeping(merged, existing, mac) else merged
     }
 
     /**
@@ -198,8 +289,11 @@ object MacMerge {
      * A device only the Mac sees is "From your Mac."; a merged one names the values the Mac supplied.
      */
     fun sourceNote(s: BatteryState, source: String = SRC_MAC): Pair<String, String>? {
-        if (source == SRC_MAC && s.fromMac) return "From your Mac." to "Read by the battery-sync Mac app and sent over Bluetooth."
-        val keys = s.valueSources.orEmpty().filterValues { it == source }.keys
+        if (source == SRC_MAC && s.fromMac) {
+            val via = s.viaMacName?.takeIf { it.isNotBlank() && !s.deviceId.startsWith(MAC_PREFIX) }
+            return (if (via != null) "From $via." else "From your Mac.") to "Read by the battery-sync Mac app and sent over Bluetooth."
+        }
+        val keys = s.valueSources.orEmpty().filterValues { if (source == SRC_MAC) isMacSource(it) else it == source }.keys
         if (keys.isEmpty()) return null
         val names = buildList {
             if ("level" in keys) add("level")

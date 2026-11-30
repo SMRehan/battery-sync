@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Data-path glyph, 14 dp, single colour: Home Assistant (board: our own home drawing, common.py ICON_PATHS["home"]). Tinted by colorControlNormal or set by code. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="14dp" android:height="14dp"
+    android:viewportWidth="24" android:viewportHeight="24" android:tint="?android:attr/colorControlNormal">
+    <path android:fillColor="@android:color/white" android:fillType="evenOdd" android:pathData="M12 3.2 20.8 10v9.2A1.8 1.8 0 0 1 19 21h-4.6v-6.2H9.6V21H5a1.8 1.8 0 0 1-1.8-1.8V10zm0 2.3L5 10.9v8.3h2.8V13h8.4v6.2H19v-8.3z"/>
+</vector>

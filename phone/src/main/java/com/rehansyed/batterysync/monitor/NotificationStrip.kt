@@ -35,7 +35,14 @@ import com.rehansyed.batterysync.ui.theme.isNightMode
  */
 object NotificationStrip {
     const val WIDTH_DP = 340f
-    const val HEIGHT_DP = 60f
+    /**
+     * 45dp under 1.15 text: a plot of about 18dp (45 - 4 above - 23 for the two strips), the most the expanded view's 256dp budget
+     * holds with three rows of two-line device cells (NotifBudget.STRIP_DP).
+     */
+    const val HEIGHT_DP = 45f
+
+    /** 40dp from 1.15 text on (a plot of about 13dp): the strip must not grow while the text does (NotifBudget.STRIP_COMPACT_DP). */
+    const val COMPACT_HEIGHT_DP = 40f
     private const val MIN_HISTORY_MS = 30 * 60_000L
     private const val MIN_FUTURE_MS = 60 * 60_000L
     private const val MAX_FUTURE_MS = 6 * 3_600_000L
@@ -44,12 +51,15 @@ object NotificationStrip {
     private const val MAX_POINTS = 240
 
     /** The small layout: no x ticks, value labels or chips; compact fonts, strips and gutter. */
-    private fun layout(screenStrip: Boolean) = LevelChartLayout(
-        leftDp = 38f, rightDp = 6f, topDp = 7f,
+    internal fun layout(screenStrip: Boolean) = LevelChartLayout(
+        leftDp = 38f, rightDp = 6f, topDp = 4f,
         // Room under the plot for the strips: offset 4 + 5 + (gap 4 + 5) + 1.
         bottomDp = if (screenStrip) 23f else 14f,
         axisSp = 9f, stripSp = 9f, stripDp = 5f, stripGapDp = 4f, stripOffsetDp = 4f,
-        gridLabels = true, xTicks = false, valueLabels = false,
+        // The plot is ~18 dp tall (45 dp strip; ~13 dp in the 40 dp compact strip): three y labels (100 / 50 / 0) would crowd it, the grid lines carry the scale.
+        gridLabels = false, xTicks = false, valueLabels = false,
+        // Screen-on is shown only in the "Screen" strip under the plot, never as a band inside the plot.
+        plotScreenBand = false,
     )
 
     /**
@@ -97,6 +107,10 @@ object NotificationStrip {
         )
     }
 
+    /** The plot's height in a strip of [heightDp] (what the strip leaves above the "Charge" and "Screen" strips and below the top margin). */
+    internal fun plotDp(heightDp: Float, screenStrip: Boolean): Float = heightDp - layout(screenStrip).topDp - layout(screenStrip).bottomDp
+
+    /** [heightDp] is [HEIGHT_DP], or [COMPACT_HEIGHT_DP] from 1.15 text on. */
     fun render(
         context: Context,
         samples: List<HistorySample>,
@@ -105,10 +119,11 @@ object NotificationStrip {
         forecastMinutes: Int?,
         forecastLevel: Int?,
         alarmMarker: Boolean,
+        heightDp: Float = HEIGHT_DP,
     ): Bitmap {
         val d = context.resources.displayMetrics.density
         val w = (WIDTH_DP * d).toInt().coerceAtLeast(2)
-        val h = (HEIGHT_DP * d).toInt().coerceAtLeast(2)
+        val h = (heightDp * d).toInt().coerceAtLeast(2)
         val spec = spec(samples, nowMs, level, forecastMinutes, forecastLevel, alarmMarker)
         val colors = LevelChartColors.of(batteryColorScheme(context, isNightMode(context)), ChartFamily.PHONE)
         // Text sizes are fixed (font scale 1): the bitmap is scaled to the notification's width, not to the user's text size.

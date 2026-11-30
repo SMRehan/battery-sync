@@ -30,9 +30,9 @@ import com.rehansyed.batterysync.shared.AccessoryHealth
 import com.rehansyed.batterysync.shared.BatteryState
 import com.rehansyed.batterysync.shared.BudPart
 import com.rehansyed.batterysync.shared.BudsPartFill
+import com.rehansyed.batterysync.shared.ChargeDisplay
 import com.rehansyed.batterysync.shared.BudsText
 import com.rehansyed.batterysync.shared.DisplayRules
-import com.rehansyed.batterysync.shared.PartFill
 import com.rehansyed.batterysync.ui.theme.BatteryType
 import com.rehansyed.batterysync.ui.theme.DeviceRowShape
 import com.rehansyed.batterysync.ui.theme.LocalBatteryColors
@@ -40,7 +40,10 @@ import com.rehansyed.batterysync.ui.theme.roles
 import kotlinx.coroutines.launch
 
 /** One part of the earbuds (left, right, both, case) as a fill pill; [detail] is a second line ("2h ago, last 64%"). */
-internal data class Part(val label: String, val level: Int?, val icon: Int, val detail: String? = null, val stripes: Boolean = false)
+internal data class Part(val label: String, val level: Int?, val icon: Int, val detail: String? = null, val charge: ChargeDisplay.Kind = ChargeDisplay.Kind.NOT_CHARGING) {
+    /** The fill is the charging stripes; the same decision as the words ([ChargeDisplay]). */
+    val stripes: Boolean get() = ChargeDisplay.stripes(charge)
+}
 
 /**
  * Left and right merge into one pill (the lower level) by the Pixel rule in [DisplayRules.mergeBuds].
@@ -55,21 +58,18 @@ internal fun budParts(s: BatteryState, now: Long): List<Part> {
     if (l != null && r != null) {
         // Each bud's own charging flag (not the device's, which is unknown for Fast Pair readings) decides the merge and the stripes.
         if (DisplayRules.mergeBuds(l, r, BudsPartFill.charging(s, BudPart.LEFT, now), BudsPartFill.charging(s, BudPart.RIGHT, now))) {
-            parts += Part("Earbuds", minOf(l, r), R.drawable.ic_bs_buds, stripes = BudsPartFill.merged(s, minOf(l, r), now) == PartFill.CHARGING_STRIPES)
+            parts += Part("Earbuds", minOf(l, r), R.drawable.ic_bs_buds, charge = BudsPartFill.mergedDisplay(s, minOf(l, r), now))
         } else {
-            parts += Part("Left", l, R.drawable.ic_bs_budl, stripes = stripes(s, BudPart.LEFT, now))
-            parts += Part("Right", r, R.drawable.ic_bs_budr, stripes = stripes(s, BudPart.RIGHT, now))
+            parts += Part("Left", l, R.drawable.ic_bs_budl, charge = BudsPartFill.display(s, BudPart.LEFT, now))
+            parts += Part("Right", r, R.drawable.ic_bs_budr, charge = BudsPartFill.display(s, BudPart.RIGHT, now))
         }
     } else if (BudsText.hasBudHistory(s)) {
-        parts += Part("Left", l, R.drawable.ic_bs_budl, if (l == null) BudsText.lastSeenDetail(s, BudPart.LEFT, now) else null, stripes(s, BudPart.LEFT, now))
-        parts += Part("Right", r, R.drawable.ic_bs_budr, if (r == null) BudsText.lastSeenDetail(s, BudPart.RIGHT, now) else null, stripes(s, BudPart.RIGHT, now))
+        parts += Part("Left", l, R.drawable.ic_bs_budl, if (l == null) BudsText.lastSeenDetail(s, BudPart.LEFT, now) else null, BudsPartFill.display(s, BudPart.LEFT, now))
+        parts += Part("Right", r, R.drawable.ic_bs_budr, if (r == null) BudsText.lastSeenDetail(s, BudPart.RIGHT, now) else null, BudsPartFill.display(s, BudPart.RIGHT, now))
     }
-    BudsText.level(s, BudPart.CASE)?.let { parts += Part("Case", it, R.drawable.ic_bs_case, stripes = stripes(s, BudPart.CASE, now)) }
+    BudsText.level(s, BudPart.CASE)?.let { parts += Part("Case", it, R.drawable.ic_bs_case, charge = BudsPartFill.display(s, BudPart.CASE, now)) }
     return parts
 }
-
-/** The part's own charging flag, live reading and level decide the stripes ([BudsPartFill]). */
-private fun stripes(s: BatteryState, part: BudPart, now: Long): Boolean = BudsPartFill.of(s, part, now) == PartFill.CHARGING_STRIPES
 
 @Composable
 private fun PartPill(p: Part, s: BatteryState, now: Long) {
@@ -78,14 +78,15 @@ private fun PartPill(p: Part, s: BatteryState, now: Long) {
     // A charging part is never "low", as in the Devices row.
     val roles = LocalBatteryColors.current.roles(if (p.stripes && family == DisplayRules.Family.LOW) DisplayRules.Family.ACCESSORY else family)
     FillBox(level ?: 0, roles, DeviceRowShape, Modifier.fillMaxWidth().heightIn(min = 56.dp)
-        .clearAndSetSemantics { contentDescription = if (level != null) "${p.label} $level%" else "${p.label}, not seen" + (p.detail?.let { ", $it" } ?: "") },
+        .clearAndSetSemantics { contentDescription = if (level != null) "${p.label} $level%" + ChargeDisplay.spoken(p.charge) else "${p.label}, not seen" + (p.detail?.let { ", $it" } ?: "") },
         stripes = p.stripes) {
         Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             Icon(painterResource(p.icon), null, tint = roles.content)
             Column(Modifier.weight(1f)) {
                 Text(p.label, style = BatteryType.titleMedium, color = roles.content)
-                p.detail?.let { Text(it, style = BatteryType.bodyMedium, color = roles.content) }
+                // The words come from the same decision as the stripes: "Charging", or "Full · on charger" on a flat fill.
+                (p.detail ?: ChargeDisplay.text(p.charge))?.let { Text(it, style = BatteryType.bodyMedium, color = roles.content) }
             }
             Text(BudsText.sideValue(level), style = BatteryType.titleMedium, color = roles.content)
         }

@@ -1,7 +1,22 @@
 package com.rehansyed.batterysync.shared
 
-/** The seven home-screen widget sizes (the phone module's `WidgetKind`, kept here so the rules are testable). */
-enum class WidgetSizeClass { ONE, SMALL, PAIR, ROW, GRID, HERO, TALL }
+/**
+ * The eight home-screen widget sizes (the phone module's `WidgetKind`, kept here so the rules are testable): 1x1, 2x1 small,
+ * 2x1 pair, 4x1 row, 2x2 grid, 4x2 hero (phone tile), 4x2 wide (two columns of cells) and 2x3 tall.
+ */
+enum class WidgetSizeClass { ONE, SMALL, PAIR, ROW, GRID, HERO, TALL, WIDE }
+
+/** Where the phone's current sits in its slot. */
+enum class CurrentPlacement {
+    /** Not drawn: the slot keeps icon and percentage only. */
+    NONE,
+
+    /** A line under the phone's name (wide, tall; the hero tile's top line). */
+    UNDER_NAME,
+
+    /** The 2x2 grid: icon and percentage on top, the current underneath (the slot becomes two lines). */
+    TWO_LINE,
+}
 
 /** The phone's charging or discharging current as drawn on a widget tile. */
 data class WidgetCurrentText(
@@ -29,9 +44,10 @@ object WidgetCurrent {
 
 /**
  * Which widget sizes draw the current, and when it gives way. It is a secondary value, so it is the
- * first thing to go: never on the one-row sizes (1x1, 2x1, pair, 4x1), and on the roomier ones it drops
- * at a smaller font scale than the type label, status line and name ([LABELS_DROP_FONT_SCALE]), the
- * smallest of those (2x2 grid) first, then the 2x3 tall list, then the 4x2 hero.
+ * first thing to go: never on the one-row sizes (1x1, 2x1, pair, 4x1; the slot keeps icon and percentage, before any
+ * device is dropped), and on the roomier ones it also drops at a smaller font scale than the type label, status line
+ * and name ([LABELS_DROP_FONT_SCALE]), the smallest of those (2x2 grid) first, then the 2x3 tall list, then the 4x2
+ * (wide and hero). The font-scale drop is an extra rule on top of the size rule, for large text.
  */
 object WidgetCurrentRule {
     /** From this font scale the widgets drop their own labels and status lines (the renderer's existing threshold). */
@@ -42,8 +58,21 @@ object WidgetCurrentRule {
         WidgetSizeClass.ONE, WidgetSizeClass.SMALL, WidgetSizeClass.PAIR, WidgetSizeClass.ROW -> 0f
         WidgetSizeClass.GRID -> 1.15f
         WidgetSizeClass.TALL -> 1.3f
-        WidgetSizeClass.HERO -> 1.5f
+        WidgetSizeClass.HERO, WidgetSizeClass.WIDE -> 1.5f
     }
+
+    /** Where the phone's current goes on [size] when it is drawn at all. */
+    fun placement(size: WidgetSizeClass): CurrentPlacement = when (size) {
+        WidgetSizeClass.ONE, WidgetSizeClass.SMALL, WidgetSizeClass.PAIR, WidgetSizeClass.ROW -> CurrentPlacement.NONE
+        WidgetSizeClass.GRID -> CurrentPlacement.TWO_LINE
+        WidgetSizeClass.WIDE, WidgetSizeClass.TALL, WidgetSizeClass.HERO -> CurrentPlacement.UNDER_NAME
+    }
+
+    /** The current's text size: 12sp on the hero tile, 11sp elsewhere (semi-bold, tabular figures). */
+    fun textSp(size: WidgetSizeClass): Int = if (size == WidgetSizeClass.HERO) 12 else 11
+
+    /** The glyph beside the current is 12dp everywhere. */
+    const val GLYPH_DP = 12
 
     fun shows(size: WidgetSizeClass, fontScale: Float): Boolean {
         val drop = dropsFromFontScale(size)
@@ -68,6 +97,8 @@ object WidgetRefreshRule {
             it.rowId, it.name, it.level, it.family, it.status, it.full, it.stripes, it.left, it.right, it.case,
             if (it.showsAge) DisplayRules.shortAge(it.ageMs) else null,
             it.state.chargeState, it.state.nextPrediction, it.state.fullAtMs?.div(60_000), it.state.fullApprox,
+            // The estimated rate in the second line ("≈ −9 %/h"), to a tenth.
+            it.state.drainPctPerHour?.let { r -> Math.round(r * 10) },
         )
     }
 

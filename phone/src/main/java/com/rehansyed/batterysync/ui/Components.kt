@@ -49,6 +49,7 @@ import com.rehansyed.batterysync.shared.ChargeHold
 import com.rehansyed.batterysync.shared.BudsText
 import com.rehansyed.batterysync.shared.ChargingFill
 import com.rehansyed.batterysync.shared.DeviceKind
+import com.rehansyed.batterysync.shared.ChargeDisplay
 import com.rehansyed.batterysync.shared.DisplayRules
 import com.rehansyed.batterysync.ui.theme.BatteryMotion
 import com.rehansyed.batterysync.ui.theme.BatteryRoles
@@ -76,8 +77,10 @@ fun iconFor(kind: DeviceKind, connected: Boolean = true): Int = when (kind) {
 @Composable
 fun StateIcon(state: BatteryState, nowMs: Long, tint: Color, surface: Color, size: Int = 24) {
     val stale = DisplayRules.isStale(state, nowMs)
+    val charge = com.rehansyed.batterysync.shared.StateBadges.forCharge(com.rehansyed.batterysync.shared.ChargeDisplay.of(state, nowMs))
     val badge = when {
-        DisplayRules.displayCharging(state, nowMs) -> R.drawable.ic_bs_bolt
+        // Charging draws the bolt, full on the charger the plug mark (never a bolt at 100 %).
+        charge != null -> badgeRes(charge)
         !stale && state.level <= DisplayRules.DEFAULT_LOW_LEVEL -> R.drawable.ic_bs_low
         stale && state.kind != DeviceKind.PHONE && state.kind != DeviceKind.WATCH -> R.drawable.ic_bs_unlinked
         else -> null
@@ -143,8 +146,9 @@ fun statusLine(s: BatteryState, nowMs: Long): String {
     val head = com.rehansyed.batterysync.shared.DeviceStatusText.head(s, nowMs)
     when {
         head != null -> parts += head
-        DisplayRules.displayCharging(s, nowMs) -> {
-            parts += if (s.chargeState.name == "FULL") "Full" else "Charging"
+        // One decision for this text and the fill ([ChargeDisplay]): "Full · on charger" at 100 %, "Charging" below it.
+        ChargeDisplay.of(s, nowMs) != ChargeDisplay.Kind.NOT_CHARGING -> {
+            parts += ChargeDisplay.text(ChargeDisplay.of(s, nowMs))!!
             fullPhrase(s, nowMs)?.let { parts += it }
         }
         ChargeHold.holding(s.chargeState) -> parts += ChargeHold.statusLine(s.level)
@@ -156,15 +160,34 @@ fun statusLine(s: BatteryState, nowMs: Long): String {
     return parts.joinToString(" · ")
 }
 
+/**
+ * [line] with the device's rate after it: "Connected · ≈ −3 %/h", "Charging · +7.2 W". The phone has its own current tiles, so it is left out.
+ * Nothing is added without a rate ([com.rehansyed.batterysync.shared.RateText]).
+ */
+@Composable
+fun withRate(s: BatteryState, nowMs: Long, line: String): String {
+    if (s.kind == DeviceKind.PHONE) return line
+    val rate = com.rehansyed.batterysync.shared.RateText.of(s, com.rehansyed.batterysync.data.rememberRateUnits(), nowMs) ?: return line
+    return if (line.isEmpty()) rate else "$line · $rate"
+}
+
 /** The model ("Pixel Buds Pro 2") ahead of a status line, when the title is the owner's alias; just the line otherwise. */
 fun withModel(s: BatteryState, line: String): String =
     listOfNotNull(com.rehansyed.batterysync.shared.DeviceNaming.modelLine(s.name, s.model), line.takeIf { it.isNotEmpty() }).joinToString(" · ")
 
+/**
+ * A device row. On the grouped Devices list [glyph] is the row's source glyph (sync, Bluetooth, laptop, desktop, home) and [extra] the
+ * source facts after the status line: "via MacBook Pro", "also seen by Mac mini", "as of 18:10".
+ */
 @Composable
-fun DevicePill(state: BatteryState, nowMs: Long, onClick: () -> Unit) {
+fun DevicePill(
+    state: BatteryState, nowMs: Long, onClick: () -> Unit,
+    glyph: com.rehansyed.batterysync.shared.SourceGlyph? = null, extra: List<String> = emptyList(),
+) {
     val family = DisplayRules.family(state, nowMs)
     val roles = LocalBatteryColors.current.roles(family)
-    val line = withModel(state, statusLine(state, nowMs))
+    val line = withModel(state, withRate(state, nowMs, listOfNotNull(statusLine(state, nowMs), macRowFacts(state)).joinToString(" · ")))
+        .let { base -> (listOf(base).filter { it.isNotEmpty() } + extra).joinToString(" · ") }
     FillBox(
         state.level, roles, DeviceRowShape,
         Modifier.fillMaxWidth().heightIn(min = 68.dp).clickable(onClick = onClick)
@@ -180,7 +203,8 @@ fun DevicePill(state: BatteryState, nowMs: Long, onClick: () -> Unit) {
             Column(Modifier.weight(1f)) {
                 Text(state.name, style = BatteryType.titleMedium, color = roles.content, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    SourceMark(com.rehansyed.batterysync.shared.ReadingSource.of(state), roles.content, modifier = Modifier.padding(top = 3.dp))
+                    if (glyph != null) SourceGlyphMark(glyph, roles.content, modifier = Modifier.padding(top = 3.dp))
+                    else SourceMark(com.rehansyed.batterysync.shared.ReadingSource.of(state), roles.content, modifier = Modifier.padding(top = 3.dp))
                     Text(line, style = BatteryType.bodyMedium, color = roles.content, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
             }

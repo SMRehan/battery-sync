@@ -56,7 +56,8 @@ object DeviceStatusText {
         val age = DisplayRules.ageMs(s, nowMs)
         if (!s.connected) return "Unavailable in Home Assistant · ${BudsRow.ago(age)}"
         val first = when {
-            DisplayRules.displayCharging(s, nowMs) -> if (s.chargeState == ChargeState.FULL) "Full" else "Charging"
+            ChargeDisplay.of(s, nowMs) == ChargeDisplay.Kind.FULL_ON_CHARGER -> "Full"
+            ChargeDisplay.of(s, nowMs) == ChargeDisplay.Kind.CHARGING -> ChargeDisplay.CHARGING_TEXT
             !s.isCharging && s.level <= lowLevel -> "Low"
             else -> null
         }

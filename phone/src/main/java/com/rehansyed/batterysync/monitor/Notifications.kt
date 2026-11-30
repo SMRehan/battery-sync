@@ -17,6 +17,9 @@ import androidx.annotation.RequiresApi
 import androidx.core.app.NotificationCompat
 import com.rehansyed.batterysync.R
 import com.rehansyed.batterysync.shared.BatteryState
+import com.rehansyed.batterysync.shared.CellExtra
+import com.rehansyed.batterysync.shared.CellPlan
+import com.rehansyed.batterysync.shared.ChargeDisplay
 import com.rehansyed.batterysync.shared.ChargingFill
 import com.rehansyed.batterysync.shared.DeviceKind
 import com.rehansyed.batterysync.shared.DisplayRules
@@ -26,12 +29,14 @@ import com.rehansyed.batterysync.shared.HeadBlock
 import com.rehansyed.batterysync.shared.LiveMode
 import com.rehansyed.batterysync.shared.LiveNotification
 import com.rehansyed.batterysync.shared.HistorySample
+import com.rehansyed.batterysync.shared.MoreCell
+import com.rehansyed.batterysync.shared.NotifCell
 import com.rehansyed.batterysync.shared.NotifLayout
 import com.rehansyed.batterysync.shared.NotifRow
+import com.rehansyed.batterysync.shared.NotificationCells
 import com.rehansyed.batterysync.shared.NotificationFit
 import com.rehansyed.batterysync.shared.NotificationRows
 import com.rehansyed.batterysync.shared.NotificationText
-import com.rehansyed.batterysync.shared.TableRows
 import com.rehansyed.batterysync.ui.MainActivity
 import java.time.Instant
 import java.time.ZoneId
@@ -56,16 +61,15 @@ data class NotifModel(
     val text: String,
     /** The collapsed view's line: the number of connected devices ("2 devices"), not a device name. */
     val collapsedText: String,
-    /** The expanded view's head text: empty while the device table lists the devices, else [text]. */
-    val expandedText: String,
     /** The block at the end of the head row; null before the first reading. */
     val block: HeadBlock?,
     /** Other devices: connected plus those that left in the last 6 h, ordered, buds merged, case shown. */
     val rows: List<NotifRow>,
-    val table: TableRows,
+    /** The device cells of the expanded view: priority order, how many fit, the "+N more" cell and the columns. */
+    val cells: CellPlan,
     val markStart: String,
     val markEnd: String,
-    /** "31.4 °C · −412 mA · health 87% · screen 2 h 31 m". */
+    /** The phone's own stats, the expanded view's head text: "31.4 °C · −412 mA · health 87% · screen 2 h 31 min". */
     val stats: String,
     /** Minutes to the prediction target, counted from [nowMs] rather than from the reading. */
     val minutesToTarget: Int?,
@@ -82,14 +86,27 @@ data class NotifModel(
 )
 
 /** The phone's state as the status-bar small icon shows it. Accessories never change it. */
-enum class PhoneState { NORMAL, CHARGING, LOW }
+enum class PhoneState {
+    NORMAL, CHARGING, LOW,
+
+    /** On the charger and full ([ChargeDisplay.Kind.FULL_ON_CHARGER]): the small icon carries the plug, not the bolt. */
+    FULL,
+}
+
+/** The status-bar small icon for [state]. A pure choice of the phone's state, so the icon only swaps when the state changes. */
+internal fun smallIconFor(state: PhoneState): Int = when (state) {
+    PhoneState.FULL -> R.drawable.ic_stat_phone_full
+    PhoneState.CHARGING -> R.drawable.ic_stat_phone_charging
+    PhoneState.LOW -> R.drawable.ic_stat_phone_low
+    PhoneState.NORMAL -> R.drawable.ic_stat_phone
+}
 
 /**
  * One silent ongoing notification (the foreground service) plus short heads-up alerts that
  * clear after a minute (DESIGN.md "Notification", HANDOVER §6).
  *
- * Normally a custom view (DecoratedCustomViewStyle): a head row collapsed; head, strip, device
- * table and stats expanded. Charging on Android 16+: the same notification becomes a
+ * Normally a custom view (DecoratedCustomViewStyle): a head row collapsed; head (title, the phone's
+ * stats line), strip, marks and device cells expanded (HANDOVER §6 "Round 4 layout"). Charging on Android 16+: the same notification becomes a
  * Notification.ProgressStyle Live Update. "Hide for 1 h" swaps in a one-line notification (a
  * foreground service's notification cannot be removed).
  */
@@ -182,8 +199,11 @@ object Notifications {
         measure: NotificationMeasure? = null,
         units: DisplayUnits = DisplayUnits(),
         fullApprox: Boolean = true,
+        cellExtras: Map<String, CellExtra> = emptyMap(),
+        signals: com.rehansyed.batterysync.shared.DevicePriority.Signals = com.rehansyed.batterysync.shared.DevicePriority.Signals.NONE,
     ): NotifModel {
         val rows = NotificationRows.build(others, nowMs)
+        val cells = NotificationCells.plan(NotificationCells.build(others, nowMs, ::time, units, cellExtras, signals), layout)
         val charging = phone != null && DisplayRules.displayCharging(phone, nowMs)
         val alarm = alarmLevel?.takeIf { phone != null && charging && it > phone.level }
         // The reading's countdown, moved on to now (the notification can be rebuilt between readings).
@@ -215,12 +235,12 @@ object Notifications {
                 else NotificationText.title(name ?: "battery-sync", phone?.level, charging, phone?.temperatureC, low)
             },
             text = headText(layout.textLines), collapsedText = NotificationText.connectedText(rows),
-            expandedText = NotificationText.expandedHeadText(rows, measure?.headMeasure, headWidth, layout.textLines),
-            block = block, rows = rows, table = NotificationText.table(rows, layout.maxRows),
+            block = block, rows = rows, cells = cells,
             markStart = start, markEnd = end, stats = stats, minutesToTarget = minutes, targetLevel = target, nowMs = nowMs, layout = layout,
             minimizedTitle = NotificationText.minimizedTitle(phone?.level, charging, low, minutes, target, alarm, fullEtaMs, nowMs, markClock, certainty, fullApprox),
             subText = if (charging) NotificationText.chargingSubText(rows, fullEtaMs, fullApprox, nowMs, ::time) else NotificationText.minimizedSubText(rows),
             phoneState = when {
+                charging && phone != null && ChargeDisplay.of(phone, nowMs) == ChargeDisplay.Kind.FULL_ON_CHARGER -> PhoneState.FULL
                 charging -> PhoneState.CHARGING
                 low -> PhoneState.LOW
                 else -> PhoneState.NORMAL
@@ -234,6 +254,7 @@ object Notifications {
      * @param fullEtaMs when the phone will reach 100% (charging), if known.
      * @param hiddenUntilMs when after [nowMs], the minimal "hidden" form shows instead.
      * @param history stored phone readings, oldest first (about a day), for the strip, marks and screen time.
+     * @param cellExtras time left per device id for the cells' second line; without one a discharging accessory uses its own countdown.
      */
     fun ongoing(
         context: Context,
@@ -249,19 +270,18 @@ object Notifications {
         liveMode: LiveMode = LiveMode.CHARGING,
         units: DisplayUnits = DisplayUnits(),
         fullApprox: Boolean = true,
+        cellExtras: Map<String, CellExtra> = emptyMap(),
+        signals: com.rehansyed.batterysync.shared.DevicePriority.Signals = com.rehansyed.batterysync.shared.DevicePriority.Signals.NONE,
     ): Notification {
         if (hiddenUntilMs > nowMs) return hidden(context, hiddenUntilMs)
         val m = model(
             phone, others, prediction, alarmLevel, nowMs, fullEtaMs, history,
             NotifLayout.forFontScale(context.resources.configuration.fontScale), certainty, NotificationMeasure(context), units, fullApprox,
+            cellExtras, signals,
         )
         val level = phone?.level
         // Static monochrome icon chosen by the phone's state; it only differs (so only swaps) when that state changes.
-        val smallIcon = when (m.phoneState) {
-            PhoneState.CHARGING -> R.drawable.ic_stat_phone_charging
-            PhoneState.LOW -> R.drawable.ic_stat_phone_low
-            PhoneState.NORMAL -> R.drawable.ic_stat_phone
-        }
+        val smallIcon = smallIconFor(m.phoneState)
         val plan = if (phone == null) LiveNotification.plan(LiveMode.OFF, false, Build.VERSION.SDK_INT, false)
         else LiveNotification.plan(liveMode, m.charging, Build.VERSION.SDK_INT, canPostPromoted(context))
         val b = Notification.Builder(context, CHANNEL_STATUS)
@@ -368,16 +388,18 @@ object Notifications {
 
     private class Palette(
         @DrawableRes val track: Int, @DrawableRes val fill: Int, @DrawableRes val chargeFill: Int, @ColorRes val content: Int,
+        /** The track with a radius of 12, for a device cell. */
+        @DrawableRes val cellTrack: Int,
     ) {
         /** The stripes while the level is rising on a live reading, the flat fill otherwise. */
         fun fill(stripes: Boolean): Int = if (stripes) chargeFill else fill
     }
 
     private fun palette(f: DisplayRules.Family) = when (f) {
-        DisplayRules.Family.PHONE -> Palette(R.drawable.notif_track_phone, R.drawable.notif_fill_phone, R.drawable.notif_fill_phone_chg, R.color.notif_phone_content)
-        DisplayRules.Family.ACCESSORY -> Palette(R.drawable.notif_track_acc, R.drawable.notif_fill_acc, R.drawable.notif_fill_acc_chg, R.color.notif_acc_content)
-        DisplayRules.Family.LOW -> Palette(R.drawable.notif_track_low, R.drawable.notif_fill_low, R.drawable.notif_fill_low_chg, R.color.notif_low_content)
-        DisplayRules.Family.STALE -> Palette(R.drawable.notif_track_stale, R.drawable.notif_fill_stale, R.drawable.notif_fill_stale_chg, R.color.notif_stale_content)
+        DisplayRules.Family.PHONE -> Palette(R.drawable.notif_track_phone, R.drawable.notif_fill_phone, R.drawable.notif_fill_phone_chg, R.color.notif_phone_content, R.drawable.notif_cell_track_phone)
+        DisplayRules.Family.ACCESSORY -> Palette(R.drawable.notif_track_acc, R.drawable.notif_fill_acc, R.drawable.notif_fill_acc_chg, R.color.notif_acc_content, R.drawable.notif_cell_track_acc)
+        DisplayRules.Family.LOW -> Palette(R.drawable.notif_track_low, R.drawable.notif_fill_low, R.drawable.notif_fill_low_chg, R.color.notif_low_content, R.drawable.notif_cell_track_low)
+        DisplayRules.Family.STALE -> Palette(R.drawable.notif_track_stale, R.drawable.notif_fill_stale, R.drawable.notif_fill_stale_chg, R.color.notif_stale_content, R.drawable.notif_cell_track_stale)
     }
 
     @DrawableRes
@@ -401,11 +423,10 @@ object Notifications {
     /** Fills the head row (shared by the collapsed and the expanded view). */
     private fun head(context: Context, rv: RemoteViews, m: NotifModel, collapsed: Boolean = false, compactHead: Boolean = false) {
         rv.setTextViewText(R.id.notif_title, m.title)
-        // The collapsed view has room for one text line; the expanded one keeps the layout's lines.
-        val text = if (collapsed) m.collapsedText else m.expandedText
+        // Collapsed: the connected-device count. Expanded: the phone's own stats right under the title. Both one line.
+        val text = if (collapsed) m.collapsedText else m.stats
         rv.setTextViewText(R.id.notif_text, text)
-        rv.setInt(R.id.notif_text, "setMaxLines", if (collapsed) 1 else m.layout.textLines)
-        // The expanded view drops the line while its table lists the devices.
+        rv.setInt(R.id.notif_text, "setMaxLines", 1)
         if (text.isEmpty()) rv.setViewVisibility(R.id.notif_text, View.GONE)
         val block = m.block
         if (block == null) {
@@ -439,73 +460,106 @@ object Notifications {
         head(context, rv, m)
         val phone = m.phone
         if (phone != null && m.layout.strip) {
+            // Two image views, 51dp and 40dp (a RemoteViews height change needs Android 12): the layout picks one by font scale.
+            val tall = m.layout.tallStrip
+            val strip = if (tall) R.id.notif_strip else R.id.notif_strip_compact
+            rv.setViewVisibility(if (tall) R.id.notif_strip_compact else R.id.notif_strip, View.GONE)
             rv.setImageViewBitmap(
-                R.id.notif_strip,
-                NotificationStrip.render(context, history, m.nowMs, phone.level, m.minutesToTarget, m.targetLevel, alarmMarker = m.charging && m.alarmLevel != null),
+                strip,
+                NotificationStrip.render(
+                    context, history, m.nowMs, phone.level, m.minutesToTarget, m.targetLevel, alarmMarker = m.charging && m.alarmLevel != null,
+                    heightDp = if (tall) NotificationStrip.HEIGHT_DP else NotificationStrip.COMPACT_HEIGHT_DP,
+                ),
             )
             rv.setTextViewText(R.id.notif_mark_start, m.markStart)
             rv.setTextViewText(R.id.notif_mark_end, m.markEnd)
         } else {
             rv.setViewVisibility(R.id.notif_strip, View.GONE)
+            rv.setViewVisibility(R.id.notif_strip_compact, View.GONE)
             rv.setViewVisibility(R.id.notif_marks, View.GONE)
         }
-        if (m.rows.isEmpty()) {
-            rv.setViewVisibility(R.id.notif_table, View.GONE)
+        if (m.cells.isEmpty) {
+            rv.setViewVisibility(R.id.notif_cells, View.GONE)
             rv.setViewVisibility(R.id.notif_more, View.VISIBLE)
             rv.setTextViewText(R.id.notif_more, "No other devices yet. Earbuds, headphones and your watch appear here when they connect.")
         } else {
-            m.table.shown.forEach { rv.addView(R.id.notif_table, rowView(context, it, m.layout)) }
-            m.table.more?.let {
-                rv.setViewVisibility(R.id.notif_more, View.VISIBLE)
-                rv.setTextViewText(R.id.notif_more, it)
-            }
+            addCellGrid(context, rv, m.cells, m.layout)
         }
-        if (m.stats.isEmpty()) rv.setViewVisibility(R.id.notif_stats, View.GONE) else rv.setTextViewText(R.id.notif_stats, m.stats)
         return rv
     }
 
-    /** One table row: icon with state badge, name, bar, level, status. */
-    private fun rowView(context: Context, row: NotifRow, layout: NotifLayout): RemoteViews {
-        val p = palette(row.family)
-        val compact = !layout.bar && !layout.status
-        val rv = RemoteViews(
-            context.packageName,
-            when {
-                compact && row.stale -> R.layout.notif_row_compact_stale
-                compact -> R.layout.notif_row_compact
-                row.stale -> R.layout.notif_row_stale
-                else -> R.layout.notif_row
-            },
-        )
-        val low = !row.stale && row.family == DisplayRules.Family.LOW
-        val error = context.getColor(R.color.notif_error)
-        if (!compact) {
-            rv.setInt(R.id.notif_bar, "setBackgroundResource", p.track)
-            rv.setImageViewResource(R.id.notif_bar_fill, p.fill(row.showsStripes))
-            rv.setInt(R.id.notif_bar_fill, "setImageLevel", row.level.coerceIn(0, 100) * 100)
-            rv.setTextViewText(R.id.notif_status, NotificationText.statusText(row))
-            if (!layout.bar) rv.setViewVisibility(R.id.notif_bar, View.GONE)
-            // The status column is 104dp; 140dp where the bar is dropped (Android 12+; older versions keep 104dp).
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && layout.statusDp != 104) {
-                rv.setViewLayoutWidth(R.id.notif_status, layout.statusDp.toFloat(), android.util.TypedValue.COMPLEX_UNIT_DIP)
+    /**
+     * The device grid. RemoteViews has no grid and no adapters in a notification, so it is built with addView:
+     * the vertical container [R.id.notif_cells] gets one [R.layout.notif_cell_row] per row (a horizontal
+     * LinearLayout), and each row gets its cells (weight 1, 3dp gap view between two). A lone cell in the last of
+     * two columns is followed by a gap and an empty filler so it keeps half the width. Each cell is its own RemoteViews,
+     * so the ids inside never clash.
+     */
+    private fun addCellGrid(context: Context, rv: RemoteViews, plan: CellPlan, layout: NotifLayout) {
+        val items: List<RemoteViews> = plan.cells.map { cellView(context, it, plan.columns, layout) } +
+            listOfNotNull(plan.more?.let { moreCellView(context, it, layout) })
+        for (rowItems in items.chunked(plan.columns)) {
+            val row = RemoteViews(context.packageName, R.layout.notif_cell_row)
+            rowItems.forEachIndexed { i, cell ->
+                if (i > 0) row.addView(R.id.notif_cell_row, RemoteViews(context.packageName, R.layout.notif_cell_gap))
+                row.addView(R.id.notif_cell_row, cell)
             }
+            if (plan.columns == 2 && rowItems.size == 1) {
+                row.addView(R.id.notif_cell_row, RemoteViews(context.packageName, R.layout.notif_cell_gap))
+                row.addView(R.id.notif_cell_row, RemoteViews(context.packageName, R.layout.notif_cell_filler))
+            }
+            rv.addView(R.id.notif_cells, row)
         }
-        rv.setImageViewResource(R.id.notif_icon, iconFor(row.kind, row.stale))
-        if (low) rv.setInt(R.id.notif_icon, "setColorFilter", error)
-        rv.setTextViewText(R.id.notif_name, row.name)
-        rv.setTextViewText(R.id.notif_level, "${row.level}%")
-        val badge = when {
-            row.charging -> R.drawable.ic_bs_bolt
-            low -> R.drawable.ic_bs_low
-            row.stale -> R.drawable.ic_bs_unlinked
-            else -> null
-        }
+    }
+
+    /** The cell's layout: two lines, or one (30dp) when the font scale drops the stat line. */
+    private fun cellLayout(layout: NotifLayout) = if (layout.cellStat) R.layout.notif_cell else R.layout.notif_cell_compact
+
+    /** One device cell: track and fill (clip drawable, stripes while charging) in the family, the icon with its badge, name, level and the stat line. */
+    private fun cellView(context: Context, cell: NotifCell, columns: Int, layout: NotifLayout): RemoteViews {
+        val p = palette(cell.family)
+        val ink = context.getColor(p.content)
+        val rv = RemoteViews(context.packageName, cellLayout(layout))
+        rv.setInt(R.id.notif_cell, "setBackgroundResource", p.cellTrack)
+        rv.setImageViewResource(R.id.notif_cell_fill, p.fill(cell.stripes))
+        rv.setInt(R.id.notif_cell_fill, "setImageLevel", cell.level.coerceIn(0, 100) * 100)
+        rv.setImageViewResource(R.id.notif_icon, iconFor(cell.kind, cell.stale))
+        rv.setInt(R.id.notif_icon, "setColorFilter", ink)
+        // Charging draws the bolt, full on the charger the plug mark (never a bolt at 100 %).
+        val badge = com.rehansyed.batterysync.shared.StateBadges.of(cell.charging, cell.full, cell.low)?.let { com.rehansyed.batterysync.ui.badgeRes(it) }
+            ?: if (cell.stale) R.drawable.ic_bs_unlinked else null
         if (badge != null) {
             rv.setViewVisibility(R.id.notif_badge, View.VISIBLE)
             rv.setImageViewResource(R.id.notif_badge, badge)
-            if (low) rv.setInt(R.id.notif_badge, "setColorFilter", error)
+            rv.setInt(R.id.notif_badge, "setColorFilter", ink)
         }
-        rv.setContentDescription(R.id.notif_row, NotificationText.rowDescription(row))
+        rv.setTextViewText(R.id.notif_name, cell.name)
+        rv.setTextColor(R.id.notif_name, ink)
+        rv.setTextViewText(R.id.notif_level, "${cell.level}%")
+        rv.setTextColor(R.id.notif_level, ink)
+        val stat = cell.statFor(columns)
+        if (layout.cellStat && stat.isNotEmpty()) {
+            rv.setTextViewText(R.id.notif_stat, stat)
+            rv.setTextColor(R.id.notif_stat, ink)
+        } else {
+            rv.setViewVisibility(R.id.notif_stat, View.GONE)
+        }
+        rv.setContentDescription(R.id.notif_cell, cell.description)
+        return rv
+    }
+
+    /** The neutral cell: "+3 more" and "2 with no level" on the stale track with no fill and no icon; the names are its content description. */
+    private fun moreCellView(context: Context, more: MoreCell, layout: NotifLayout): RemoteViews {
+        val p = palette(DisplayRules.Family.STALE)
+        val rv = RemoteViews(context.packageName, cellLayout(layout))
+        rv.setInt(R.id.notif_cell, "setBackgroundResource", p.cellTrack)
+        rv.setViewVisibility(R.id.notif_cell_fill, View.GONE)
+        rv.setViewVisibility(R.id.notif_icon_box, View.GONE)
+        rv.setTextViewText(R.id.notif_name, more.text)
+        rv.setTextColor(R.id.notif_name, context.getColor(p.content))
+        rv.setViewVisibility(R.id.notif_level, View.GONE)
+        rv.setViewVisibility(R.id.notif_stat, View.GONE)
+        rv.setContentDescription(R.id.notif_cell, more.description)
         return rv
     }
 

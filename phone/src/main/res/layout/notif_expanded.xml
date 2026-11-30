@@ -1,14 +1,20 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Expanded view, budget 256dp. Order: head, chart, marks, phone stats, device table.
-     Worst case (4 rows, one stats line): head 52 + chart 2+60 + marks 2+16 + stats 2+16 + table 4+4x24 = 250. -->
+<!-- Expanded view, budget 248dp (measured) (NotifBudget in shared computes it per font scale and cell count, tested).
+     Order: head (title + the phone's stats line + block), strip, marks, device cells.
+     Worst case at 100% (3 rows of two-line cells): head 52 + strip 45 + marks 2+16 + cells 3 (container) + 3 (row) + 3 x 40 + 2 x 3 = 247.
+     Two strips, one shown: 45dp under 1.15 text (plot about 18dp), 40dp from 1.15 on (plot about 13dp).
+     The grid is built in code: a vertical container, one notif_cell_row per row, the cells added to the row. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent" android:layout_height="wrap_content"
     android:orientation="vertical">
     <include layout="@layout/notif_head" />
     <ImageView
         android:id="@+id/notif_strip"
-        android:layout_width="match_parent" android:layout_height="60dp"
-        android:layout_marginTop="2dp"
+        android:layout_width="match_parent" android:layout_height="45dp"
+        android:importantForAccessibility="no" android:scaleType="fitXY" />
+    <ImageView
+        android:id="@+id/notif_strip_compact"
+        android:layout_width="match_parent" android:layout_height="40dp" android:visibility="gone"
         android:importantForAccessibility="no" android:scaleType="fitXY" />
     <LinearLayout
         android:id="@+id/notif_marks"
@@ -27,16 +33,10 @@
             android:fontFamily="sans-serif" android:textSize="12sp" android:lineSpacingMultiplier="1.34" android:fontFeatureSettings="tnum"
             android:textAppearance="@android:style/TextAppearance.Material.Notification.Info" />
     </LinearLayout>
-    <TextView
-        android:id="@+id/notif_stats"
-        android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:layout_marginTop="2dp" android:maxLines="1" android:ellipsize="end"
-        android:fontFamily="sans-serif" android:textSize="12sp" android:lineSpacingMultiplier="1.34" android:fontFeatureSettings="tnum"
-        android:textAppearance="@android:style/TextAppearance.Material.Notification.Info" />
     <LinearLayout
-        android:id="@+id/notif_table"
+        android:id="@+id/notif_cells"
         android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:layout_marginTop="4dp" android:orientation="vertical" />
+        android:layout_marginTop="3dp" android:orientation="vertical" />
     <TextView
         android:id="@+id/notif_more"
         android:layout_width="match_parent" android:layout_height="wrap_content"

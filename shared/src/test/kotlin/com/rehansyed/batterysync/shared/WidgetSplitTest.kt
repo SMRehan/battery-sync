@@ -5,7 +5,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Split earbuds cells, the slot budget, and "nothing is drawn that is not being reported". */
+/** Split earbuds cells and "nothing is drawn that is not being reported" (the slot allocator is in [WidgetSlotsTest]). */
 class WidgetSplitTest {
     private val now = 10_000_000L
     private val min = 60_000L
@@ -30,8 +30,8 @@ class WidgetSplitTest {
     )
 
     private fun build(vararg s: BatteryState, mode: EarbudsMode = EarbudsMode.SPLIT) = WidgetRows.build(s.toList(), now, low, mode)
-    private fun select(vararg s: BatteryState, mode: EarbudsMode, size: WidgetSizeClass, pills: Int = 4) =
-        WidgetSlots.select(s.toList(), now, low, mode, size, pills)
+    private fun plan(vararg s: BatteryState, mode: EarbudsMode, size: WidgetSizeClass) =
+        WidgetSlots.plan(s.toList(), now, low, size, WidgetSettings(earbuds = mode))
 
     // ---- split cells -----------------------------------------------------------------------------------------------
 
@@ -138,7 +138,7 @@ class WidgetSplitTest {
     @Test fun aSoleStaleDeviceLeavesNothingToDraw() {
         for (size in WidgetSizeClass.entries) {
             for (mode in EarbudsMode.entries) {
-                assertTrue(select(other("watch", 71, DeviceKind.WATCH, connected = false, ageMin = 120), mode = mode, size = size).isEmpty())
+                assertTrue(plan(other("watch", 71, DeviceKind.WATCH, connected = false, ageMin = 120), mode = mode, size = size).isEmpty)
             }
         }
     }
@@ -168,91 +168,5 @@ class WidgetSplitTest {
         // A stale case is not carried.
         val noCase = build(buds(l = 64, r = 58).copy(caseLevel = 41, caseSeenMs = now - 90 * min, partsAtMs = null, leftSeenMs = now, rightSeenMs = now), mode = EarbudsMode.COMBINED).single()
         assertEquals(null, noCase.case)
-    }
-
-    // ---- slot budget ------------------------------------------------------------------------------------------------
-
-    @Test fun slotsPerSize() {
-        assertEquals(1, WidgetSlots.slots(WidgetSizeClass.ONE))
-        assertEquals(1, WidgetSlots.slots(WidgetSizeClass.SMALL))
-        assertEquals(2, WidgetSlots.slots(WidgetSizeClass.PAIR))
-        assertEquals(4, WidgetSlots.slots(WidgetSizeClass.ROW))
-        assertEquals(2, WidgetSlots.slots(WidgetSizeClass.ROW, rowPills = 2))
-        assertEquals(1, WidgetSlots.slots(WidgetSizeClass.ROW, rowPills = 0))
-        assertEquals(4, WidgetSlots.slots(WidgetSizeClass.GRID))
-        assertEquals(4, WidgetSlots.slots(WidgetSizeClass.HERO))
-        assertEquals(4, WidgetSlots.slots(WidgetSizeClass.TALL))
-    }
-
-    private val field = arrayOf(phone(80), other("watch", 60, DeviceKind.WATCH), other("pad", 70))
-
-    @Test fun aSplitTrioTakesThreeSlotsAndFreesNothingForOthers() {
-        val tall = select(*field, buds(l = 40, r = 45, c = 50), mode = EarbudsMode.SPLIT, size = WidgetSizeClass.TALL)
-        assertEquals(listOf("phone", "buds", "buds", "buds"), tall.map { it.deviceId })
-        // Combined: one cell for the buds, so the watch fits as well.
-        val combined = select(*field, buds(l = 40, r = 45, c = 50), mode = EarbudsMode.COMBINED, size = WidgetSizeClass.TALL)
-        assertEquals(listOf("phone", "buds", "watch", "pad"), combined.map { it.deviceId })
-    }
-
-    @Test fun reportingPartsDecideTheSlotsTaken() {
-        fun ids(l: Int?, r: Int?, c: Int?) =
-            select(*field, buds(l = l, r = r, c = c), mode = EarbudsMode.SPLIT, size = WidgetSizeClass.TALL).map { it.deviceId }
-        assertEquals(listOf("phone", "buds", "buds", "buds"), ids(40, 45, 50)) // 3 parts: 1 + 3
-        assertEquals(listOf("phone", "buds", "buds", "watch"), ids(40, null, 50)) // 2 parts: the freed slot goes to the watch
-        assertEquals(listOf("phone", "buds", "watch", "pad"), ids(null, 45, null)) // 1 part (45, lowest): watch and pad fit
-        // 0 parts, link fresh: the single device cell (level 70, after the watch).
-        assertEquals(listOf("phone", "watch", "buds", "pad"), ids(null, null, null))
-    }
-
-    @Test fun aGroupThatDoesNotFitFallsBackToOneCombinedCell() {
-        val states = arrayOf(phone(80), buds(l = 40, r = 45, c = 50), other("watch", 60, DeviceKind.WATCH))
-        // 2x1 pair: phone, then the trio would need 3 of the 1 left: it falls back to the combined cell.
-        val pair = select(*states, mode = EarbudsMode.SPLIT, size = WidgetSizeClass.PAIR)
-        assertEquals(listOf("phone", "watch"), pair.map { it.deviceId }) // the pair prefers phone and watch
-        val noWatch = select(phone(80), buds(l = 40, r = 45, c = 50), mode = EarbudsMode.SPLIT, size = WidgetSizeClass.PAIR)
-        assertEquals(listOf(WidgetPart.WHOLE, WidgetPart.WHOLE), noWatch.map { it.part })
-        assertEquals(listOf("phone", "buds"), noWatch.map { it.deviceId })
-        // 1x1 and 2x1: one slot, so the trio is the one combined cell.
-        for (size in listOf(WidgetSizeClass.ONE, WidgetSizeClass.SMALL)) {
-            val one = select(buds(l = 40, r = 45, c = 50), mode = EarbudsMode.SPLIT, size = size)
-            assertEquals(listOf(WidgetPart.WHOLE), one.map { it.part })
-        }
-    }
-
-    @Test fun theFourByOneRowBudgetsByPillCount() {
-        val trio = buds(l = 40, r = 45, c = 50)
-        // 2 pills: a trio does not fit, a pair does.
-        assertEquals(listOf(WidgetPart.WHOLE), select(trio, mode = EarbudsMode.SPLIT, size = WidgetSizeClass.ROW, pills = 2).map { it.part })
-        assertEquals(
-            listOf(WidgetPart.LEFT, WidgetPart.RIGHT),
-            select(buds(l = 40, r = 45), mode = EarbudsMode.SPLIT, size = WidgetSizeClass.ROW, pills = 2).map { it.part },
-        )
-        // 3 pills: the trio fits exactly; 4 pills: room for one more device after it.
-        assertEquals(3, select(trio, other("pad", 70), mode = EarbudsMode.SPLIT, size = WidgetSizeClass.ROW, pills = 3).size)
-        assertEquals(
-            listOf("buds", "buds", "buds", "pad"),
-            select(trio, other("pad", 70), mode = EarbudsMode.SPLIT, size = WidgetSizeClass.ROW, pills = 4).map { it.deviceId },
-        )
-        // A later, smaller device fills room a trio could not use.
-        assertEquals(
-            listOf("pad", "buds"),
-            select(other("pad", 10), trio.copy(level = 40), mode = EarbudsMode.SPLIT, size = WidgetSizeClass.ROW, pills = 2).map { it.deviceId },
-        )
-    }
-
-    @Test fun combinedModeBudgetIsOneSlotPerRowAsBefore() {
-        val rows = select(*field, buds(l = 40, r = 45, c = 50), other("x", 90), other("y", 95), mode = EarbudsMode.COMBINED, size = WidgetSizeClass.GRID)
-        assertEquals(4, rows.size)
-        assertEquals("phone", rows.first().deviceId)
-    }
-
-    @Test fun staleAndNonReportingThingsAreNotCountedInTheBudget() {
-        // Right bud not reporting and a stale watch: phone + left + case + pad all fit in four slots.
-        val rows = select(
-            phone(80), buds(l = 40, c = 50), other("watch", 60, DeviceKind.WATCH, connected = false, ageMin = 90), other("pad", 70),
-            mode = EarbudsMode.SPLIT, size = WidgetSizeClass.TALL,
-        )
-        assertEquals(listOf("phone", "buds", "buds", "pad"), rows.map { it.deviceId })
-        assertEquals(listOf(WidgetPart.WHOLE, WidgetPart.LEFT, WidgetPart.CASE, WidgetPart.WHOLE), rows.map { it.part })
     }
 }

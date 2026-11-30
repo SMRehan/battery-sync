@@ -54,4 +54,14 @@ class FreshestReadingTest {
     @Test fun missingExtrasStayMissing() {
         assertNull(FreshestReading.merge(state(35, 100), state(34, 200)).temperatureC)
     }
+
+    @Test fun aWatchCurrentIsCarriedOnlyWhileItStillDescribesTheFreshReading() {
+        val dl = state(35, 100).copy(currentMa = -120)
+        val soon = state(34, 100 + 10 * 60_000L)
+        assertEquals(-120, FreshestReading.merge(dl, soon).currentMa)
+        val late = state(34, 100 + FreshestReading.CURRENT_CARRY_MS + 1)
+        assertNull(FreshestReading.merge(dl, late).currentMa)
+        // The fresh reading's own current always wins.
+        assertEquals(-50, FreshestReading.merge(dl, late.copy(currentMa = -50)).currentMa)
+    }
 }

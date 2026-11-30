@@ -11,6 +11,7 @@ import com.rehansyed.batterysync.data.SettingsStore
 import com.rehansyed.batterysync.data.loadDisplayUnits
 import com.rehansyed.batterysync.monitor.BatteryReader
 import com.rehansyed.batterysync.shared.BatteryState
+import com.rehansyed.batterysync.shared.DevicePriority
 import com.rehansyed.batterysync.shared.DisplayRules
 import com.rehansyed.batterysync.shared.DisplayUnits
 import com.rehansyed.batterysync.shared.EarbudsMode
@@ -59,6 +60,7 @@ object WidgetUpdater {
         WidgetKind.ROW to RowWidgetProvider::class.java,
         WidgetKind.GRID to GridWidgetProvider::class.java,
         WidgetKind.HERO to HeroWidgetProvider::class.java,
+        WidgetKind.WIDE to WideWidgetProvider::class.java,
         WidgetKind.TALL to TallWidgetProvider::class.java,
     )
 
@@ -132,10 +134,11 @@ object WidgetUpdater {
         }
         synchronized(lock) { trailing?.cancel(); trailing = null; lastDrawn = drawn }
         val config = WidgetConfig.of(ctx)
+        val signals = runCatching { PrioritySignals.load(ctx, states, now) }.getOrDefault(DevicePriority.Signals.NONE)
         for ((kind, _, ids) in targets) {
             for (id in ids) {
                 val width = manager.getAppWidgetOptions(id).getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0).takeIf { it > 0 }
-                val rv = runCatching { WidgetRenderer.render(ctx, kind, states, low, config.earbudsMode(id), width, now, units = units) }
+                val rv = runCatching { WidgetRenderer.render(ctx, kind, states, low, config.settings(id), width, now, units = units, signals = signals) }
                     .onFailure { Log.w(TAG, "render $kind failed", it) }.getOrNull() ?: continue
                 manager.updateAppWidget(id, rv)
             }

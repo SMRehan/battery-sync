@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Device-state glyph from the IStateGlyphs board: ic_bs_car + ! badge (58% of the glyph, bottom-end, knocked out to transparent). One path set, tinted as one; the same drawable is the ambient image. Generated geometry: board sicon() scaled by 0.87719 to fit 24 dp. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp"
+    android:viewportWidth="24" android:viewportHeight="24" android:tint="?android:attr/colorControlNormal">
+    <group>
+        <clip-path android:pathData="M-1,-1H25V25H-1ZM24,17.47368a6.10526,6.10526 0 1 0 -12.21053,0a6.10526,6.10526 0 1 0 12.21053,0z"/>
+        <group android:scaleX="0.02193" android:scaleY="0.02193">
+            <group android:translateY="960">
+            <path android:fillColor="@android:color/white" android:pathData="M240-200v20q0 25-17.5 42.5T180-120q-25 0-42.5-17.5T120-180v-286q0-7 1-14t3-13l75-213q8-24 29-39t47-15h410q26 0 47 15t29 39l75 213q2 6 3 13t1 14v286q0 25-17.5 42.5T780-120q-25 0-42.5-17.5T720-180v-20H240Zm-8-360h496l-42-120H274l-42 120Zm-32 80v200-200Zm100 160q25 0 42.5-17.5T360-380q0-25-17.5-42.5T300-440q-25 0-42.5 17.5T240-380q0 25 17.5 42.5T300-320Zm360 0q25 0 42.5-17.5T720-380q0-25-17.5-42.5T660-440q-25 0-42.5 17.5T600-380q0 25 17.5 42.5T660-320Zm-460 40h560v-200H200v200Z"/>
+            </group>
+        </group>
+    </group>
+    <group android:translateX="11.78947" android:translateY="11.36842" android:scaleX="0.50877" android:scaleY="0.50877">
+        <path android:fillColor="@android:color/white" android:fillType="evenOdd" android:pathData="M2.5 12a9.5 9.5 0 1 0 19 0a9.5 9.5 0 1 0-19 0zM10.8 7.8a1.2 1.2 0 0 1 2.4 0V12.7a1.2 1.2 0 0 1-2.4 0zM10.6 16.1a1.4 1.4 0 1 0 2.8 0a1.4 1.4 0 1 0-2.8 0z"/>
+    </group>
+</vector>

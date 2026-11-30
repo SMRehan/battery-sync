@@ -3,180 +3,275 @@ package com.rehansyed.batterysync.widget
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
 import android.os.Build
 import android.util.SizeF
+import android.util.TypedValue
 import android.view.View
 import android.widget.RemoteViews
 import com.rehansyed.batterysync.R
 import com.rehansyed.batterysync.shared.BatteryState
 import com.rehansyed.batterysync.shared.DeviceKind
+import com.rehansyed.batterysync.shared.DevicePriority
 import com.rehansyed.batterysync.shared.DisplayRules
 import com.rehansyed.batterysync.shared.DisplayRules.Family
 import com.rehansyed.batterysync.shared.DisplayUnits
-import com.rehansyed.batterysync.shared.EarbudsMode
-import com.rehansyed.batterysync.shared.WidgetSlots
+import com.rehansyed.batterysync.shared.WidgetCell
 import com.rehansyed.batterysync.shared.WidgetCurrent
 import com.rehansyed.batterysync.shared.WidgetCurrentRule
-import com.rehansyed.batterysync.shared.WidgetSizeClass
 import com.rehansyed.batterysync.shared.WidgetPart
+import com.rehansyed.batterysync.shared.WidgetPercentFit
+import com.rehansyed.batterysync.shared.WidgetPlaced
+import com.rehansyed.batterysync.shared.WidgetPlan
 import com.rehansyed.batterysync.shared.WidgetRow
+import com.rehansyed.batterysync.shared.GlyphPlacement
+import com.rehansyed.batterysync.shared.SourceGlyph
+import com.rehansyed.batterysync.shared.WidgetSecondLine
+import com.rehansyed.batterysync.shared.WidgetSourceFit
+import com.rehansyed.batterysync.shared.WidgetSettings
+import com.rehansyed.batterysync.shared.WidgetSizeClass
+import com.rehansyed.batterysync.shared.WidgetSlots
 import com.rehansyed.batterysync.shared.WidgetStatus
 import com.rehansyed.batterysync.ui.MainActivity
 
-/** The seven widget sizes. */
+/** The eight widget sizes. */
 internal enum class WidgetKind {
-    ONE, SMALL, PAIR, ROW, GRID, HERO, TALL;
+    ONE, SMALL, PAIR, ROW, GRID, HERO, TALL, WIDE;
 
-    /** The same size for the shared rules (which sizes draw the phone's current). */
+    /** The same size for the shared rules (slots, phone current). */
     val sizeClass: WidgetSizeClass get() = WidgetSizeClass.valueOf(name)
 }
 
-/** Extras a widget tap puts on the intent that opens [MainActivity]. */
+/** What a widget tap does, and the extras [MainActivity] reads from other taps. */
 object WidgetIntents {
     const val EXTRA_DEVICE_ID = "deviceId"
     const val EXTRA_DEVICE_NAME = "deviceName"
+
+    private const val REQUEST_OPEN_DEVICES = 0x5742
+
+    /** The extra that makes [MainActivity] open the Devices tab (the one the "update is out" notification uses). */
+    const val EXTRA_OPEN_DEVICES = MainActivity.EXTRA_OPEN_UPDATES
+
+    /** The intent every widget opens: the Devices tab. */
+    fun openDevicesIntent(ctx: Context): Intent = Intent(ctx, MainActivity::class.java)
+        .putExtra(EXTRA_OPEN_DEVICES, true)
+        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+
+    /** The widget's one tap target (slots are too small for 48dp targets): open the Devices tab. */
+    fun openDevices(ctx: Context): PendingIntent =
+        PendingIntent.getActivity(ctx, REQUEST_OPEN_DEVICES, openDevicesIntent(ctx), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
 }
 
 /**
- * Builds the RemoteViews for each widget size from [WidgetRow]s. Plain RemoteViews: a root layout
- * with fixed slots, each filled with a pill, a square or the hero tile (`addView`).
+ * Builds the RemoteViews for each widget size from a [WidgetPlan] (the shared slot allocator decides what is drawn).
+ * Plain RemoteViews: a root with rows of slot wrappers, each filled with a card (`addView`). The whole widget is one tap
+ * target (its root) and has one content description; the cells carry neither.
  */
 internal object WidgetRenderer {
-    /** Width each pill needs on the 4x1 row (HANDOVER.md §7: one pill per 110dp). */
-    private const val ROW_PILL_DP = 110
-
     /**
-     * Draws one widget. [states] are the devices allowed on widgets; [mode] is this widget's earbuds setting.
-     * What fits is chosen by [WidgetSlots.select] (a split trio takes up to three slots), and only what is
-     * being reported is drawn: with nothing left the widget shows its empty state.
+     * Draws one widget. [states] are the devices allowed on widgets; [settings] are this widget's own options (earbuds,
+     * phone, devices). What fits is chosen by [WidgetSlots.plan]; only what is being reported is drawn, and with nothing
+     * left the widget shows its empty state. [forceRowPills] draws the 4x1 row at that many slots (not responsive).
      */
     fun render(
         ctx: Context, kind: WidgetKind, states: List<BatteryState>, lowLevel: Int = DisplayRules.DEFAULT_LOW_LEVEL,
-        mode: EarbudsMode = EarbudsMode.COMBINED, widthDp: Int? = null, now: Long = System.currentTimeMillis(),
+        settings: WidgetSettings = WidgetSettings(), widthDp: Int? = null, now: Long = System.currentTimeMillis(),
         forceRowPills: Int? = null, units: DisplayUnits = DisplayUnits(),
+        signals: DevicePriority.Signals = DevicePriority.Signals.NONE,
     ): RemoteViews {
-        fun pick(pills: Int = 4) = WidgetSlots.select(states, now, lowLevel, mode, kind.sizeClass, pills)
-        val rows = pick()
-        if (rows.isEmpty()) return empty(ctx)
-        val palette = WidgetPalette(ctx)
-        val b = Binder(ctx, palette, now, units, kind.sizeClass)
-        return when (kind) {
-            WidgetKind.ONE -> row(ctx, 1) { rv -> rv.setViewPadding(R.id.widget_root, dp(ctx, 6), dp(ctx, 6), dp(ctx, 6), dp(ctx, 6)); put(rv, 0, b.square(rows.first(), label = false, maxScale = 1f, baseDp = 16f)) }
-            WidgetKind.SMALL -> row(ctx, 1) { rv -> put(rv, 0, b.pill(rows.first(), text = Text.NONE, icon = true)) }
-            WidgetKind.PAIR -> row(ctx, 2) { rv -> rows.forEachIndexed { i, r -> put(rv, i, b.square(r, label = false)) } }
-            WidgetKind.ROW -> rowWidget(ctx, b, { n -> pick(n) }, widthDp, forceRowPills)
-            WidgetKind.GRID -> RemoteViews(ctx.packageName, R.layout.widget_grid_root).also { rv ->
-                for (i in 0..3) {
-                    val r = rows.getOrNull(i)
-                    if (r == null) rv.setViewVisibility(slot(i), View.INVISIBLE) else put(rv, i, b.square(r, label = true))
-                }
-            }
-            WidgetKind.HERO -> RemoteViews(ctx.packageName, R.layout.widget_hero_root).also { rv ->
-                val tile = rows.firstOrNull { it.kind == DeviceKind.PHONE } ?: rows.first()
-                rv.addView(R.id.slot0, b.hero(tile))
-                val others = rows.filter { it !== tile }.take(3)
-                for (i in 0..2) {
-                    val r = others.getOrNull(i)
-                    if (r == null) rv.setViewVisibility(slot(i + 1), View.INVISIBLE) else put(rv, i + 1, b.pill(r, text = Text.NAME, icon = true))
-                }
-            }
-            WidgetKind.TALL -> RemoteViews(ctx.packageName, R.layout.widget_tall_root).also { rv ->
-                for (i in 0 until WidgetRowsLimit) {
-                    val r = rows.getOrNull(i)
-                    if (r == null) rv.setViewVisibility(slot(i), View.INVISIBLE) else put(rv, i, b.pill(r, text = Text.NAME_AND_LINE, icon = true))
-                }
-            }
-        }
+        val b = Binder(ctx, WidgetPalette(ctx), now, units, kind, widthDp)
+        fun plan(rowSlots: Int = WidgetSlots.MAX_ROW_SLOTS) = WidgetSlots.plan(states, now, lowLevel, kind.sizeClass, settings, rowSlots, signals)
+        if (kind == WidgetKind.ROW) return rowWidget(ctx, b, ::plan, widthDp, forceRowPills)
+        val plan = plan()
+        if (plan.isEmpty) return empty(ctx)
+        return if (kind == WidgetKind.HERO) hero(ctx, b, plan) else flow(ctx, b, plan)
     }
 
-    private const val WidgetRowsLimit = 4
-
-    /** 4x1: responsive on Android 12+ (one pill per 110dp of widget width), three pills otherwise. */
-    private fun rowWidget(ctx: Context, b: Binder, pick: (Int) -> List<WidgetRow>, widthDp: Int?, force: Int?): RemoteViews {
-        fun build(n: Int) = row(ctx, n) { rv ->
-            val showIcon = ctx.resources.configuration.fontScale < ICON_DROP_FONT_SCALE
-            pick(n).forEachIndexed { i, r -> put(rv, i, b.pill(r, text = Text.NONE, icon = showIcon)) }
-        }
+    /** 4x1: responsive on Android 12+ (a slot per 60dp of width, up to five), by the reported width before. */
+    private fun rowWidget(ctx: Context, b: Binder, plan: (Int) -> WidgetPlan, widthDp: Int?, force: Int?): RemoteViews {
+        fun build(n: Int): RemoteViews = plan(n).let { if (it.isEmpty) empty(ctx) else flow(ctx, b, it) }
         if (force != null) return build(force)
         if (Build.VERSION.SDK_INT >= 31) {
-            val sizes = (1..4).associate { n -> SizeF((ROW_PILL_DP * n + 10).toFloat(), 40f) to build(n) }
+            val sizes = (1..WidgetSlots.MAX_ROW_SLOTS).associate { n -> SizeF(WidgetSlots.rowWidthDp(n).toFloat(), 40f) to build(n) }
             return RemoteViews(sizes)
         }
-        val n = (((widthDp ?: (ROW_PILL_DP * 3 + 10)) - 10) / ROW_PILL_DP).coerceIn(1, 4)
-        return build(n)
+        return build(WidgetSlots.rowSlotsFor(widthDp ?: WidgetSlots.rowWidthDp(WidgetSlots.MAX_ROW_SLOTS)))
     }
 
-    /** A horizontal root with [n] visible slots. */
-    private fun row(ctx: Context, n: Int, fill: (RemoteViews) -> Unit): RemoteViews =
-        RemoteViews(ctx.packageName, R.layout.widget_row_root).also(fill)
+    /** Every size but the hero: the plan's rows of cells in the flow root. */
+    private fun flow(ctx: Context, b: Binder, plan: WidgetPlan): RemoteViews {
+        val rv = RemoteViews(ctx.packageName, R.layout.widget_flow_root)
+        val twoColumns = plan.columns == 2 && (b.kind == WidgetKind.GRID || b.kind == WidgetKind.WIDE)
+        for (row in plan.rows) {
+            val rowRv = RemoteViews(ctx.packageName, R.layout.widget_flow_row)
+            for (placed in row) {
+                val slot = RemoteViews(ctx.packageName, if (placed.span >= 2) R.layout.widget_slot_2 else R.layout.widget_slot_1)
+                slot.addView(R.id.slot_body, b.cell(placed))
+                rowRv.addView(R.id.flow_row, slot)
+            }
+            // A lone card in a two-column row keeps half the width.
+            if (twoColumns && row.sumOf { it.span } < 2) rowRv.addView(R.id.flow_row, RemoteViews(ctx.packageName, R.layout.widget_slot_gap))
+            rv.addView(R.id.widget_rows, rowRv)
+        }
+        return finish(ctx, rv, plan, b)
+    }
 
-    private fun put(rv: RemoteViews, index: Int, child: RemoteViews) {
-        rv.setViewVisibility(slot(index), View.VISIBLE)
-        rv.addView(slot(index), child)
+    /** 4x2 hero: the first cell as the big tile, up to three pills beside it. */
+    private fun hero(ctx: Context, b: Binder, plan: WidgetPlan): RemoteViews {
+        val cells = plan.cells
+        val tile = (cells.first() as? WidgetCell.Single)?.row ?: return empty(ctx)
+        val rv = RemoteViews(ctx.packageName, R.layout.widget_hero_root)
+        rv.addView(R.id.slot0, b.hero(tile))
+        for (i in 0..2) {
+            val cell = cells.getOrNull(i + 1)
+            if (cell == null) rv.setViewVisibility(slot(i + 1), View.INVISIBLE) else {
+                rv.setViewVisibility(slot(i + 1), View.VISIBLE)
+                rv.addView(slot(i + 1), b.cell(WidgetPlaced(cell, 1)))
+            }
+        }
+        return finish(ctx, rv, plan, b)
+    }
+
+    /** The widget is one tap target (opens Devices) with one content description naming everything it shows. */
+    private fun finish(ctx: Context, rv: RemoteViews, plan: WidgetPlan, b: Binder): RemoteViews {
+        rv.setContentDescription(R.id.widget_root, WidgetText.widgetDescription(ctx, plan, b.now, b.units) { row -> b.currentFor(row)?.text })
+        rv.setOnClickPendingIntent(R.id.widget_root, WidgetIntents.openDevices(ctx))
+        return rv
     }
 
     private fun slot(i: Int) = when (i) { 0 -> R.id.slot0; 1 -> R.id.slot1; 2 -> R.id.slot2; else -> R.id.slot3 }
 
-    private fun dp(ctx: Context, v: Int) = (v * ctx.resources.displayMetrics.density).toInt()
-
     private fun empty(ctx: Context): RemoteViews = RemoteViews(ctx.packageName, R.layout.widget_empty).also {
-        val open = PendingIntent.getActivity(
-            ctx, 0, Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
-        it.setOnClickPendingIntent(R.id.widget_root, open)
+        it.setOnClickPendingIntent(R.id.widget_root, WidgetIntents.openDevices(ctx))
     }
 
-    /** From this font scale the icon on a row pill drops so the percentage keeps its room. */
+    /** From this font scale the alias on a card, or the icon on a stacked card, drops so the percentage keeps its room. */
     private const val ICON_DROP_FONT_SCALE = WidgetCurrentRule.LABELS_DROP_FONT_SCALE
 
-    private enum class Text { NONE, NAME, NAME_AND_LINE }
+    /** A 2x2 card is about this wide at 2 columns; the alias is drawn only when a card is at least this wide. */
+    private const val ALIAS_MIN_CARD_DP = 120
 
-    private class Binder(val ctx: Context, val palette: WidgetPalette, val now: Long, val units: DisplayUnits, val size: WidgetSizeClass) {
-        private val bigText = ctx.resources.configuration.fontScale >= ICON_DROP_FONT_SCALE
-        private val currentFits = WidgetCurrentRule.shows(size, ctx.resources.configuration.fontScale)
+    /** The 2x2's width when the provider did not report one (the emulator's 184dp grid), dp. */
+    private const val GRID_DEFAULT_WIDTH_DP = 184
 
-        fun pill(row: WidgetRow, text: Text, icon: Boolean): RemoteViews {
+    private class Binder(val ctx: Context, val palette: WidgetPalette, val now: Long, val units: DisplayUnits, val kind: WidgetKind, val widthDp: Int?) {
+        private val fontScale = ctx.resources.configuration.fontScale
+        private val bigText = fontScale >= ICON_DROP_FONT_SCALE
+        private val currentFits = WidgetCurrentRule.shows(kind.sizeClass, fontScale)
+
+        /** The phone's current when this widget draws one: its size has room, the text is not too large, and the reading is live. */
+        fun currentFor(row: WidgetRow) = if (currentFits) WidgetCurrent.of(row, units) else null
+
+        fun cell(p: WidgetPlaced): RemoteViews = when (val c = p.cell) {
+            is WidgetCell.Single -> single(c.row, p.span, c.rank)
+            is WidgetCell.Split -> split(c)
+            is WidgetCell.More -> more(c)
+        }
+
+        private fun single(row: WidgetRow, span: Int, rank: DevicePriority.Rank): RemoteViews = when (kind) {
+            WidgetKind.ONE -> square(row, label = false, maxScale = 1f, baseDp = 16f)
+            WidgetKind.PAIR -> square(row, label = false)
+            WidgetKind.SMALL, WidgetKind.ROW -> stack(row)
+            WidgetKind.GRID -> if (currentFor(row) != null) twoLine(row, span) else card(row, showName = aliasFits(), span = span, rank = rank)
+            WidgetKind.WIDE, WidgetKind.TALL, WidgetKind.HERO -> card(row, showName = true, rank = rank)
+        }
+
+        /** The 2x2 draws an alias only when a card is wide enough (about 120dp; two columns, 12dp padding, 4dp gaps). */
+        private fun aliasFits(): Boolean = widthDp != null && (widthDp - 12) / 2 - 4 >= ALIAS_MIN_CARD_DP
+
+        /** Width of a 2x2 card of [span] slots, dp (12 padding, two columns, 4 gaps); a default when the width is unknown. */
+        private fun gridCardDp(span: Int): Float {
+            val w = (widthDp ?: GRID_DEFAULT_WIDTH_DP) - 12
+            return (if (span >= 2) w - 4 else w / 2 - 4).toFloat()
+        }
+
+        /**
+         * Keeps the "%" on a 2x2 card ([WidgetPercentFit]): the text shrinks, then the icon goes, so "100%" is never cut to "100".
+         * [paddingDp] and [iconDp] are the layout's own horizontal padding and icon frame.
+         */
+        private fun fitPercent(rv: RemoteViews, row: WidgetRow, span: Int, paddingDp: Float, iconDp: Float) {
+            if (kind != WidgetKind.GRID) return
+            val room = gridCardDp(span) - paddingDp - iconDp
+            val fit = WidgetPercentFit.fit(row.level, room, iconDp, fontScale)
+            if (fit.sizeSp != WidgetPercentFit.NORMAL_SP) rv.setTextViewTextSize(R.id.wp_pct, TypedValue.COMPLEX_UNIT_SP, fit.sizeSp)
+            if (fit.dropIcon) rv.setViewVisibility(R.id.wp_icon_frame, View.GONE)
+        }
+
+        /**
+         * Icon · alias · percentage (alias only when [showName]). On the cards with a second line (4x2, 2x3, the hero's pills) the line says why
+         * the device is here ([WidgetSecondLine]) with the data-path glyph leading it; on the 2x2 the glyph sits in the top-end corner.
+         */
+        fun card(row: WidgetRow, showName: Boolean, span: Int = 1, rank: DevicePriority.Rank = DevicePriority.Rank.CONNECTED): RemoteViews {
             val rv = RemoteViews(ctx.packageName, R.layout.widget_pill)
-            bindCommon(rv, row)
+            val leads = WidgetSourceFit.placement(kind.sizeClass) == GlyphPlacement.LEADS_LINE
+            bindCommon(rv, row, withCurrent = !leads)
             rv.setTextViewText(R.id.wp_pct, "${row.level}%")
-            if (!icon) rv.setViewVisibility(R.id.wp_icon_frame, View.GONE)
-            if (text == Text.NAME_AND_LINE) {
-                // Four rows in 2x3: keep room for the name when the font is large.
-                val scale = ctx.resources.configuration.fontScale.coerceAtMost(1.2f)
-                rv.setTextViewTextSize(R.id.wp_pct, android.util.TypedValue.COMPLEX_UNIT_DIP, 16f * scale)
-                rv.setTextViewTextSize(R.id.wp_name, android.util.TypedValue.COMPLEX_UNIT_DIP, 14f * scale)
-            }
-            if (text != Text.NONE) {
+            val content = palette.roles(row.family).content
+            palette.set(rv, R.id.wp_pct, "setTextColor", content)
+            // At the largest text size the alias and the line go and the percentage stays.
+            val nameShown = showName && !bigText
+            if (!nameShown) fitPercent(rv, row, span, paddingDp = 22f, iconDp = 28f)
+            if (!leads) cornerGlyph(rv, row, cardRoomDp(span, paddingDp = 22f, iconDp = 28f))
+            if (nameShown) {
                 rv.setViewVisibility(R.id.wp_text, View.VISIBLE)
                 rv.setTextViewText(R.id.wp_name, row.name)
-                palette.set(rv, R.id.wp_name, "setTextColor", palette.roles(row.family).content)
-                if (text == Text.NAME_AND_LINE && !bigText) {
-                    rv.setTextViewText(R.id.wp_line, WidgetText.line(ctx, row, now))
-                    palette.set(rv, R.id.wp_line, "setTextColor", palette.roles(row.family).content)
-                } else rv.setViewVisibility(R.id.wp_line, View.GONE)
-                // At the largest text size the hero's short name goes and the percentage stays.
-                if (bigText && text == Text.NAME) rv.setViewVisibility(R.id.wp_text, View.GONE)
+                palette.set(rv, R.id.wp_name, "setTextColor", content)
+                if (leads) secondLine(rv, row, rank, content)
             }
+            return rv
+        }
+
+        /** The card's second line: the reason (or the cell's own status when it has none), the source glyph leading it. */
+        private fun secondLine(rv: RemoteViews, row: WidgetRow, rank: DevicePriority.Rank, content: WidgetPalette.Role) {
+            rv.setViewVisibility(R.id.wp_line_row, View.VISIBLE)
+            rv.setTextViewText(R.id.wp_line, WidgetText.secondLine(ctx, row, rank, units, now))
+            palette.set(rv, R.id.wp_line, "setTextColor", content)
+            val glyph = SourceGlyph.of(row.source) ?: return
+            rv.setViewVisibility(R.id.wp_line_src, View.VISIBLE)
+            rv.setImageViewResource(R.id.wp_line_src, sourceRes(glyph))
+            palette.set(rv, R.id.wp_line_src, "setColorFilter", content)
+        }
+
+        /** Icon over percentage, no name (4x1 row, 2x1 small). */
+        fun stack(row: WidgetRow): RemoteViews {
+            val rv = RemoteViews(ctx.packageName, R.layout.widget_cell_stack)
+            bindCommon(rv, row)
+            rv.setTextViewText(R.id.wp_pct, "${row.level}%")
+            palette.set(rv, R.id.wp_pct, "setTextColor", palette.roles(row.family).content)
+            // At the largest text size the glyph goes first, then the icon, so the percentage keeps its room.
+            cornerGlyph(rv, row, if (bigText) -1f else null)
+            if (bigText) rv.setViewVisibility(R.id.wp_icon_frame, View.GONE)
+            return rv
+        }
+
+        /** The phone on the 2x2: icon and percentage on top, the current underneath. */
+        fun twoLine(row: WidgetRow, span: Int = 1): RemoteViews {
+            val rv = RemoteViews(ctx.packageName, R.layout.widget_cell_two)
+            bindCommon(rv, row)
+            fitPercent(rv, row, span, paddingDp = 20f, iconDp = 26f)
+            cornerGlyph(rv, row, cardRoomDp(span, paddingDp = 20f, iconDp = 26f))
+            rv.setTextViewText(R.id.wp_pct, "${row.level}%")
             palette.set(rv, R.id.wp_pct, "setTextColor", palette.roles(row.family).content)
             return rv
         }
 
+        /** The 1x1 and the pair: a filled square with the icon and a large percentage. */
         fun square(row: WidgetRow, label: Boolean, maxScale: Float = 1.3f, baseDp: Float = 20f): RemoteViews {
             val rv = RemoteViews(ctx.packageName, R.layout.widget_square)
             bindCommon(rv, row)
             // Squares are small: the percentage grows with the font size, but not past 1.3x.
-            rv.setTextViewTextSize(R.id.wp_pct, android.util.TypedValue.COMPLEX_UNIT_DIP, baseDp * ctx.resources.configuration.fontScale.coerceAtMost(maxScale))
+            rv.setTextViewTextSize(R.id.wp_pct, TypedValue.COMPLEX_UNIT_DIP, baseDp * fontScale.coerceAtMost(maxScale))
             rv.setTextViewText(R.id.wp_pct, "${row.level}%")
             palette.set(rv, R.id.wp_pct, "setTextColor", palette.roles(row.family).content)
             if (label && !bigText) {
                 rv.setTextViewText(R.id.wp_name, WidgetText.typeLabel(ctx, row))
                 palette.set(rv, R.id.wp_name, "setTextColor", palette.roles(row.family).content)
             } else rv.setViewVisibility(R.id.wp_name, View.GONE)
+            // The top row has room beside the icon unless the text is at its largest.
+            sourceGlyph(rv, row, if (bigText) -1f else null)
             return rv
         }
 
+        /** The 4x2 hero's phone tile: alias, percentage, status line, and the current on the top line (12sp). */
         fun hero(row: WidgetRow): RemoteViews {
             val rv = RemoteViews(ctx.packageName, R.layout.widget_hero_tile)
             bindCommon(rv, row)
@@ -184,54 +279,121 @@ internal object WidgetRenderer {
             rv.setTextViewText(R.id.wp_pct, "${row.level}%")
             rv.setTextViewText(R.id.wp_name, row.name)
             rv.setTextViewText(R.id.wp_line, WidgetText.status(ctx, row, now))
+            sourceGlyph(rv, row, null)
             palette.set(rv, R.id.wp_pct, "setTextColor", c)
             palette.set(rv, R.id.wp_name, "setTextColor", c)
             palette.set(rv, R.id.wp_line, "setTextColor", c)
             return rv
         }
 
-        /** Fill, track, icon, badge, tap target and the single content description. */
-        private fun bindCommon(rv: RemoteViews, row: WidgetRow) {
+        /** Split earbuds: the buds icon (not in the 4x1 row, 2x1 or at the largest text) and an L · C · R mini-cell per reporting part. */
+        fun split(c: WidgetCell.Split): RemoteViews {
+            val rv = RemoteViews(ctx.packageName, R.layout.widget_cell_split)
+            if (kind == WidgetKind.ROW || kind == WidgetKind.SMALL || bigText) rv.setViewVisibility(R.id.wp_icon, View.GONE) else {
+                rv.setImageViewResource(R.id.wp_icon, R.drawable.ic_bs_buds)
+                palette.set(rv, R.id.wp_icon, "setColorFilter", palette.onBackground)
+            }
+            // The room one part has for its percentage: the slot (the full width, 8 padding) less the icon (28 + 8 margins, when shown), shared by the parts, less 2 margins and 4 padding.
+            val iconShown = !(kind == WidgetKind.ROW || kind == WidgetKind.SMALL || bigText)
+            val room = (gridCardDp(2) - 8f - (if (iconShown) 36f else 0f)) / c.parts.size.coerceAtLeast(1) - 6f
+            c.parts.forEach { rv.addView(R.id.wp_minis, mini(it, if (kind == WidgetKind.GRID || kind == WidgetKind.TALL) room else null)) }
+            return rv
+        }
+
+        /** One part of the split slot: its own fill and charging stripes, label and bolt on top, percentage under. */
+        private fun mini(row: WidgetRow, roomDp: Float?): RemoteViews {
+            val rv = RemoteViews(ctx.packageName, R.layout.widget_mini)
+            val roles = palette.roles(row.family)
+            rv.setInt(R.id.wm_root, "setBackgroundResource", trackRes(row.family))
+            rv.setImageViewResource(R.id.wm_fill, fillRes(row.family, row.stripes))
+            rv.setInt(R.id.wm_fill, "setImageLevel", row.level.coerceIn(0, 100) * 100)
+            val scale = fontScale.coerceAtMost(1.3f)
+            rv.setTextViewText(R.id.wm_label, ctx.getString(when (row.part) {
+                WidgetPart.LEFT -> R.string.widget_mini_left
+                WidgetPart.RIGHT -> R.string.widget_mini_right
+                else -> R.string.widget_mini_case
+            }))
+            rv.setTextViewTextSize(R.id.wm_label, TypedValue.COMPLEX_UNIT_DIP, 11f * scale)
+            rv.setTextViewText(R.id.wm_pct, "${row.level}%")
+            // A narrow part (three parts on a 2x2 or a tall widget) shrinks the text so "100%" keeps its sign.
+            val pctSp = if (roomDp == null) 13f else WidgetPercentFit.fit(row.level, roomDp, 0f, scale, normalSp = 13f).sizeSp
+            rv.setTextViewTextSize(R.id.wm_pct, TypedValue.COMPLEX_UNIT_DIP, pctSp * scale)
+            palette.set(rv, R.id.wm_label, "setTextColor", roles.content)
+            palette.set(rv, R.id.wm_pct, "setTextColor", roles.content)
+            if (row.status == WidgetStatus.CHARGING) {
+                rv.setViewVisibility(R.id.wm_bolt, View.VISIBLE)
+                // The bolt while charging, the plug mark when this part is full on the charger.
+                com.rehansyed.batterysync.shared.StateBadges.of(row)?.let { rv.setImageViewResource(R.id.wm_bolt, com.rehansyed.batterysync.ui.badgeRes(it)) }
+                palette.set(rv, R.id.wm_bolt, "setColorFilter", roles.content)
+            }
+            return rv
+        }
+
+        /** The neutral "+N" slot; what it hides is in the widget's content description. */
+        fun more(c: WidgetCell.More): RemoteViews {
+            val rv = RemoteViews(ctx.packageName, R.layout.widget_cell_more)
+            rv.setTextViewText(R.id.wp_more, "+${c.count}")
+            palette.set(rv, R.id.wp_more, "setTextColor", palette.onBackground)
+            return rv
+        }
+
+        /**
+         * The room [WidgetSourceFit] measures for a card of [span] slots on this widget: its width less padding and icon (what is left for the text),
+         * or null when the card is wide and measured by nothing (the glyph is then drawn).
+         */
+        private fun cardRoomDp(span: Int, paddingDp: Float, iconDp: Float): Float? = when (kind) {
+            WidgetKind.GRID, WidgetKind.WIDE -> gridCardDp(span) - paddingDp - iconDp
+            WidgetKind.TALL -> (widthDp ?: 0).takeIf { it > 0 }?.let { it - 12f - paddingDp - iconDp }
+            else -> null
+        }
+
+        /**
+         * The data-path glyph in the top-end corner ([GlyphPlacement.TOP_END]: 4x1, 2x2, small cells), 11dp, dropped by [WidgetSourceFit] before the
+         * percentage shrinks or the icon goes. [roomDp] is the room for the text (null: not measured, drawn; negative: never drawn).
+         */
+        private fun cornerGlyph(rv: RemoteViews, row: WidgetRow, roomDp: Float?) {
+            if (roomDp != null && roomDp < 0f) return
+            if (!WidgetSourceFit.showsInCorner(row.source, row.level, roomDp, fontScale)) return
+            val glyph = SourceGlyph.of(row.source) ?: return
+            rv.setViewVisibility(R.id.wp_corner, View.VISIBLE)
+            rv.setImageViewResource(R.id.wp_corner, sourceRes(glyph))
+            palette.set(rv, R.id.wp_corner, "setColorFilter", palette.roles(row.family).content)
+        }
+
+        /** The glyph inline in a square's or the hero tile's top row, after the icon (11dp); [roomDp] as for [cornerGlyph]. */
+        private fun sourceGlyph(rv: RemoteViews, row: WidgetRow, roomDp: Float?) {
+            if (roomDp != null && roomDp < 0f) return
+            if (!WidgetSourceFit.shows(row.source, row.level, roomDp, fontScale)) return
+            val glyph = SourceGlyph.of(row.source) ?: return
+            rv.setViewVisibility(R.id.wp_source, View.VISIBLE)
+            rv.setImageViewResource(R.id.wp_source, sourceRes(glyph))
+            palette.set(rv, R.id.wp_source, "setColorFilter", palette.roles(row.family).content)
+        }
+
+        /** Fill, track, icon, badge and the phone's current (on sizes that draw it). No tap target and no description here: the widget has one of each. */
+        private fun bindCommon(rv: RemoteViews, row: WidgetRow, withCurrent: Boolean = true) {
             val roles = palette.roles(row.family)
             rv.setInt(R.id.wp_root, "setBackgroundResource", trackRes(row.family))
             rv.setImageViewResource(R.id.wp_fill, fillRes(row.family, row.stripes))
             rv.setInt(R.id.wp_fill, "setImageLevel", row.level.coerceIn(0, 100) * 100)
             rv.setImageViewResource(R.id.wp_icon, iconRes(row))
             palette.set(rv, R.id.wp_icon, "setColorFilter", roles.content)
-            val glyph = when (row.status) {
-                WidgetStatus.CHARGING -> R.drawable.ic_bs_bolt
-                WidgetStatus.LOW -> R.drawable.ic_bs_low
-                WidgetStatus.NOT_CONNECTED, WidgetStatus.NEARBY -> R.drawable.ic_bs_unlinked
-                WidgetStatus.IN_CASE -> R.drawable.ic_bs_case
-                WidgetStatus.NONE -> null
-            }
+            // One decision (StateBadges): BOLT while charging, the plug mark when full on the charger.
+            val glyph = com.rehansyed.batterysync.shared.StateBadges.of(row)?.let { com.rehansyed.batterysync.ui.badgeRes(it) }
             if (glyph != null) {
                 rv.setViewVisibility(R.id.wp_badge, View.VISIBLE)
                 rv.setImageViewResource(R.id.wp_badge_glyph, glyph)
                 palette.set(rv, R.id.wp_badge_bg, "setColorFilter", roles.statusBg)
                 palette.set(rv, R.id.wp_badge_glyph, "setColorFilter", roles.statusGlyph)
             }
-            val current = if (currentFits) WidgetCurrent.of(row, units) else null
+            val current = if (withCurrent) currentFor(row) else null
             if (current != null) {
                 rv.setViewVisibility(R.id.wp_current, View.VISIBLE)
                 rv.setTextViewText(R.id.wp_cur_text, current.text)
-                rv.setImageViewResource(R.id.wp_cur_icon, if (current.charging) R.drawable.ic_bs_bolt else R.drawable.ic_bs_down)
+                rv.setImageViewResource(R.id.wp_cur_icon, com.rehansyed.batterysync.shared.StateBadges.currentGlyph(current.charging, row.full)?.let { com.rehansyed.batterysync.ui.badgeRes(it) } ?: R.drawable.ic_bs_trend)
                 palette.set(rv, R.id.wp_cur_text, "setTextColor", roles.content)
                 palette.set(rv, R.id.wp_cur_icon, "setColorFilter", roles.content)
             }
-            val description = WidgetText.description(ctx, row, now)
-            rv.setContentDescription(R.id.wp_root, if (current != null) "$description, ${current.text}" else description)
-            rv.setOnClickPendingIntent(R.id.wp_root, open(row))
-        }
-
-        private fun open(row: WidgetRow): PendingIntent {
-            val intent = Intent(ctx, MainActivity::class.java)
-                .setAction(Intent.ACTION_VIEW)
-                .setData(Uri.parse("battery-sync://device/" + Uri.encode(row.deviceId)))
-                .putExtra(WidgetIntents.EXTRA_DEVICE_ID, row.deviceId)
-                .putExtra(WidgetIntents.EXTRA_DEVICE_NAME, row.name)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-            return PendingIntent.getActivity(ctx, 0, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         }
     }
 
@@ -248,6 +410,16 @@ internal object WidgetRenderer {
         Family.ACCESSORY -> if (charging) R.drawable.widget_fill_accessory_chg else R.drawable.widget_fill_accessory
         Family.LOW -> if (charging) R.drawable.widget_fill_low_chg else R.drawable.widget_fill_low
         Family.STALE -> if (charging) R.drawable.widget_fill_stale_chg else R.drawable.widget_fill_stale
+    }
+
+    /** The drawable of a data-path glyph (`ic_src_<key>`). */
+    internal fun sourceRes(g: SourceGlyph): Int = when (g) {
+        SourceGlyph.SYNC -> R.drawable.ic_src_sync
+        SourceGlyph.BLUETOOTH -> R.drawable.ic_src_bluetooth
+        SourceGlyph.LAPTOP -> R.drawable.ic_src_laptop
+        SourceGlyph.DESKTOP -> R.drawable.ic_src_desktop
+        SourceGlyph.HOME -> R.drawable.ic_src_home
+        SourceGlyph.PHONE -> R.drawable.ic_src_phone
     }
 
     private fun iconRes(row: WidgetRow): Int = when {
@@ -352,6 +524,60 @@ internal object WidgetText {
         else -> ctx.getString(R.string.widget_line_connected)
     }
 
-    /** One description per pill: "Pixel Buds, 58%, Left 64% · Right 58% · Case 41%". */
-    fun description(ctx: Context, row: WidgetRow, now: Long): String = "${row.name}, ${row.level}%, ${line(ctx, row, now)}"
+    /**
+     * The second line of a 4x2 / 2x3 card: why the device is on the widget ([WidgetSecondLine]: "Full · unplug", "Low · ~1 h 45 min",
+     * "≈ −9 %/h · fast", the rate), else the cell's own status ([line]: "Connected", "In case · 4 min ago", "Until 23:40").
+     */
+    fun secondLine(ctx: Context, row: WidgetRow, rank: com.rehansyed.batterysync.shared.DevicePriority.Rank, units: DisplayUnits, now: Long): String =
+        WidgetSecondLine.of(row, rank, units, now).text ?: line(ctx, row, now)
+
+    /** The left, right and case levels of a merged earbuds row ("Left 64% · Right 58% · Case 41%"), null for any other row. */
+    private fun budsParts(ctx: Context, row: WidgetRow): String? =
+        if (row.left != null && row.right != null && row.part == WidgetPart.WHOLE) listOfNotNull(
+            "${ctx.getString(R.string.widget_left)} ${row.left}%",
+            "${ctx.getString(R.string.widget_right)} ${row.right}%",
+            row.case?.let { "${ctx.getString(R.string.widget_case)} $it%" },
+        ).joinToString(" · ") else null
+
+    /** One description per card: "SMR's Watch 100%, full, unplug, via watch app" (name, level, the reason, the data path; earbuds add their parts). */
+    fun description(
+        ctx: Context, row: WidgetRow, now: Long, rank: com.rehansyed.batterysync.shared.DevicePriority.Rank = com.rehansyed.batterysync.shared.DevicePriority.Rank.CONNECTED,
+        units: DisplayUnits = DisplayUnits(),
+    ): String {
+        val reason = WidgetSecondLine.of(row, rank, units, now).text
+        val text = if (reason == null) line(ctx, row, now) else listOfNotNull(reason, budsParts(ctx, row)).joinToString(" · ")
+        return WidgetSecondLine.description(row.name, row.level, text, WidgetSecondLine.sourceLabel(row.source))
+    }
+
+    /** A split earbuds slot: "Buds: Left 64%, Case 41% charging, Right 58%". */
+    fun splitDescription(ctx: Context, cell: WidgetCell.Split): String =
+        cell.name + (cell.parts.firstOrNull()?.source?.label?.let { " ($it)" } ?: "") + ": " + cell.parts.joinToString(", ") { r ->
+            "${typeLabelShort(ctx, r)} ${r.level}%" + when {
+                r.status != WidgetStatus.CHARGING -> ""
+                r.full -> " " + ctx.getString(R.string.widget_line_charged).lowercase()
+                else -> " " + ctx.getString(R.string.widget_line_charging).lowercase()
+            }
+        }
+
+    private fun typeLabelShort(ctx: Context, row: WidgetRow): String = ctx.getString(
+        when (row.part) { WidgetPart.LEFT -> R.string.widget_left; WidgetPart.RIGHT -> R.string.widget_right; else -> R.string.widget_case },
+    )
+
+    /**
+     * The one content description of a widget: every card it shows, then what "+N" hides, then what a tap does.
+     * [current] gives the phone's current text when this widget draws it.
+     */
+    fun widgetDescription(ctx: Context, plan: WidgetPlan, now: Long, units: DisplayUnits = DisplayUnits(), current: (WidgetRow) -> String?): String {
+        val parts = plan.cells.map { cell ->
+            when (cell) {
+                is WidgetCell.Single -> description(ctx, cell.row, now, cell.rank, units).let { d ->
+                    // The current is spoken once: the reason line may already carry it as its rate.
+                    d + (current(cell.row)?.takeIf { !d.contains(it) }?.let { ", $it" } ?: "")
+                }
+                is WidgetCell.Split -> splitDescription(ctx, cell)
+                is WidgetCell.More -> ctx.getString(R.string.widget_more_desc, cell.hidden.joinToString(", ") { "${it.name} ${it.level}%" })
+            }
+        }
+        return ctx.getString(R.string.widget_root_desc, parts.joinToString("; "))
+    }
 }

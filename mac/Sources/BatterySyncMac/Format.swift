@@ -21,4 +21,29 @@ enum Format {
         guard six.count == 6 else { return six }
         return String(six.prefix(3)) + " " + String(six.suffix(3))
     }
+
+    /// "Keeps 4,213 readings since 1 Nov · the phone has them all" (or "· 120 waiting for the phone").
+    static func history(count: Int, oldestMs: Int64?, waiting: Int, paired: Bool) -> String {
+        guard count > 0 else { return "No readings kept yet." }
+        let n = NumberFormatter.localizedString(from: NSNumber(value: count), number: .decimal)
+        var s = "Keeps \(n) \(count == 1 ? "reading" : "readings")"
+        if let o = oldestMs { s += " since \(day(o))" }
+        guard paired else { return s + " · sent when a phone pairs" }
+        return s + (waiting == 0 ? " · the phone has them all" : " · \(waiting) waiting for the phone")
+    }
+
+    static func day(_ ms: Int64) -> String {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_GB")
+        f.setLocalizedDateFormatFromTemplate("d MMM")
+        return f.string(from: Date(timeIntervalSince1970: Double(ms) / 1000))
+    }
+
+    /// "30 Nov 14:05" on the 24-hour clock.
+    static func stamp(_ ms: Int64) -> String {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_GB")
+        f.dateFormat = "d MMM yyyy HH:mm"
+        return f.string(from: Date(timeIntervalSince1970: Double(ms) / 1000))
+    }
 }

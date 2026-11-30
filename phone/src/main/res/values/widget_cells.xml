@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Neutral cells on a widget: the earbuds slot behind its three mini-cells and the "+N" slot. -->
+<resources>
+    <color name="widget_cell_neutral">#FFDDE3C8</color>
+</resources>

@@ -97,6 +97,11 @@ data class LevelChartLayout(
     val gridLabels: Boolean = true,
     val xTicks: Boolean = true,
     val valueLabels: Boolean = true,
+    /**
+     * Also draw the screen-on periods as a thin band along the plot floor. Off for every chart (the History page and the
+     * notification): screen-on is shown only in the labelled "Screen" strip under the axis ([LevelChartSpec.showScreenStrip]).
+     */
+    val plotScreenBand: Boolean = false,
 ) {
     companion object {
         val HISTORY = LevelChartLayout()
@@ -210,7 +215,10 @@ fun DrawScope.drawLevelChart(spec: LevelChartSpec, colors: LevelChartColors, mea
         }
     }
 
-    // Screen-on periods are drawn only in the labelled "Screen" strip under the axis, never on the plot floor.
+    // Screen-on periods are drawn in the labelled "Screen" strip under the axis; a band on the plot floor only when the layout asks for it.
+    if (lay.plotScreenBand) HistoryChartMath.stripRects(spec.screenOn, startMs, endMs, left, pw, 4.dp.toPx()).forEach { r ->
+        drawRect(colors.screen.copy(alpha = 0.55f), Offset(r.x, floor - 3.dp.toPx()), Size(r.width, 3.dp.toPx()))
+    }
     val obstacles = mutableListOf<LabelBox>()
 
     // Level line. A gap longer than holeMs is not a hole: with the same level and charge state at both ends it continues as a

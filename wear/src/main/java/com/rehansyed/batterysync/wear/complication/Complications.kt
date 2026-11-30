@@ -22,6 +22,7 @@ import androidx.wear.watchface.complications.data.TimeDifferenceStyle
 import androidx.wear.watchface.complications.datasource.ComplicationRequest
 import androidx.wear.watchface.complications.datasource.SuspendingComplicationDataSourceService
 import com.rehansyed.batterysync.shared.BatteryState
+import com.rehansyed.batterysync.shared.ChargeDisplay
 import com.rehansyed.batterysync.shared.ChargeState
 import com.rehansyed.batterysync.shared.DeviceKind
 import com.rehansyed.batterysync.shared.DisplayRules
@@ -54,27 +55,15 @@ internal fun stateColor(s: BatteryState, now: Long): Int = when (DisplayRules.fa
     DisplayRules.Family.STALE -> WearColors.stale
 }
 
-/** The device's state icon: charging/low/not-connected variants (DESIGN.md "State lives in the icon"). */
+/** The device's state icon: its own glyph with a charging / full / low badge, or the not-connected glyphs (DESIGN.md "State lives in the icon"). */
 internal fun stateIconRes(s: BatteryState, now: Long): Int {
     val stale = DisplayRules.isStale(s, now)
     return when {
         s.kind == DeviceKind.PHONE && stale -> R.drawable.ic_bs_phoneoff
         s.kind == DeviceKind.WATCH && stale -> R.drawable.ic_bs_watchoff
-        DisplayRules.displayCharging(s, now) -> R.drawable.ic_bs_bolt
-        !stale && s.level <= DisplayRules.DEFAULT_LOW_LEVEL -> R.drawable.ic_bs_low
         stale -> R.drawable.ic_bs_unlinked
-        else -> when (s.kind) {
-            DeviceKind.PHONE -> R.drawable.ic_bs_phone
-            DeviceKind.WATCH -> R.drawable.ic_bs_watch
-            DeviceKind.EARBUDS -> R.drawable.ic_bs_buds
-            DeviceKind.HEADPHONES -> R.drawable.ic_bs_headphones
-            DeviceKind.SPEAKER -> R.drawable.ic_bs_speaker
-            DeviceKind.CAR -> R.drawable.ic_bs_car
-            DeviceKind.CONTROLLER -> R.drawable.ic_bs_controller
-            DeviceKind.STYLUS -> R.drawable.ic_bs_stylus
-            DeviceKind.OTHER -> R.drawable.ic_bs_bluetooth
-            DeviceKind.LAPTOP -> R.drawable.ic_bs_laptop
-        }
+        // The device's own icon with a charging / full-on-charger / low badge (never the bare bolt).
+        else -> ComplicationIcons.iconFor(s.kind, ChargeDisplay.of(s, now), s.level <= DisplayRules.DEFAULT_LOW_LEVEL)
     }
 }
 
@@ -89,7 +78,7 @@ internal fun buildDeviceData(c: Context, type: ComplicationType, s: BatteryState
     val stale = DisplayRules.isStale(s, now)
     val desc = text(buildString {
         append("${s.name} ${s.level}%")
-        if (DisplayRules.displayCharging(s, now)) append(", charging")
+        append(com.rehansyed.batterysync.shared.ChargeDisplay.spoken(com.rehansyed.batterysync.shared.ChargeDisplay.of(s, now)))
         if (stale) append(", not connected")
     })
     val levelText = text("${s.level}%")

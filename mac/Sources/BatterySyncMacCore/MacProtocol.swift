@@ -117,6 +117,78 @@ public enum MacProtocol {
         return ParsedFrame(seq: f.bigEndianValue(at: 1, width: 8), sentAtMs: f.bigEndianValue(at: 9, width: 8), body: body)
     }
 
+    // MARK: History (section 4b)
+
+    public enum HistoryType {
+        public static let request: UInt8 = 0x01 // phone -> Mac: 0x01 | after(8) | max(2)
+        public static let ack: UInt8 = 0x02     // phone -> Mac: 0x02 | through(8)
+        public static let page: UInt8 = 0x03    // Mac -> phone (read)
+    }
+
+    /// What the phone wrote to HISTORY.
+    public enum HistoryWrite: Equatable {
+        case request(after: Int64, max: Int)
+        case ack(through: Int64)
+    }
+
+    public static func parseHistoryWrite(_ d: Data) -> HistoryWrite? {
+        let d = Data(d)
+        guard let type = d.first else { return nil }
+        switch (type, d.count) {
+        case (HistoryType.request, 11):
+            let after = d.bigEndianValue(at: 1, width: 8)
+            guard after <= UInt64(Int64.max) else { return nil }
+            return .request(after: Int64(after), max: Int(d.bigEndianValue(at: 9, width: 2)))
+        case (HistoryType.ack, 9):
+            let through = d.bigEndianValue(at: 1, width: 8)
+            guard through <= UInt64(Int64.max) else { return nil }
+            return .ack(through: Int64(through))
+        default:
+            return nil
+        }
+    }
+
+    public static func historyRequest(after: Int64, max: Int) -> Data {
+        var d = Data([HistoryType.request])
+        d.append(.bigEndian(UInt64(after), width: 8))
+        d.append(.bigEndian(UInt64(max), width: 2))
+        return d
+    }
+
+    public static func historyAck(through: Int64) -> Data {
+        var d = Data([HistoryType.ack])
+        d.append(.bigEndian(UInt64(through), width: 8))
+        return d
+    }
+
+    /// `0x03 | after(8) | through(8) | flags(1) | count(2) | bodyLen(2) | body | HMAC(32)`,
+    /// `HMAC = HMAC-SHA256(key, "hist-v1" | header(22 bytes) | body)`; flag bit 0 = more entries follow.
+    public static func historyPage(key: Data, after: Int64, through: Int64, more: Bool, count: Int, body: Data) -> Data {
+        var header = Data([HistoryType.page])
+        header.append(.bigEndian(UInt64(after), width: 8))
+        header.append(.bigEndian(UInt64(through), width: 8))
+        header.append(more ? 1 : 0)
+        header.append(.bigEndian(UInt64(count), width: 2))
+        header.append(.bigEndian(UInt64(body.count), width: 2))
+        return header + body + hmac(key: key, Data("hist-v1".utf8), header, body)
+    }
+
+    public struct ParsedHistoryPage: Equatable {
+        public let after: Int64, through: Int64, more: Bool, count: Int, body: Data
+    }
+
+    /// Verifies and splits a page (the phone's side; used by the tests); nil on any malformation or a bad HMAC.
+    public static func parseHistoryPage(_ page: Data, key: Data) -> ParsedHistoryPage? {
+        let p = Data(page)
+        guard p.count >= 22 + hmacLength, p[0] == HistoryType.page else { return nil }
+        let len = Int(p.bigEndianValue(at: 20, width: 2))
+        guard p.count == 22 + len + hmacLength else { return nil }
+        let header = p.subdata(in: 0..<22), body = p.subdata(in: 22..<(22 + len)), mac = p.subdata(in: (22 + len)..<p.count)
+        guard equal(mac, hmac(key: key, Data("hist-v1".utf8), header, body)) else { return nil }
+        return ParsedHistoryPage(after: Int64(p.bigEndianValue(at: 1, width: 8)), through: Int64(p.bigEndianValue(at: 9, width: 8)),
+                                 more: p[17] & 1 == 1, count: Int(p.bigEndianValue(at: 18, width: 2)), body: body)
+    }
+
     /// SNAPSHOT notification value: `0x02 | seq(8)`.
     public static func snapshotNotification(seq: UInt64) -> Data {
         var d = Data([snapshotNotifyType])

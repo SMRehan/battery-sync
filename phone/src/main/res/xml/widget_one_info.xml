@@ -8,7 +8,7 @@
     android:targetCellHeight="1"
     android:updatePeriodMillis="1800000"
     android:previewImage="@drawable/widget_preview_one"
-    android:initialLayout="@layout/widget_row_root"
+    android:initialLayout="@layout/widget_flow_root"
     android:configure="com.rehansyed.batterysync.widget.WidgetConfigActivity"
     android:widgetFeatures="reconfigurable"
     android:widgetCategory="home_screen" />

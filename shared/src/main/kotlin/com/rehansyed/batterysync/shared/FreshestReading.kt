@@ -7,23 +7,27 @@ package com.rehansyed.batterysync.shared
  * and an older reading never overwrites a newer one.
  */
 object FreshestReading {
+    /** A current taken this long before (or after) the fresh reading no longer describes it: the watch's report comes at least every 15 min. */
+    const val CURRENT_CARRY_MS = 20 * 60_000L
+
     /** The state to store after [incoming] arrives on top of [existing] (null = nothing stored yet). */
     fun merge(existing: BatteryState?, incoming: BatteryState): BatteryState {
         if (existing == null) return incoming
         val incomingNewer = incoming.timestampMs >= existing.timestampMs
         val fresh = if (incomingNewer) incoming else existing
         val other = if (incomingNewer) existing else incoming
-        // The watch app's own report (its device name and model) beats a Bluetooth reading of the bonded watch. A row the watch app
-        // never reported is named by the newest Bluetooth reading, so a rename on the phone shows up; once the watch app has reported,
-        // a plain Bluetooth reading no longer changes the name.
-        val nameFromIncoming = incoming.appVersionCode != null || existing.name.isBlank() || existing.appVersionCode == null
-        val named = if (nameFromIncoming) incoming else existing
+        // Naming is by authority, not by who reported last: the phone's Bluetooth alias of the bonded watch ("SMR's Watch") is the title
+        // and the watch app's report only supplies the model line; a watch-side rename still applies until a Bluetooth alias is known.
+        // See DeviceNaming.mergeNames.
+        val named = DeviceNaming.mergeNames(existing, incoming)
+        val currentFits = kotlin.math.abs(fresh.timestampMs - other.timestampMs) <= CURRENT_CARRY_MS
         return fresh.copy(
             name = named.name,
             model = named.model,
+            aliasFromBluetooth = named.fromBluetooth,
             kind = if (fresh.kind == DeviceKind.OTHER) other.kind else fresh.kind,
             chargeState = if (fresh.chargeState == ChargeState.UNKNOWN) other.chargeState else fresh.chargeState,
-            currentMa = fresh.currentMa ?: other.currentMa,
+            currentMa = fresh.currentMa ?: other.currentMa.takeIf { currentFits },
             temperatureC = fresh.temperatureC ?: other.temperatureC,
             voltageMv = fresh.voltageMv ?: other.voltageMv,
             healthPct = fresh.healthPct ?: other.healthPct,

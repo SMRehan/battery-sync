@@ -38,7 +38,7 @@ internal fun MacSettingsGroup(onAddMac: () -> Unit) {
     val status by sync.status.collectAsState()
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) { while (true) { now = System.currentTimeMillis(); delay(30_000) } }
-    var confirmForget by remember { mutableStateOf(false) }
+    var confirmForget by remember { mutableStateOf<com.rehansyed.batterysync.mac.MacLink?>(null) }
     val allow = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         sync.setForeground(true) // starts the held link again now that the permission may be there
         sync.refresh()
@@ -49,26 +49,30 @@ internal fun MacSettingsGroup(onAddMac: () -> Unit) {
         if (!status.paired) {
             ValueRule(MacSettingsText.TITLE, MacSettingsText.ADD_SUB, MacSettingsText.line(null, 0, now), onAddMac)
         } else {
-            val problem = status.failure?.takeIf { it.terminal }
-            Column(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 8.dp)) {
-                Text(MacSettingsText.TITLE, style = BatteryType.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
-                Text(MacSettingsText.line(status.name, status.lastSyncMs, now), style = BatteryType.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                if (problem != null) Text(problem.message, style = BatteryType.bodyMedium, color = MaterialTheme.colorScheme.error)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (problem == MacLinkFailure.AUTH_REJECTED) TextButton(onClick = onAddMac) { Text("Add again") }
-                    if (problem == MacLinkFailure.NO_PERMISSION && BleMacTransport.supported()) TextButton(onClick = { allow.launch(BleMacTransport.permissions) }) { Text("Allow") }
-                    TextButton(onClick = { confirmForget = true }) { Text(MacSettingsText.FORGET) }
+            // One block per paired Mac: its name and last sync, why the last try failed, and Add again / Forget for that Mac.
+            status.macs.forEach { mac ->
+                val problem = mac.failure?.takeIf { it.terminal }
+                Column(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 8.dp)) {
+                    Text(MacSettingsText.TITLE, style = BatteryType.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
+                    Text(MacSettingsText.line(mac.name, mac.lastSyncMs, now), style = BatteryType.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (problem != null) Text(problem.message, style = BatteryType.bodyMedium, color = MaterialTheme.colorScheme.error)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (problem == MacLinkFailure.AUTH_REJECTED) TextButton(onClick = onAddMac) { Text("Add again") }
+                        if (problem == MacLinkFailure.NO_PERMISSION && BleMacTransport.supported()) TextButton(onClick = { allow.launch(BleMacTransport.permissions) }) { Text("Allow") }
+                        TextButton(onClick = { confirmForget = mac }) { Text(MacSettingsText.FORGET) }
+                    }
                 }
             }
+            ValueRule(MacSettingsText.ADD, "Show another Mac's battery and its devices too.", null, onAddMac)
         }
     }
-    if (confirmForget) {
+    confirmForget?.let { mac ->
         AlertDialog(
-            onDismissRequest = { confirmForget = false },
-            title = { Text(MacSettingsText.forgetTitle(status.name.orEmpty())) },
+            onDismissRequest = { confirmForget = null },
+            title = { Text(MacSettingsText.forgetTitle(mac.name)) },
             text = { Text(MacSettingsText.FORGET_BODY) },
-            confirmButton = { TextButton(onClick = { confirmForget = false; sync.forget() }) { Text(MacSettingsText.FORGET) } },
-            dismissButton = { TextButton(onClick = { confirmForget = false }) { Text("Keep") } },
+            confirmButton = { TextButton(onClick = { confirmForget = null; sync.forget(mac.macId ?: mac.slot) }) { Text(MacSettingsText.FORGET) } },
+            dismissButton = { TextButton(onClick = { confirmForget = null }) { Text("Keep") } },
         )
     }
 }

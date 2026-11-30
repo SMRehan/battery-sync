@@ -53,28 +53,6 @@ class NotificationTextTest {
         assertEquals("No other devices yet", NotificationText.headText(emptyList()))
     }
 
-    @Test fun tableShowsFourOrThreePlusMore() {
-        val four = (1..4).map { row("d$it", it) }
-        assertEquals(4, NotificationText.table(four).shown.size)
-        assertNull(NotificationText.table(four).more)
-        val six = (1..6).map { row("d$it", it) }
-        val t = NotificationText.table(six)
-        assertEquals(3, t.shown.size)
-        assertEquals("+3 more", t.more)
-    }
-
-    @Test fun statusColumn() {
-        assertEquals("2 h ago", NotificationText.statusText(row("a", 40, "2h ago", stale = true)))
-        assertEquals("just now", NotificationText.statusText(row("a", 40, "now ago", stale = true)))
-        assertEquals("L 64% · case 41%", NotificationText.statusText(row("a", 58, "L 64% · case 41%").copy(parts = true)))
-        assertEquals("full · on charger", NotificationText.statusText(row("a", 100, "Charging", charging = true, full = true)))
-        assertEquals("charging", NotificationText.statusText(row("a", 60, "Charging", charging = true)))
-        assertEquals("low", NotificationText.statusText(row("a", 9, family = DisplayRules.Family.LOW)))
-        assertEquals("full", NotificationText.statusText(row("a", 100)))
-        assertEquals("", NotificationText.statusText(row("a", 50)))
-        assertEquals("Controller, 9%, low", NotificationText.rowDescription(row("Controller", 9, family = DisplayRules.Family.LOW)))
-    }
-
     @Test fun blockDischarging() {
         val b = NotificationText.block(82, false, false, 256, 30, null, null, now, clock)
         assertEquals("4h 16m", b.num)
@@ -108,7 +86,7 @@ class NotificationTextTest {
 
     @Test fun statsLine() {
         assertEquals(
-            listOf("31.4 °C", "−412 mA", "health 87%", "screen 2 h 31 m"),
+            listOf("31.4 °C", "−412 mA", "health 87%", "screen 2 h 31 min"),
             NotificationText.stats(31.4f, -412, 87f, 151 * min, false),
         )
         assertEquals(listOf("44.8 °C hot"), NotificationText.stats(44.8f, null, null, null, false))
@@ -178,28 +156,56 @@ class NotificationTextTest {
     @Test fun fontScaleSelectsTheLayout() {
         val full = NotifLayout.forFontScale(1.0f)
         assertEquals(2, full.textLines)
-        assertTrue(full.strip && full.bar && full.status)
-        assertEquals(4, full.maxRows)
+        assertTrue(full.strip && full.cellStat && full.twoColumns && !full.shortTitle)
+        assertEquals(6, full.maxSlots)
         assertEquals(StatsFacts.FOUR, full.stats)
-        assertEquals(full, NotifLayout.forFontScale(1.14f))
+        assertEquals(full, NotifLayout.forFontScale(0.85f))
+        // The strip is the tall one (45 dp) under 1.15. Between about 1.01 and 1.15 three two-line rows no longer fit 248dp with it,
+        // so the stat line drops early, before the strip shrinks.
+        val between = NotifLayout.forFontScale(1.14f)
+        assertTrue(!between.cellStat && between.strip && between.tallStrip && between.stats == StatsFacts.FOUR && between.textLines == 2)
+        assertTrue(!NotifLayout.forFontScale(1.05f).cellStat && NotifLayout.forFontScale(1.05f).tallStrip)
 
+        // 1.15 to 1.3: the stat line and the screen time drop; cells are one line; strip and marks stay; still two columns.
         val mid = NotifLayout.forFontScale(1.15f)
         assertEquals(1, mid.textLines)
-        assertTrue(mid.strip && mid.status && !mid.bar && !mid.shortTitle)
-        assertEquals(3, mid.maxRows)
+        assertTrue(mid.strip && !mid.cellStat && mid.twoColumns && !mid.shortTitle)
+        assertEquals(6, mid.maxSlots)
         assertEquals(StatsFacts.THREE, mid.stats)
-        assertEquals(mid, NotifLayout.forFontScale(1.69f))
+        assertEquals(mid, NotifLayout.forFontScale(1.29f))
 
+        // 1.3 to 1.7: one full-width column (half-width names truncate), 30 dp cells, as many rows as 256 dp holds (3 to 6).
+        val one = NotifLayout.forFontScale(1.3f)
+        assertTrue(!one.twoColumns && !one.cellStat && one.strip && !one.shortTitle)
+        assertEquals(3, one.maxSlots)
+        assertEquals(StatsFacts.THREE, one.stats)
+        assertEquals(one, NotifLayout.forFontScale(1.5f))
+        // Between about 1.55 and 1.7 the strip and marks no longer fit 256dp, so they drop early; the freed height buys rows.
+        val late = NotifLayout.forFontScale(1.69f)
+        assertTrue(!late.strip && !late.twoColumns && !late.cellStat && !late.shortTitle)
+        assertEquals(4, late.maxSlots)
+
+        // 1.7 and up: no strip or marks, one column of up to three cells (2 + "+N more"), temperature and health only.
         val big = NotifLayout.forFontScale(1.7f)
-        assertTrue(big.shortTitle && !big.strip && !big.bar && !big.status && big.collapsedCompact)
-        assertEquals(3, big.maxRows)
+        assertTrue(big.shortTitle && !big.strip && !big.cellStat && !big.twoColumns && big.collapsedCompact)
+        assertEquals(3, big.maxSlots)
         assertEquals(StatsFacts.TWO, big.stats)
-        assertEquals(48, big.levelMinDp)
-        assertEquals(40, full.levelMinDp)
         assertEquals(96, full.blockMaxDp); assertEquals(136, big.blockMaxDp)
-        assertEquals(104, full.statusDp); assertEquals(140, mid.statusDp)
-        assertTrue(!full.marksFromShort && mid.marksFromShort && big.marksFromShort)
+        assertTrue(!full.marksFromShort && mid.marksFromShort && one.marksFromShort && big.marksFromShort)
         assertEquals(big, NotifLayout.forFontScale(2.0f))
+    }
+
+    @Test fun columnsPerFontScale() {
+        for (scale in listOf(0.85f, 1.0f, 1.14f, 1.15f, 1.29f)) assertTrue("scale $scale", NotifLayout.forFontScale(scale).twoColumns)
+        for (scale in listOf(1.3f, 1.5f, 1.69f, 1.7f, 2.0f)) assertTrue("scale $scale", !NotifLayout.forFontScale(scale).twoColumns)
+    }
+
+    @Test fun minutesTextSaysMin() {
+        assertEquals("45 min", NotificationText.minutesText(45))
+        assertEquals("1 h 45 min", NotificationText.minutesText(105))
+        assertEquals("2 h", NotificationText.minutesText(120))
+        assertEquals("2 h 31 min", NotificationText.minutesText(151))
+        assertEquals("2 d 3 h", NotificationText.minutesText(51 * 60))
     }
 
     @Test fun shortTitleDropsThePhoneName() {
@@ -213,14 +219,6 @@ class NotificationTextTest {
         assertEquals(4, NotificationText.stats(31.4f, -412, 87f, 151 * min, false, StatsFacts.FOUR).size)
         assertEquals(3, NotificationText.stats(31.4f, -412, 87f, 151 * min, false, StatsFacts.THREE).size)
         assertEquals(listOf("31.4 °C", "health 87%"), NotificationText.stats(31.4f, -412, 87f, 151 * min, false, StatsFacts.TWO))
-    }
-
-    @Test fun tableWithFewerRows() {
-        val five = (1..5).map { row("d$it", it) }
-        val t = NotificationText.table(five, maxRows = 3)
-        assertEquals(2, t.shown.size)
-        assertEquals("+3 more", t.more)
-        assertNull(NotificationText.table(five.take(3), maxRows = 3).more)
     }
 
     private val learning = Certainty.of(false, 3, null)
@@ -285,7 +283,9 @@ class NotificationTextTest {
         assertEquals("64% charging · 80% at ~19:52", real)
         assertTrue(real.length <= NotificationText.MINIMIZED_TITLE_MAX)
         // Too long to fit: only the level (and state) survives.
-        assertEquals("100% charging", NotificationText.minimizedTitle(100, true, false, 28, 100, 100, null, now, { "19:52" }, learning))
+        assertEquals("97% charging", NotificationText.minimizedTitle(97, true, false, 28, 100, 100, null, now, { "19:52" }, learning))
+        // Full on the charger: the words say so, with no time to reach it.
+        assertEquals("100% full · on charger", NotificationText.minimizedTitle(100, true, false, 28, 100, 100, null, now, { "19:52" }, learning))
     }
 
     @Test fun collapsedTextCountsConnectedDevicesInsteadOfNamingTheFirst() {
@@ -305,27 +305,21 @@ class NotificationTextTest {
         assertTrue(!NotificationText.connectedText(listOf(row("Pixel Watch 2", 70))).contains("Pixel"))
     }
 
-    @Test fun expandedHeadTextIsDroppedWhileTheTableListsTheDevices() {
-        val rows = listOf(row("Pixel Watch 2", 70), row("Pixel Buds Pro 2", 100))
-        assertEquals("", NotificationText.expandedHeadText(rows))
-        // The text line is still there where there is no table (no rows) and for the standard forms.
-        assertEquals("No other devices yet", NotificationText.expandedHeadText(emptyList()))
-        assertTrue(NotificationText.headText(rows).contains("Pixel"))
-    }
-
-    @Test fun minimizedSubTextPicksTheDeviceThatNeedsAttention() {
+    @Test fun headerSubTextIsTheConnectedCountNeverADeviceName() {
         val low = row("Wireless controller", 12, family = DisplayRules.Family.LOW)
         val lower = row("Stylus", 5, family = DisplayRules.Family.LOW)
         val ok = row("Pixel Watch 2", 100)
-        assertEquals("Stylus 5%", NotificationText.minimizedSubText(listOf(ok, low, lower)))
+        assertEquals("3 devices", NotificationText.minimizedSubText(listOf(ok, low, lower)))
         assertEquals("4 devices", NotificationText.minimizedSubText((1..4).map { row("d$it", 50) }))
         assertEquals("1 device", NotificationText.minimizedSubText(listOf(ok)))
         assertEquals("no other devices", NotificationText.minimizedSubText(emptyList()))
         val away1 = row("A", 40, "3h ago", stale = true, family = DisplayRules.Family.STALE)
         val away2 = row("B", 40, "1h ago", stale = true, family = DisplayRules.Family.STALE)
-        assertEquals("2 away · 1 h ago", NotificationText.minimizedSubText(listOf(ok, away1, away2)))
-        // A low accessory wins over away devices.
-        assertEquals("Wireless controller 12%", NotificationText.minimizedSubText(listOf(away1, low)))
+        // Away devices are not connected: they are not counted.
+        assertEquals("1 device", NotificationText.minimizedSubText(listOf(ok, away1, away2)))
+        assertEquals("no devices connected", NotificationText.minimizedSubText(listOf(away1, away2)))
+        // A low accessory no longer puts its name in the header.
+        assertEquals("1 device", NotificationText.minimizedSubText(listOf(away1, low)))
     }
 
     @Test fun shortCriticalTextOnlyWhileCharging() {

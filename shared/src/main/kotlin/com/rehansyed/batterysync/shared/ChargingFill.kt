@@ -15,13 +15,13 @@ object ChargingFill {
     /** Optional drift in the app, in dp per second (none with reduced motion). */
     const val DRIFT_DP_PER_SEC = 1
 
-    /** Stripes show only while the level is rising: charging, below 100 %, and a live reading. */
+    /** Stripes show only while the level is rising: charging, below 100 %, and a live reading ([ChargeDisplay]). */
     fun shows(charging: Boolean, level: Int, live: Boolean = true): Boolean =
-        charging && live && level < 100
+        ChargeDisplay.stripes(ChargeDisplay.of(level, charging, live))
 
     /** The same rule for a state ([DisplayRules.displayCharging] already requires a live reading). */
     fun shows(state: BatteryState, nowMs: Long): Boolean =
-        DisplayRules.displayCharging(state, nowMs) && state.level < 100
+        ChargeDisplay.stripes(ChargeDisplay.of(state, nowMs))
 
     /**
      * Whether the tile pixel at ([x], [y]) takes the stripe tone (true) or the fill tone (false),

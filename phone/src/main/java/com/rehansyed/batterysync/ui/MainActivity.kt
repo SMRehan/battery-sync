@@ -204,6 +204,7 @@ private fun App(vm: AppViewModel) {
                     onOpen = { s -> if (s.deviceId == BatteryReader.PHONE_ID) push(Screen.Phone) else push(Screen.Device(s.deviceId, s.name)) },
                     onStatusCheck = { push(Screen.StatusCheck) },
                     onDataSettings = { push(Screen.DataSettings) },
+                    onHomeAssistant = { push(Screen.HomeAssistant) },
                     scrollToTop = requestedUpdates.value,
                     permissionBanner = if (missing.isEmpty()) null else ({
                         Banner(R.drawable.ic_bs_nearby, "Allow notifications and nearby devices to see your earbuds and get alerts.", "Allow") {

@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- One device as a pill: fill from the start edge, icon with status badge, optional name and line, percent. -->
+<!-- One device as a card: fill from the start edge, icon with status badge, optional alias, the phone's current under the alias, percent. -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/wp_root"
     android:layout_width="match_parent"
@@ -77,17 +77,38 @@
                 android:layout_height="wrap_content"
                 android:ellipsize="end"
                 android:fontFamily="@font/widget_archivo_semibold"
+                android:includeFontPadding="false"
                 android:maxLines="1"
-                android:textSize="14sp" />
+                android:textSize="13sp" />
 
-            <TextView
-                android:id="@+id/wp_line"
+            <LinearLayout
+                android:id="@+id/wp_line_row"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:ellipsize="end"
-                android:fontFamily="@font/widget_archivo_regular"
-                android:maxLines="1"
-                android:textSize="12sp" />
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:visibility="gone">
+
+                <ImageView
+                    android:id="@+id/wp_line_src"
+                    android:layout_width="11dp"
+                    android:layout_height="11dp"
+                    android:layout_marginEnd="3dp"
+                    android:importantForAccessibility="no"
+                    android:visibility="gone" />
+
+                <TextView
+                    android:id="@+id/wp_line"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:ellipsize="end"
+                    android:fontFamily="@font/widget_archivo_regular"
+                    android:fontFeatureSettings="tnum"
+                    android:includeFontPadding="false"
+                    android:maxLines="1"
+                    android:textSize="11sp" />
+            </LinearLayout>
 
             <LinearLayout
                 android:id="@+id/wp_current"
@@ -99,8 +120,8 @@
 
                 <ImageView
                     android:id="@+id/wp_cur_icon"
-                    android:layout_width="11dp"
-                    android:layout_height="11dp"
+                    android:layout_width="12dp"
+                    android:layout_height="12dp"
                     android:importantForAccessibility="no" />
 
                 <TextView
@@ -109,7 +130,8 @@
                     android:layout_height="wrap_content"
                     android:layout_marginStart="2dp"
                     android:ellipsize="end"
-                    android:fontFamily="@font/widget_archivo_regular"
+                    android:fontFamily="@font/widget_archivo_semibold"
+                    android:fontFeatureSettings="tnum"
                     android:includeFontPadding="false"
                     android:maxLines="1"
                     android:textSize="11sp" />
@@ -121,8 +143,19 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:fontFamily="@font/widget_archivo_semibold"
+            android:fontFeatureSettings="tnum"
             android:includeFontPadding="false"
             android:maxLines="1"
-            android:textSize="16sp" />
+            android:textSize="14sp" />
     </LinearLayout>
+
+    <ImageView
+        android:id="@+id/wp_corner"
+        android:layout_width="11dp"
+        android:layout_height="11dp"
+        android:layout_gravity="top|end"
+        android:layout_marginTop="4dp"
+        android:layout_marginEnd="5dp"
+        android:importantForAccessibility="no"
+        android:visibility="gone" />
 </FrameLayout>

@@ -68,7 +68,7 @@ private fun methodColor(m: HealthMethod): Color = when (m) {
 
 /** Multi-line chart: y in percent of design capacity, x in time; own estimates are dashed, device figures solid. */
 @Composable
-fun HealthHistoryChart(lines: List<HealthLine>, modifier: Modifier = Modifier) {
+fun HealthHistoryChart(lines: List<HealthLine>, modifier: Modifier = Modifier, labelOf: (HealthMethod) -> String = HealthText::methodLabel) {
     val measurer = rememberTextMeasurer()
     val axis = MaterialTheme.colorScheme.onSurfaceVariant
     val grid = MaterialTheme.colorScheme.outlineVariant
@@ -78,7 +78,7 @@ fun HealthHistoryChart(lines: List<HealthLine>, modifier: Modifier = Modifier) {
     val maxT = remember(lines) { lines.maxOf { l -> l.points.last().timestampMs } }
     val fmt = remember { SimpleDateFormat("d MMM", Locale.getDefault()) }
     val labelStyle = TextStyle(fontSize = 11.sp, color = axis)
-    val summary = lines.joinToString(". ") { l -> "${HealthText.methodLabel(l.method)}, latest ${"%.0f".format(l.points.last().healthPct)} percent" }
+    val summary = lines.joinToString(". ") { l -> "${labelOf(l.method)}, latest ${"%.0f".format(l.points.last().healthPct)} percent" }
     Column(
         modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(MaterialTheme.colorScheme.surfaceContainer).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -122,7 +122,7 @@ fun HealthHistoryChart(lines: List<HealthLine>, modifier: Modifier = Modifier) {
                     drawLine(color, Offset(0f, size.height / 2), Offset(size.width, size.height / 2), 3.dp.toPx(), StrokeCap.Round,
                         pathEffect = if (own) PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 4.dp.toPx())) else null)
                 }
-                Text(HealthText.methodLabel(l.method) + (if (own) " (own estimate)" else ""), style = BatteryType.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
+                Text(labelOf(l.method) + (if (own) " (own estimate)" else ""), style = BatteryType.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
             }
         }
     }

@@ -111,6 +111,5 @@ class BudsTextTest {
         val row = NotificationRows.build(listOf(buds(64, 58, 41).copy(level = 58, timestampMs = 1_000)), 1_000).single()
         assertEquals(58, row.level)
         assertEquals("L 64% · case 41%", row.line)
-        assertEquals("L 64% · case 41%", NotificationText.statusText(row))
     }
 }

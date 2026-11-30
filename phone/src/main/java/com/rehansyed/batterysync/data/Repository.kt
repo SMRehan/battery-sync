@@ -1,21 +1,28 @@
 package com.rehansyed.batterysync.data
 
 import android.content.Context
+import com.rehansyed.batterysync.mac.MacHistoryResult
 import com.rehansyed.batterysync.mac.MacRecordResult
 import com.rehansyed.batterysync.mac.MacStore
 import com.rehansyed.batterysync.shared.BatteryState
 import com.rehansyed.batterysync.shared.MacSnapshot
 import com.rehansyed.batterysync.shared.BudParts
 import com.rehansyed.batterysync.shared.BudsText
+import com.rehansyed.batterysync.shared.ChargeState
 import com.rehansyed.batterysync.shared.DeviceKind
+import com.rehansyed.batterysync.shared.DeviceNaming
 import com.rehansyed.batterysync.shared.FreshestReading
 import com.rehansyed.batterysync.shared.ChargeSessionMeasurement
 import com.rehansyed.batterysync.shared.HealthMethod
 import com.rehansyed.batterysync.shared.HomeAssistant
 import com.rehansyed.batterysync.shared.MacDevice
+import com.rehansyed.batterysync.shared.MacHealth
+import com.rehansyed.batterysync.shared.MacHistoryRecord
 import com.rehansyed.batterysync.shared.MacMerge
 import com.rehansyed.batterysync.shared.LevelPoint
 import com.rehansyed.batterysync.shared.Protocol
+import com.rehansyed.batterysync.shared.RateEstimator
+import com.rehansyed.batterysync.shared.RatePoint
 import com.rehansyed.batterysync.shared.ReadingPoint
 import com.rehansyed.batterysync.shared.ReadingStoreRule
 import com.rehansyed.batterysync.shared.WatchBacklog
@@ -29,6 +36,7 @@ import kotlinx.serialization.encodeToString
 /** Single entry point for storing and reading battery data. */
 class Repository private constructor(context: Context) {
     private val dao = BatteryDatabase.get(context).dao()
+    private val macHealth = MacHealthStore.get(context)
 
     /** Every visible device's latest state. */
     val devices: Flow<List<BatteryState>> = dao.observeDevices().map { list ->
@@ -57,8 +65,13 @@ class Repository private constructor(context: Context) {
         // Bluetooth readings never carry per-bud levels: keep the collector's while the buds stay connected.
         else if (carryBuds) existing?.let(::decodeState).let { old -> BudsText.carryOver(old, state).let { merged -> if (merged.leftLevel != null || merged.rightLevel != null || merged.caseLevel != null) merged.copy(partsAtMs = merged.partsAtMs ?: old?.partsAtMs) else merged } } else state
         // Writers that only know their own reading (the Bluetooth tracker) must not erase the newest linkless one.
-        val readingAt = listOfNotNull(merged.readingAtMs, existing?.let(::decodeState)?.readingAtMs).maxOrNull()
-        val state = if (readingAt != merged.readingAtMs) merged.copy(readingAtMs = readingAt) else merged
+        val stored = existing?.let(::decodeState)
+        val readingAt = listOfNotNull(merged.readingAtMs, stored?.readingAtMs).maxOrNull()
+        // The name follows the Bluetooth alias and is never replaced by a source that cannot read it (the watch row did its own above).
+        val named = if (state.deviceId == WATCH_ID) merged else DeviceNaming.applyNames(stored, merged)
+        val timed = if (readingAt != named.readingAtMs) named.copy(readingAtMs = readingAt) else named
+        val rowAt = readingAtMs ?: incoming.timestampMs
+        val state = withRate(timed, stored, listOf(RateEstimator.pointOf(rowAt, incoming.level, incoming.chargeState.name)))
         dao.upsertDevice(
             DeviceEntity(
                 id = state.deviceId,
@@ -97,6 +110,43 @@ class Repository private constructor(context: Context) {
         }
     }
 
+    /** When each device's rate was last computed (at most once a minute per device; in memory, so a restart recomputes). */
+    private val rateComputedAt = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
+    /**
+     * [state] with its estimated rate ([RateEstimator]) from the device's stored readings of the last hours plus [extra] (the reading being
+     * recorded, not stored yet). Only for devices whose current nobody measures: not the phone or the watch, and not a state that carries a
+     * real current. Between computations the stored estimate is carried over, since the writers (Bluetooth tracker, collector) know nothing of it.
+     */
+    private suspend fun withRate(state: BatteryState, stored: BatteryState?, extra: List<RatePoint>, nowMs: Long = System.currentTimeMillis()): BatteryState {
+        if (state.deviceId == PHONE_ID || state.deviceId == WATCH_ID) return state
+        if (state.currentMa != null && state.currentMa != 0) return state.copy(drainPctPerHour = null, rateAtMs = null)
+        val last = rateComputedAt[state.deviceId]
+        if (last != null && nowMs - last < RATE_EVERY_MS) {
+            return if (state.drainPctPerHour != null || stored?.drainPctPerHour == null) state
+            else state.copy(drainPctPerHour = stored.drainPctPerHour, rateEstimated = stored.rateEstimated, rateAtMs = stored.rateAtMs)
+        }
+        rateComputedAt[state.deviceId] = nowMs
+        val points = dao.readingsSince(state.deviceId, nowMs - RateEstimator.LOOKBACK_MS).map { RateEstimator.pointOf(it.timestampMs, it.level, it.chargeState) } + extra
+        val estimate = RateEstimator.estimate(points, nowMs)
+        return state.copy(drainPctPerHour = estimate?.pctPerHour, rateEstimated = true, rateAtMs = estimate?.atMs)
+    }
+
+    /**
+     * Refreshes the stored name of device [id] from the phone's Bluetooth view of it ([DeviceNaming]): the alias as the title and the
+     * system name as the model, without a battery reading, so a bonded device that is not connected right now (or a rename in Android
+     * settings) still shows its alias. [fromAlias] is whether an alias was readable. Never creates a row; the level, time and
+     * connection of the stored state are left as they are.
+     */
+    suspend fun refreshBluetoothName(id: String, names: DeviceNaming.Names, fromAlias: Boolean) {
+        val row = dao.device(id) ?: return
+        val old = decodeState(row) ?: return
+        val probe = old.copy(name = names.name, model = names.model, aliasFromBluetooth = if (fromAlias) true else null)
+        val next = DeviceNaming.applyNames(old, probe)
+        if (next.name == old.name && next.model == old.model && next.aliasFromBluetooth == old.aliasFromBluetooth) return
+        dao.upsertDevice(row.copy(name = next.name, lastStateJson = Protocol.json.encodeToString(next)))
+    }
+
     /** Whether a watch row for [state] at [atMs] should be stored: see [ReadingStoreRule] (the newest row within the window is the last one). */
     private suspend fun watchRowDue(state: BatteryState, atMs: Long): Boolean {
         val last = dao.readingsSince(state.deviceId, atMs - ReadingStoreRule.REPEAT_MS).lastOrNull()
@@ -132,7 +182,22 @@ class Repository private constructor(context: Context) {
         snapshot: MacSnapshot,
         sentAtMs: Long = System.currentTimeMillis(),
         nowMs: Long = System.currentTimeMillis(),
-    ): MacRecordResult = MacStore(dao).record(snapshot, sentAtMs, nowMs)
+    ): MacRecordResult {
+        val r = MacStore(dao).record(snapshot, sentAtMs, nowMs)
+        // The Mac's cycles and health as of today, for its daily series (its history adds the days the phone was away).
+        snapshot.mac?.let { MacMerge.macState(it, sentAtMs, nowMs) }?.let { s -> MacHealth.pointOf(s)?.let { macHealth.add(s.deviceId, listOf(it)) } }
+        return r
+    }
+
+    /**
+     * Stores one page of the Mac's own history ([MacStore.recordHistory]): rows under their original times and the daily health
+     * points. Throws when Room fails, so the caller keeps its cursor and fetches the page again next time.
+     */
+    suspend fun recordMacHistory(macId: String?, records: List<MacHistoryRecord>, nowMs: Long = System.currentTimeMillis()): MacHistoryResult {
+        val r = MacStore(dao).recordHistory(macId, records, nowMs)
+        if (macId != null) macHealth.add(MacMerge.macDeviceId(macId), r.health)
+        return r
+    }
 
     /**
      * Stores one Home Assistant sensor's poll: its current state on the device row [id] and its history [rows] under
@@ -156,7 +221,13 @@ class Repository private constructor(context: Context) {
                 if (merged != old) dao.upsertDevice(existing.copy(lastStateJson = Protocol.json.encodeToString(merged)))
             }
         } else {
-            val next = HomeAssistant.toState(id, name, level, charging, old)
+            // TODO(ha-power): when a power or current sensor of the same Home Assistant device is mapped (see HomeAssistant.chargingFor for the
+            // way the charging sensor is matched), put its value in currentMa/voltageMv here: RateText then shows it as a real rate and
+            // withRate below stands down. Nothing maps a power entity yet, so every Home Assistant rate is an estimate from level rows.
+            val next = HomeAssistant.toState(id, name, level, charging, old)?.let { n ->
+                withRate(n, old, rows.map { RatePoint(it.atMs, it.level, it.chargeState == ChargeState.CHARGING || it.chargeState == ChargeState.FULL) } +
+                    RateEstimator.pointOf(n.timestampMs, n.level, n.chargeState.name))
+            }
             // A reply older than what is stored (two syncs crossing) never overwrites the newer one.
             val state = if (next != null && old != null && next.connected && next.timestampMs < old.timestampMs) old else next
             if (state != null) {
@@ -269,6 +340,10 @@ class Repository private constructor(context: Context) {
     companion object {
         /** The watch's device row: written by the Data Layer listener and by the Bluetooth tracker. */
         const val WATCH_ID = "watch"
+        private const val PHONE_ID = "phone"
+
+        /** A device's estimated rate is recomputed at most this often. */
+        private const val RATE_EVERY_MS = 60_000L
 
         @Volatile private var instance: Repository? = null
         fun get(context: Context): Repository = instance ?: synchronized(this) {

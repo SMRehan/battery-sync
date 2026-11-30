@@ -1,41 +1,86 @@
 import AppKit
 import BatterySyncMacCore
+import BatterySyncWidgetData
 import ServiceManagement
 import SwiftUI
 
+/// Whether the app starts at login (SMAppService agent, see LoginItem).
+enum LoginState: Equatable {
+    case on, off, needsApproval, unavailable(String)
+}
+
 @MainActor
 final class AppModel: ObservableObject {
-    static let bundleId = "com.rehansyed.batterysync.mac"
+    nonisolated static let bundleId = "com.rehansyed.batterysync.mac"
 
     @Published var battery: MacBattery?
     @Published var devices: [BtDevice] = []
     @Published var devicesLoaded = false
     @Published var link = LinkStatus(bluetoothReady: false, bluetoothNote: nil, advertising: false, pairedPhones: 0,
                                      phoneConnected: false, lastSyncMs: nil, pairing: .idle)
-    @Published var launchAtLogin = false
+    @Published var login: LoginState = .off
     @Published var loginError: String?
+    @Published var historyCount = 0
+    @Published var historyOldestMs: Int64?
+    @Published var historyAckMs: Int64?
+    @Published var historyWaiting = 0
+    /// The phone's last snapshot (section 4c) and when it came.
+    @Published var phone: PhoneInfo?
+    @Published var phoneReceivedAtMs: Int64?
+    /// The Mac's devices with fresher phone values filled in, and the devices only the phone knows.
+    @Published var shown: [ShownDevice] = []
+    @Published var phoneOnly: [ShownDevice] = []
+    /// Other Macs paired to the same phone, relayed by it.
+    @Published var otherMacs: [ShownDevice] = []
+    @Published var lowAlerts = false
+    @Published var lowAlertLevel = 20
+
+    /// Called with each device that just went low (only while low alerts are on).
+    var onLow: ((LowAlerts.Item) -> Void)?
+
+    /// Called when a pairing request starts (the code), moves on, or ends (`paired` is true when a phone was added).
+    var onPairing: ((PairingState, _ paired: Bool) -> Void)?
 
     let macName = MacInfo.computerName()
-    private let state = AppState()
-    private let history = HistoryStore()
+    private let state: AppState
+    private let history: HistoryLog
     private let keys = KeychainKeyStore()
     private let snapshots: SnapshotService
+    private let phones: PhoneStore
+    private let alerts = LowAlerts()
     private var server: MacPeripheralServer?
     private var watcher: BluetoothConnectionWatcher?
     private var timer: Timer?
+    private var pruneTimer: Timer?
     private var debounce: Task<Void, Never>?
     private var deviceRefreshRunning = false
+    /// HID battery reader and low-battery notifications (HIDBatteryHooks.swift).
+    private(set) var deviceExtras: MacDeviceExtras?
+    /// The desktop / Notification Center widgets' snapshot (App Group) and their reloads.
+    let widgets = WidgetPublisher()
 
-    init() {
+    /// `live: false` builds a model with no Bluetooth, timers or recording (the `--render-preview` boards).
+    init(live: Bool = true) {
+        state = AppState()
+        history = HistoryLog(directory: live ? AppState.defaultDirectory() : nil)
+        phones = PhoneStore(directory: live ? AppState.defaultDirectory() : nil)
         snapshots = SnapshotService(identity: MacInfo.identity(state: state), state: state)
         link.pairedPhones = keys.allPhoneIds().count
         link.lastSyncMs = state.lastSyncMs
-        refreshLaunchAtLogin()
+        lowAlerts = state.lowAlerts
+        lowAlertLevel = state.lowAlertLevel
+        phone = phones.document?.phone
+        phoneReceivedAtMs = phones.receivedAtMs
+        refreshLogin()
+        refreshHistoryStats()
+        guard live else { return }
 
         // The Bluetooth permission needs the bundle's Info.plist; a bare `swift run` binary would crash in CoreBluetooth.
         if Bundle.main.bundleIdentifier == Self.bundleId {
-            let s = MacPeripheralServer(keyStore: keys, snapshots: snapshots, history: history, state: state)
-            s.onStatus = { [weak self] status in Task { @MainActor in self?.link = status } }
+            let s = MacPeripheralServer(keyStore: keys, snapshots: snapshots, history: history, state: state, phones: phones)
+            s.onStatus = { [weak self] status in Task { @MainActor in self?.apply(status: status) } }
+            s.onPhoneSnapshot = { [weak self] _ in Task { @MainActor in self?.phoneChanged() } }
+            s.onHistoryAck = { [weak self] _ in Task { @MainActor in self?.refreshHistoryStats() } }
             server = s
             s.start()
         } else {
@@ -46,29 +91,52 @@ final class AppModel: ObservableObject {
             Task { @MainActor in self?.deviceChangeNotified() }
         }
         watcher?.start()
+        deviceExtras = MacDeviceExtras { [weak self] in self?.refreshDevices() }
 
         refreshBattery()
         refreshDevices()
         timer = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.refreshBattery(); self?.refreshDevices() }
         }
+        pruneTimer = Timer.scheduledTimer(withTimeInterval: 3600, repeats: true) { [weak self] _ in
+            Task { @MainActor in self?.history.prune(nowMs: Self.nowMs()); self?.refreshHistoryStats() }
+        }
     }
 
-    // MARK: Readings
+    static func nowMs() -> Int64 { Int64(Date().timeIntervalSince1970 * 1000) }
+
+    private func apply(status: LinkStatus) {
+        let before = link
+        link = status
+        if before.pairing != status.pairing {
+            onPairing?(status.pairing, status.pairing == .idle && status.pairedPhones > before.pairedPhones)
+        } else if status.pairedPhones > before.pairedPhones {
+            onPairing?(.idle, true)
+        }
+        if status.lastSyncMs != before.lastSyncMs { refreshHistoryStats() }
+    }
+
+    // MARK: Readings (recorded whether or not a phone is connected)
 
     func refreshBattery() {
         let b = MacBatteryReader.read()
         battery = b
         snapshots.update(battery: b)
-        if let b { history.append(HistoryRecord(sampleAtMs: Int64(Date().timeIntervalSince1970 * 1000), from: b)) }
+        if let b {
+            let now = Self.nowMs()
+            let stored = history.recordMac(b, atMs: now)
+            let health = history.recordHealth(b, atMs: now)
+            if stored || health { refreshHistoryStats() }
+        }
         server?.snapshotChanged()
+        publishWidgets()
     }
 
     func refreshDevices() {
         guard !deviceRefreshRunning else { return }
         deviceRefreshRunning = true
         Task.detached(priority: .utility) { [weak self] in
-            let merged = DeviceMerger.merge(profiler: BluetoothProfilerReader.read(), hid: HidBatteryReader.read())
+            let merged = DeviceReaders.readAll()
             await self?.apply(devices: merged)
         }
     }
@@ -76,9 +144,23 @@ final class AppModel: ObservableObject {
     private func apply(devices merged: [BtDevice]) {
         devices = merged
         devicesLoaded = true
+        // The phone gets only what the Mac read itself, never the phone's own values back.
         snapshots.update(devices: merged)
+        remerge()
         deviceRefreshRunning = false
+        if history.recordDevices(merged, atMs: Self.nowMs()) > 0 { refreshHistoryStats() }
+        deviceExtras?.devicesUpdated(merged)
         server?.snapshotChanged()
+    }
+
+    /// Hands the widgets this Mac's battery, the merged device lists and the phone (WidgetPublisher reloads them when due).
+    /// Called at the end of remerge() (devices refreshed, a phone snapshot, forget phone) and after refreshBattery().
+    func publishWidgets() {
+        guard devicesLoaded else { return }  // the first battery read comes before the first device read; wait for both
+        // Low = the alert level when alerts are on, else the window's 15 % (same as its colours).
+        widgets.publish(battery: battery, shown: shown, phoneOnly: phoneOnly, otherMacs: otherMacs, phone: phone,
+                        phoneReceivedAtMs: phoneReceivedAtMs, phonePaired: link.pairedPhones > 0, macName: macName,
+                        lowLevel: lowAlerts ? lowAlertLevel : WidgetPriority.defaultLowLevel, nowMs: Self.nowMs())
     }
 
     private func deviceChangeNotified() {
@@ -89,21 +171,115 @@ final class AppModel: ObservableObject {
         }
     }
 
+    // MARK: The phone's data (section 4c)
+
+    private func phoneChanged() {
+        phone = phones.document?.phone
+        phoneReceivedAtMs = phones.receivedAtMs
+        remerge()
+    }
+
+    /// Rebuilds the shown lists and checks low levels.
+    func remerge() {
+        let r = PhoneMerge.merge(mac: devices, phone: phones.document, receivedAtMs: phones.receivedAtMs, ownMacId: state.macId)
+        shown = r.merged
+        phoneOnly = r.phoneOnly
+        otherMacs = r.otherMacs
+        checkLow()
+        publishWidgets()
+    }
+
+    private func checkLow() {
+        guard lowAlerts else { return }
+        var items: [LowAlerts.Item] = []
+        if let p = phone, let level = p.level {
+            items.append(.init(key: "phone", name: p.name ?? "Your phone", level: level, charging: p.state == "CHARGING" || p.state == "FULL",
+                               readingAtMs: PhoneMerge.clamp(p.readingAtMs, phoneReceivedAtMs)))
+        }
+        for d in shown + phoneOnly + otherMacs {
+            guard let level = d.device.level else { continue }
+            // Mac-read keyboards, mice and trackpads have their own default-on alerts (HIDBatteryHooks.swift): never twice.
+            if d.phoneSource == nil, d.fromPhone.isEmpty, LowBatteryAlerts.alertsByDefault(d.device) { continue }
+            let charging = d.state == "CHARGING" || d.state == "FULL" || d.device.leftCharging == true || d.device.rightCharging == true
+            items.append(.init(key: d.device.addr ?? "\(d.device.name)|\(d.device.kind.rawValue)", name: d.device.name, level: level, charging: charging, readingAtMs: d.readingAtMs))
+        }
+        for item in alerts.check(items, threshold: lowAlertLevel, nowMs: Self.nowMs()) { onLow?(item) }
+    }
+
+    func setLowAlerts(_ on: Bool, level: Int? = nil) {
+        lowAlerts = on
+        if let level { lowAlertLevel = level }
+        state.setLowAlerts(on, level: lowAlertLevel)
+        checkLow()
+    }
+
+    func refreshHistoryStats() {
+        historyCount = history.count
+        historyOldestMs = history.oldestMs
+        historyAckMs = state.historyAckMs
+        historyWaiting = history.countAfter(state.historyAckMs ?? 0)
+    }
+
     // MARK: Actions
 
     func confirmPairing() { server?.confirmPairing() }
     func cancelPairing() { server?.cancelPairing() }
-    func forgetPhone() { server?.forgetPhones(); if server == nil { keys.removeAll(); link.pairedPhones = 0 } }
 
-    func refreshLaunchAtLogin() { launchAtLogin = SMAppService.mainApp.status == .enabled }
+    func forgetPhone() {
+        if let server { server.forgetPhones() } else { keys.removeAll(); state.resetPhone(); link.pairedPhones = 0 }
+        phones.forget()
+        phoneChanged()
+        link.lastSyncMs = nil
+        refreshHistoryStats()
+    }
 
-    func setLaunchAtLogin(_ on: Bool) {
+    // MARK: Login item
+
+    func refreshLogin() { login = LoginItem.state }
+
+    /// First launch only: start at login from now on (later the user's choice, here or in System Settings, stands).
+    func registerLoginItemOnce() {
+        guard !state.loginItemSet, Bundle.main.bundleIdentifier == Self.bundleId else { return }
+        setLogin(true)
+        if login == .on || login == .needsApproval { state.markLoginItemSet() }
+    }
+
+    func setLogin(_ on: Bool) {
         do {
-            if on { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
+            try LoginItem.set(on)
             loginError = nil
         } catch {
-            loginError = "Could not change launch at login: \(error.localizedDescription)"
+            loginError = "Could not change Open at login: \(error.localizedDescription)"
         }
-        refreshLaunchAtLogin()
+        refreshLogin()
+    }
+}
+
+/// The login item: a launch agent inside the bundle (`Contents/Library/LaunchAgents`, written by build.sh) that starts the app with
+/// `--background` at login, so it runs without opening its window, and restarts it if it crashes (not after Quit).
+enum LoginItem {
+    static let plistName = "com.rehansyed.batterysync.mac.agent.plist"
+    static var service: SMAppService { SMAppService.agent(plistName: plistName) }
+
+    static var state: LoginState {
+        guard Bundle.main.bundleIdentifier == AppModel.bundleId else { return .unavailable("Only the app bundle can start at login") }
+        switch service.status {
+        case .enabled: return .on
+        case .requiresApproval: return .needsApproval
+        case .notRegistered: return .off
+        case .notFound:
+            // An agent that was never registered reports notFound too; only a bundle without the plist is a real problem.
+            let plist = Bundle.main.bundleURL.appendingPathComponent("Contents/Library/LaunchAgents/\(plistName)")
+            return FileManager.default.fileExists(atPath: plist.path) ? .off : .unavailable("The login agent is missing from the app bundle (build with mac/build.sh)")
+        @unknown default: return .off
+        }
+    }
+
+    static func openSettings() { SMAppService.openSystemSettingsLoginItems() }
+
+    static func set(_ on: Bool) throws {
+        if on { try service.register() } else { try service.unregister() }
+        // The 0.1.6 build registered the app itself; one way to start is enough.
+        if SMAppService.mainApp.status == .enabled { try? SMAppService.mainApp.unregister() }
     }
 }

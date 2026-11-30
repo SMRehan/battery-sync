@@ -99,7 +99,7 @@ internal fun DeviceHero(s: BatteryState, now: Long) {
                 Text(it, style = BatteryType.bodyMedium, color = roles.content, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             Text("${s.level}%", style = BatteryType.numeralLarge, color = roles.content)
-            Text(statusLine(s, now), style = BatteryType.bodyLarge, color = roles.content)
+            Text(withRate(s, now, statusLine(s, now)), style = BatteryType.bodyLarge, color = roles.content)
         }
     }
 }

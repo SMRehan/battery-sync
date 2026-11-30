@@ -60,4 +60,30 @@ class NotificationStripSpecTest {
         assertTrue(spec.charging.isEmpty())
         assertFalse(spec.chips)
     }
+
+    @Test fun theNotificationKeepsTheScreenStripButDrawsNoScreenBandInThePlot() {
+        val spec = NotificationStrip.spec(listOf(s(60, 90, screen = true), s(50, 88, screen = true), s(40, 86, screen = true), s(10, 83, screen = false)), now, 80, null, null, false)
+        // The "Screen" strip stays, with its spans; the plot gets no band.
+        assertTrue(spec.showScreenStrip)
+        assertEquals(1, spec.screenOn.size)
+        assertFalse(spec.layout.plotScreenBand)
+        assertFalse(NotificationStrip.layout(true).plotScreenBand)
+        assertFalse(com.rehansyed.batterysync.ui.LevelChartLayout.HISTORY.plotScreenBand)
+        // The strip's room under the plot stays.
+        assertTrue(spec.layout.bottomDp > NotificationStrip.layout(false).bottomDp - 1f)
+    }
+
+    @Test fun theTallStripGivesThePlotAbout18dpAndTheCompactOneAbout13() {
+        // Under 1.15 text: 45 dp less 4 above and 23 for the "Charge" and "Screen" strips.
+        assertEquals(45f, NotificationStrip.HEIGHT_DP, 0f)
+        assertEquals(18f, NotificationStrip.plotDp(NotificationStrip.HEIGHT_DP, screenStrip = true), 0f)
+        // From 1.15 on it stays 40 dp, the plot as it was.
+        assertEquals(40f, NotificationStrip.COMPACT_HEIGHT_DP, 0f)
+        assertEquals(13f, NotificationStrip.plotDp(NotificationStrip.COMPACT_HEIGHT_DP, screenStrip = true), 0f)
+        // The two heights are the budget's.
+        assertEquals(com.rehansyed.batterysync.shared.NotifBudget.STRIP_DP, NotificationStrip.HEIGHT_DP.toDouble(), 0.0)
+        assertEquals(com.rehansyed.batterysync.shared.NotifBudget.STRIP_COMPACT_DP, NotificationStrip.COMPACT_HEIGHT_DP.toDouble(), 0.0)
+        // Without a screen strip the plot takes the room of the missing one, and is never under the compact plot.
+        assertTrue(NotificationStrip.plotDp(NotificationStrip.HEIGHT_DP, screenStrip = false) > 18f)
+    }
 }

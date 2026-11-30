@@ -193,11 +193,12 @@ private fun Row(s: BatteryState, now: Long) {
             }
             val line = when {
                 !s.connected -> com.rehansyed.batterysync.shared.DeviceStatusText.head(s, now).orEmpty()
-                DisplayRules.displayCharging(s, now) -> {
+                com.rehansyed.batterysync.shared.ChargeDisplay.of(s, now) != com.rehansyed.batterysync.shared.ChargeDisplay.Kind.NOT_CHARGING -> {
                     // The phone's row adds when it will be full ("Charging · full ~17:35"), from the phone's own estimate.
                     val full = s.fullAtMs?.takeIf { s.chargeState == com.rehansyed.batterysync.shared.ChargeState.CHARGING && s.level < 100 }
                         ?.let { com.rehansyed.batterysync.shared.ChargeEta.fullText(it, now, s.fullApprox, com.rehansyed.batterysync.shared.UsualTimes::clock, capital = false) }
-                    listOfNotNull("Charging", full).joinToString(" · ")
+                    // "Charging" below 100 %, "Full · on charger" at 100 % and for a FULL status: the same decision as the stripes.
+                    listOfNotNull(com.rehansyed.batterysync.shared.ChargeDisplay.text(com.rehansyed.batterysync.shared.ChargeDisplay.of(s, now)), full).joinToString(" · ")
                 }
                 else -> s.nextPrediction ?: ""
             }

@@ -157,6 +157,7 @@ class MonitorService : LifecycleService() {
             onState = { s -> lifecycleScope.launch { repo.record(s, Source.BLUETOOTH, carryBuds = true, storeReading = s.deviceId != Repository.WATCH_ID) } },
             onDisconnected = { id -> lifecycleScope.launch { repo.markDisconnected(id, System.currentTimeMillis()) } },
             onConnected = { id -> lifecycleScope.launch { repo.budsReconnected(id) } },
+            onNames = { id, names, fromAlias -> lifecycleScope.launch { repo.refreshBluetoothName(id, names, fromAlias) } },
         )
         bluetooth.start()
 
@@ -474,9 +475,13 @@ class MonitorService : LifecycleService() {
     }
 
     /** The phone's last day of readings for the notification's strip, marks and screen time; at most once a minute. */
+    private var prioritySignals: com.rehansyed.batterysync.shared.DevicePriority.Signals = com.rehansyed.batterysync.shared.DevicePriority.Signals.NONE
+
     private suspend fun refreshNotifHistory(now: Long, force: Boolean) {
         if (!force && now - notifHistoryMs < 60_000L) return
         notifHistoryMs = now
+        // The "just full" and "draining fast" signals of the shared device priority (the notification cells order by them).
+        prioritySignals = runCatching { com.rehansyed.batterysync.widget.PrioritySignals.load(this, others, now) }.getOrDefault(com.rehansyed.batterysync.shared.DevicePriority.Signals.NONE)
         notifHistory = repo.rawReadings(BatteryReader.PHONE_ID, now - 24 * 3_600_000L).map {
             HistorySample(it.timestampMs, it.level, it.chargeState == ChargeState.CHARGING.name || it.chargeState == ChargeState.FULL.name, it.screenOn)
         }
@@ -488,7 +493,8 @@ class MonitorService : LifecycleService() {
         val alarm = settings.chargeAlarmLevel.takeIf { settings.chargeAlarmEnabled && !alarmSkipped && !tracker.alarmFired }
         val fullEta = phone?.takeIf { it.chargeState == ChargeState.CHARGING }?.fullAtMs
         val n = Notifications.ongoing(this, phone, others, predictionText, alarm, now, fullEta, hideUntilMs, notifHistory, predictionCertainty, settings.liveMode,
-            settings.units(settings.designCapacityMah.takeIf { it > 0 } ?: systemCapacity), phone?.fullApprox ?: true)
+            settings.units(settings.designCapacityMah.takeIf { it > 0 } ?: systemCapacity), phone?.fullApprox ?: true,
+            signals = prioritySignals)
         runCatching { getSystemService(NotificationManager::class.java).notify(Notifications.ONGOING_ID, n) }
     }
 

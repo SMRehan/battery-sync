@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Device-state glyph from the IStateGlyphs board: ic_bs_speaker + plug badge (58% of the glyph, bottom-end, knocked out to transparent). One path set, tinted as one; the same drawable is the ambient image. Generated geometry: board sicon() scaled by 0.87719 to fit 24 dp. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp"
+    android:viewportWidth="24" android:viewportHeight="24" android:tint="?android:attr/colorControlNormal">
+    <group>
+        <clip-path android:pathData="M-1,-1H25V25H-1ZM24,17.47368a6.10526,6.10526 0 1 0 -12.21053,0a6.10526,6.10526 0 1 0 12.21053,0z"/>
+        <group android:scaleX="0.02193" android:scaleY="0.02193">
+            <group android:translateY="960">
+            <path android:fillColor="@android:color/white" android:pathData="M680-80H280q-33 0-56.5-23.5T200-160v-640q0-33 23.5-56.5T280-880h400q33 0 56.5 23.5T760-800v640q0 33-23.5 56.5T680-80Zm0-80v-640H280v640h400ZM536.5-623.5Q560-647 560-680t-23.5-56.5Q513-760 480-760t-56.5 23.5Q400-713 400-680t23.5 56.5Q447-600 480-600t56.5-23.5ZM593-247q47-47 47-113t-47-113q-47-47-113-47t-113 47q-47 47-47 113t47 113q47 47 113 47t113-47Zm-169.5-56.5Q400-327 400-360t23.5-56.5Q447-440 480-440t56.5 23.5Q560-393 560-360t-23.5 56.5Q513-280 480-280t-56.5-23.5ZM280-800v640-640Z"/>
+            </group>
+        </group>
+    </group>
+    <group android:translateX="11.78947" android:translateY="11.36842" android:scaleX="0.50877" android:scaleY="0.50877">
+        <path android:fillColor="@android:color/white" android:fillType="evenOdd" android:pathData="M2.5 12a9.5 9.5 0 1 0 19 0a9.5 9.5 0 1 0-19 0zM9.1 6.6a.9 .9 0 0 1 1.8 0V9.4H13.1V6.6a.9 .9 0 0 1 1.8 0V9.4H15.8V11.3A3.8 3.8 0 0 1 12.9 14.992V17.6a.9 .9 0 0 1-1.8 0V14.992A3.8 3.8 0 0 1 8.2 11.3V9.4H9.1z"/>
+    </group>
+</vector>
