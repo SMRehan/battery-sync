@@ -6,11 +6,11 @@
             <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="horizontal" android:weightSum="100">
                 <FrameLayout android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="82" android:background="@drawable/widget_preview_fill_phone_start" />
             </LinearLayout>
-            <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:gravity="center" android:orientation="horizontal" android:paddingStart="10dp" android:paddingEnd="12dp">
-                <FrameLayout android:layout_width="28dp" android:layout_height="28dp">
-                    <ImageView android:layout_width="22dp" android:layout_height="22dp" android:layout_gravity="center" android:importantForAccessibility="no" android:scaleType="fitCenter" android:src="@drawable/ic_bs_phone" android:tint="@color/widget_phone_on" />
+            <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:gravity="center_vertical" android:orientation="horizontal" android:paddingStart="9dp" android:paddingEnd="8dp">
+                <FrameLayout android:layout_width="22dp" android:layout_height="22dp">
+                    <ImageView android:layout_width="20dp" android:layout_height="20dp" android:layout_gravity="center" android:importantForAccessibility="no" android:scaleType="fitCenter" android:src="@drawable/ic_bs_phone" android:tint="@color/widget_phone_on" />
                 </FrameLayout>
-                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:fontFamily="@font/widget_archivo_semibold" android:includeFontPadding="false" android:maxLines="1" android:text="82%" android:textColor="@color/widget_phone_on" android:textSize="16sp" />
+                <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="end" android:fontFamily="@font/widget_archivo_semibold" android:includeFontPadding="false" android:maxLines="1" android:text="82%" android:textColor="@color/widget_phone_on" android:textSize="16sp" />
             </LinearLayout>
         </FrameLayout>
     </FrameLayout>
