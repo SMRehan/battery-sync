@@ -12,6 +12,7 @@ struct PathGlyphView: View {
         case .sync: symbol("arrow.triangle.2.circlepath")
         case .phone: symbol("smartphone")
         case .laptop: symbol("laptopcomputer")
+        case .desktop: symbol("desktopcomputer")
         case .home: symbol("house")
         }
     }

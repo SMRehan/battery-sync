@@ -33,7 +33,7 @@ public enum WidgetSource: String, Codable, Sendable, CaseIterable {
 
     /// The path glyph of the design's legend (HANDOVER "Data path glyphs"): the battery-sync app on the device itself (sync),
     /// Bluetooth direct to this Mac (also HID batteries), via the phone, via another Mac, Home Assistant.
-    public enum PathGlyph: String, Sendable { case sync, bluetooth, phone, laptop, home }
+    public enum PathGlyph: String, Sendable { case sync, bluetooth, phone, laptop, desktop, home }
 
     public var pathGlyph: PathGlyph {
         switch self {
@@ -70,6 +70,13 @@ public enum WidgetSource: String, Codable, Sendable, CaseIterable {
         case .homeAssistant: return "Home Assistant"
         case .otherMac: return "other Mac"
         }
+    }
+
+    /// Mac mini, Mac Studio, iMac and Mac Pro are desktops; anything else (MacBook...) is drawn as a laptop.
+    public static func isDesktopMac(_ name: String) -> Bool {
+        let n = name.lowercased()
+        if n.contains("macbook") { return false }
+        return ["mac mini", "macmini", "mac studio", "imac", "mac pro"].contains { n.contains($0) }
     }
 
     /// The source of a device the phone sent, from its `src` (phone, watch, ha, mac) and id.
@@ -138,6 +145,8 @@ public struct WidgetItem: Codable, Equatable, Sendable, Identifiable {
     public var rate: WidgetRate?
     /// The level's own trend in %/h (negative drains), from the readings the app saw; drives "draining fast".
     public var pctPerHour: Double?
+    /// The other Mac's name when the reading was relayed from it ("Mac mini"); picks the laptop or desktop glyph.
+    public var via: String?
     /// Earbuds parts when known (cells show the lower bud; the large widget can show L / R / case).
     public var left: Int?
     public var right: Int?
@@ -145,19 +154,31 @@ public struct WidgetItem: Codable, Equatable, Sendable, Identifiable {
 
     public init(id: String, name: String, kind: String, level: Int, charging: Bool = false, full: Bool = false, fullSinceMs: Int64? = nil,
                 connected: Bool = true, readingAtMs: Int64, source: WidgetSource, rate: WidgetRate? = nil,
-                pctPerHour: Double? = nil, left: Int? = nil, right: Int? = nil, caseLevel: Int? = nil) {
+                pctPerHour: Double? = nil, via: String? = nil, left: Int? = nil, right: Int? = nil, caseLevel: Int? = nil) {
         self.id = id; self.name = name; self.kind = kind; self.level = level; self.charging = charging; self.full = full
         self.fullSinceMs = fullSinceMs; self.connected = connected; self.readingAtMs = readingAtMs; self.source = source; self.rate = rate
-        self.pctPerHour = pctPerHour
+        self.pctPerHour = pctPerHour; self.via = via
         self.left = left; self.right = right; self.caseLevel = caseLevel
     }
 
     public var isThisMac: Bool { source == .macBattery }
 
+    /// The path glyph, with laptop or desktop for the other Mac by its name.
+    public var pathGlyph: WidgetSource.PathGlyph {
+        guard source == .otherMac else { return source.pathGlyph }
+        return WidgetSource.isDesktopMac(via ?? name) ? .desktop : .laptop
+    }
+
+    /// The path in words, naming the other Mac ("via Mac mini").
+    public var pathLabel: String {
+        if source == .otherMac, let v = via ?? (kind == "MAC" ? name : nil) { return "via \(v)" }
+        return source.label
+    }
+
     /// The device glyph (SF Symbol).
     public var glyph: String {
         switch kind {
-        case "MAC": return "laptopcomputer"
+        case "MAC", "LAPTOP": return WidgetSource.isDesktopMac(name) ? "desktopcomputer" : "laptopcomputer"
         case "PHONE": return "smartphone"
         case "WATCH": return "watch.analog"
         case "EARBUDS": return "earbuds"
@@ -174,7 +195,7 @@ public struct WidgetItem: Codable, Equatable, Sendable, Identifiable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, name, kind, level, charging, full, fullSinceMs, connected, readingAtMs, source, rate, pctPerHour, left, right
+        case id, name, kind, level, charging, full, fullSinceMs, connected, readingAtMs, source, rate, pctPerHour, via, left, right
         case caseLevel = "case"
     }
 }

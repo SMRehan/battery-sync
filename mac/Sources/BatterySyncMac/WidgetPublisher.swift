@@ -18,38 +18,36 @@ final class WidgetPublisher {
     private var pending: Task<Void, Never>?
     private var pendingDueMs: Int64 = .max
 
-    /// Phone-side items (the phone and its devices), set by the two-way link; kept until replaced.
-    private(set) var phoneItems: [WidgetItem] = []
-    var phoneReceivedAtMs: Int64?
-
-    /// Builds widget items from what the Mac read itself plus `phoneItems`, writes the snapshot and reloads if due.
-    func publish(battery: MacBattery?, devices: [BtDevice], phonePaired: Bool, macName: String, lowLevel: Int = WidgetPriority.defaultLowLevel,
-                 nowMs: Int64) {
+    /// Builds the widget items from the app's model: this Mac's battery, the merged device list (`shown`: what this Mac reads, with
+    /// fresher phone values filled in), the devices only the phone knows (`phoneOnly`), the other Macs it relays (`otherMacs`) and the
+    /// phone itself. Writes the snapshot and reloads if due.
+    func publish(battery: MacBattery?, shown: [ShownDevice], phoneOnly: [ShownDevice], otherMacs: [ShownDevice], phone: PhoneInfo?,
+                 phoneReceivedAtMs: Int64?, phonePaired: Bool, macName: String, lowLevel: Int, nowMs: Int64) {
         var items: [WidgetItem] = []
         if let b = battery {
             items.append(WidgetItemBuilder.mac(level: b.level, charging: b.charging, external: b.external, voltageMv: b.voltageMv,
-                                               currentMa: b.currentMa, atMs: nowMs, tracker: tracker))
+                                               currentMa: b.currentMa, powerW: b.powerW, atMs: nowMs, tracker: tracker))
         }
-        for d in devices {
-            let charging: Bool? = (d.leftCharging == true || d.rightCharging == true) ? true : nil
-            if let item = WidgetItemBuilder.macDevice(addr: d.addr, name: d.name, kind: d.kind.rawValue, minorType: d.minorType, level: d.level,
-                                                      left: d.left, right: d.right, caseLevel: d.caseLevel, charging: charging,
-                                                      readingAtMs: d.readingAtMs, src: d.src, tracker: tracker) {
+        if let p = phone, let level = p.level {
+            items.append(WidgetItemBuilder.phone(name: p.name, level: level, state: p.state, currentMa: p.currentMa,
+                                                 readingAtMs: PhoneMerge.clamp(p.readingAtMs, phoneReceivedAtMs), tracker: tracker))
+        }
+        for s in shown + phoneOnly + otherMacs {
+            let d = s.device
+            if let item = WidgetItemBuilder.shown(addr: d.addr, name: d.name, kind: d.kind.rawValue, minorType: d.minorType, level: d.level,
+                                                  left: d.left, right: d.right, caseLevel: d.caseLevel,
+                                                  partCharging: d.leftCharging == true || d.rightCharging == true, state: s.state,
+                                                  connected: s.connected, readingAtMs: s.readingAtMs, macSrc: d.src,
+                                                  phoneSource: s.phoneSource, via: s.via, tracker: tracker) {
                 items.append(item)
             }
         }
-        // A device both sides see: the Mac's own reading stays (the merge in the app decides values; here the Mac wins on a tie).
-        let macIds = Set(items.map(\.id))
-        items += phoneItems.filter { !macIds.contains($0.id) }
+        // One cell per device id (a device can reach the Mac twice; the first, the Mac's own merged row, wins).
+        var seen = Set<String>()
+        items = items.filter { seen.insert($0.id).inserted }
         let snapshot = WidgetSnapshot(writtenAtMs: nowMs, macName: macName, lowLevel: lowLevel, phonePaired: phonePaired,
                                       phoneReceivedAtMs: phoneReceivedAtMs, items: items)
         write(snapshot, nowMs: nowMs)
-    }
-
-    /// Replaces the phone-side items (call before `publish`).
-    func setPhoneItems(_ items: [WidgetItem], receivedAtMs: Int64?) {
-        phoneItems = items
-        phoneReceivedAtMs = receivedAtMs
     }
 
     var rateTracker: WidgetRateTracker { tracker }

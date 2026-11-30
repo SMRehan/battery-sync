@@ -2,12 +2,14 @@ import Foundation
 
 /// Turning the app's readings into widget items. Takes plain values so it compiles without the app's model types.
 public enum WidgetItemBuilder {
-    /// This Mac's own battery. `currentMa` is negative while draining (IOKit's Amperage).
-    public static func mac(level: Int, charging: Bool, external: Bool, voltageMv: Int?, currentMa: Int?, atMs: Int64,
+    /// This Mac's own battery. `powerW` is the battery power (+ charging, − on battery); without it, volts × `currentMa`
+    /// (IOKit's Amperage, negative while draining).
+    public static func mac(level: Int, charging: Bool, external: Bool, voltageMv: Int?, currentMa: Int?, powerW: Double? = nil, atMs: Int64,
                            tracker: WidgetRateTracker) -> WidgetItem {
         let full = external && level >= 100
         var rate: WidgetRate?
-        if let v = voltageMv, let a = currentMa, a != 0 { rate = WidgetRate(value: Double(v) * Double(a) / 1_000_000, unit: .watts) }
+        if let w = powerW, abs(w) >= 0.05 { rate = WidgetRate(value: w, unit: .watts) }
+        else if let v = voltageMv, let a = currentMa, a != 0 { rate = WidgetRate(value: Double(v) * Double(a) / 1_000_000, unit: .watts) }
         let trend = tracker.record(id: "mac", level: level, charging: charging, atMs: atMs)
         return WidgetItem(id: "mac", name: "This Mac", kind: "MAC", level: level, charging: charging && !full, full: full,
                           fullSince: tracker.fullSince(id: "mac", full: full, nowMs: atMs), readingAtMs: atMs, source: .macBattery,
@@ -33,6 +35,28 @@ public enum WidgetItemBuilder {
         return device(id: id, name: name ?? id, kind: kind ?? "OTHER", level: shown, state: state, connected: connected ?? true,
                       readingAtMs: readingAtMs, source: WidgetSource.fromPhone(src: src, id: id), left: left, right: right,
                       caseLevel: caseLevel, tracker: tracker)
+    }
+
+    /// A row of the Mac app's merged list (ShownDevice fields): Mac-read devices with fresher phone values filled in
+    /// (`phoneSource` nil), devices only the phone knows (`phoneSource` phone, watch, ha), and other Macs and their devices
+    /// relayed by the phone (`phoneSource` "mac" or `via` set).
+    public static func shown(addr: String?, name: String, kind: String, minorType: String?, level: Int?, left: Int?, right: Int?,
+                             caseLevel: Int?, partCharging: Bool, state: String?, connected: Bool, readingAtMs: Int64, macSrc: String,
+                             phoneSource: String?, via: String?, tracker: WidgetRateTracker) -> WidgetItem? {
+        guard let shownLevel = level ?? [left, right].compactMap({ $0 }).min() else { return nil }
+        let source: WidgetSource
+        switch phoneSource {
+        case nil: source = WidgetSource.fromMac(src: macSrc)
+        case "mac": source = .otherMac
+        case let src?: source = via != nil ? .otherMac : WidgetSource.fromPhone(src: src, id: addr ?? name)
+        }
+        let kindOut = phoneSource == "mac" ? "MAC" : refine(kind, minorType: minorType, name: name)
+        let id = addr ?? "\(phoneSource ?? "mac"):\(via.map { "\($0)/" } ?? "")\(name)|\(kindOut)"
+        var item = device(id: id, name: name, kind: kindOut, level: shownLevel, state: state ?? (partCharging ? "CHARGING" : nil),
+                          connected: connected, readingAtMs: readingAtMs, source: source, left: left, right: right, caseLevel: caseLevel,
+                          tracker: tracker)
+        item.via = via
+        return item
     }
 
     /// The phone itself (PhoneInfo fields). `currentMa` positive while charging (Android's BatteryManager convention).

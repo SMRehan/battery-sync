@@ -20,7 +20,7 @@ public enum WidgetSamples {
             WidgetItem(id: "ha:sensor.door_lock_battery", name: "Door Lock", kind: "OTHER", level: 35, readingAtMs: nowMs - 12 * min,
                        source: .homeAssistant),
             WidgetItem(id: "mac:AA:00:00:00:00:04", name: "Trackpad", kind: "TRACKPAD", level: 88, readingAtMs: nowMs - 9 * min,
-                       source: .otherMac),
+                       source: .otherMac, via: "Mac mini"),
             WidgetItem(id: "AA:00:00:00:00:05", name: "Headphones", kind: "HEADPHONES", level: 47, connected: false,
                        readingAtMs: nowMs - 20 * min, source: .phoneBluetooth),
         ]

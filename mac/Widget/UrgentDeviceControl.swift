@@ -44,7 +44,7 @@ struct UrgentValueProvider: ControlValueProvider {
         }
         // Title "name · %", subtitle = the reason (and the path in words), glyph = the device; macOS draws the control's chrome.
         let reason = WidgetPriority.reason(item, nowMs: nowMs, lowLevel: snap.lowLevel)
-        let subtitle = [reason, item.source.label].compactMap { $0 }.joined(separator: " · ")
+        let subtitle = [reason, item.pathLabel].compactMap { $0 }.joined(separator: " · ")
         return UrgentValue(title: "\(item.name) · \(item.level)%", subtitle: subtitle, glyph: item.glyph)
     }
 }

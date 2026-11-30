@@ -151,13 +151,16 @@ final class AppModel: ObservableObject {
         if history.recordDevices(merged, atMs: Self.nowMs()) > 0 { refreshHistoryStats() }
         deviceExtras?.devicesUpdated(merged)
         server?.snapshotChanged()
-        publishWidgets()
     }
 
-    /// Hands the widgets what this Mac read plus the phone's devices (`widgets.setPhoneItems`), then reloads them if due.
+    /// Hands the widgets this Mac's battery, the merged device lists and the phone (WidgetPublisher reloads them when due).
+    /// Called at the end of remerge() (devices refreshed, a phone snapshot, forget phone) and after refreshBattery().
     func publishWidgets() {
         guard devicesLoaded else { return }  // the first battery read comes before the first device read; wait for both
-        widgets.publish(battery: battery, devices: devices, phonePaired: link.pairedPhones > 0, macName: macName, nowMs: Self.nowMs())
+        // Low = the alert level when alerts are on, else the window's 15 % (same as its colours).
+        widgets.publish(battery: battery, shown: shown, phoneOnly: phoneOnly, otherMacs: otherMacs, phone: phone,
+                        phoneReceivedAtMs: phoneReceivedAtMs, phonePaired: link.pairedPhones > 0, macName: macName,
+                        lowLevel: lowAlerts ? lowAlertLevel : WidgetPriority.defaultLowLevel, nowMs: Self.nowMs())
     }
 
     private func deviceChangeNotified() {
@@ -183,6 +186,7 @@ final class AppModel: ObservableObject {
         phoneOnly = r.phoneOnly
         otherMacs = r.otherMacs
         checkLow()
+        publishWidgets()
     }
 
     private func checkLow() {

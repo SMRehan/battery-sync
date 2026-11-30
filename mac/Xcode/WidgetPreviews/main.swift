@@ -41,7 +41,7 @@ struct ControlMock: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text("\(item.name) · \(item.level)%").font(WidgetType.font(13, weight: .semibold)).foregroundStyle(palette.content)
                 HStack(spacing: 3) {
-                    PathGlyphView(glyph: item.source.pathGlyph, size: 9)
+                    PathGlyphView(glyph: item.pathGlyph, size: 9)
                     Text(WidgetPriority.reason(item, nowMs: nowMs, lowLevel: snap.lowLevel) ?? "").font(WidgetType.font(11))
                 }
                 .foregroundStyle(palette.muted)

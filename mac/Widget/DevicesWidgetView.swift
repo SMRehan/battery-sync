@@ -194,7 +194,7 @@ struct RingCaption: View {
     var size: CGFloat = 11
     var body: some View {
         HStack(spacing: 3) {
-            PathGlyphView(glyph: item.source.pathGlyph, size: size * 0.8).foregroundStyle(palette.muted)
+            PathGlyphView(glyph: item.pathGlyph, size: size * 0.8).foregroundStyle(palette.muted)
             Text("\(item.level)%").font(WidgetType.font(size, weight: .bold)).foregroundStyle(palette.content)
         }
         .lineLimit(1)
@@ -202,7 +202,7 @@ struct RingCaption: View {
 }
 
 func spokenLabel(_ item: WidgetItem, reason: String?) -> String {
-    [item.name, "\(item.level) percent", reason, item.source.label].compactMap { $0 }.joined(separator: ", ")
+    [item.name, "\(item.level) percent", reason, item.pathLabel].compactMap { $0 }.joined(separator: ", ")
 }
 
 // MARK: Sizes
@@ -289,7 +289,7 @@ struct LargeLayout: View {
                 VStack(alignment: .leading, spacing: 0) {
                     Text(item.name).font(WidgetType.font(11.5, weight: .semibold)).lineLimit(1)
                     HStack(spacing: 3) {
-                        PathGlyphView(glyph: item.source.pathGlyph, size: 8)
+                        PathGlyphView(glyph: item.pathGlyph, size: 8)
                         if !line.isEmpty { Text(line).font(WidgetType.font(9.5)).lineLimit(1) }
                     }
                     .opacity(0.85)

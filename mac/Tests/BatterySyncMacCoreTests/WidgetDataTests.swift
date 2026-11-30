@@ -77,7 +77,7 @@ import Testing
         #expect(WidgetPriority.reason(item("f", level: 100, full: true, fullAgo: min), nowMs: now) == "Full · unplug")
         #expect(WidgetPriority.reason(item("l", level: 7, trend: -4), nowMs: now) == "Low · ~1 h 45 min")
         #expect(WidgetPriority.reason(item("l", level: 7), nowMs: now) == "Low")
-        #expect(WidgetPriority.reason(item("d", level: 60, trend: -9), nowMs: now) == "\u{2248}\u{2212}9 %/h · fast")
+        #expect(WidgetPriority.reason(item("d", level: 60, trend: -12), nowMs: now) == "\u{2248}\u{2212}12 %/h · fast")
         #expect(WidgetPriority.reason(item("c", level: 60, charging: true, trend: 18), nowMs: now) == "\u{2248}+18 %/h")
         #expect(WidgetPriority.reason(item("o", level: 60), nowMs: now) == nil)
         #expect(WidgetPriority.duration(minutes: 256) == "4 h 16 min")
@@ -118,6 +118,29 @@ import Testing
         #expect(mac.full && mac.rate == WidgetRate(value: -6, unit: .watts))
         #expect(WidgetItemBuilder.phoneDevice(id: "x", name: nil, kind: nil, level: nil, state: nil, left: nil, right: nil, caseLevel: nil,
                                               connected: nil, readingAtMs: now, src: nil, tracker: t) == nil)
+    }
+
+    @Test func shownRowsKeepTheirPath() {
+        let t = WidgetRateTracker()
+        let macRead = WidgetItemBuilder.shown(addr: "AA:00:00:00:00:01", name: "Mouse", kind: "OTHER", minorType: "Mouse", level: 40, left: nil,
+                                              right: nil, caseLevel: nil, partCharging: false, state: nil, connected: true, readingAtMs: now,
+                                              macSrc: "profiler", phoneSource: nil, via: nil, tracker: t)
+        #expect(macRead?.source == .macBluetooth && macRead?.kind == "MOUSE" && macRead?.pathGlyph == .bluetooth)
+        let watch = WidgetItemBuilder.shown(addr: nil, name: "Watch", kind: "WATCH", minorType: nil, level: 70, left: nil, right: nil,
+                                            caseLevel: nil, partCharging: false, state: "CHARGING", connected: true, readingAtMs: now,
+                                            macSrc: "phone", phoneSource: "watch", via: nil, tracker: t)
+        #expect(watch?.source == .watchApp && watch?.charging == true && watch?.pathGlyph == .phone)
+        let otherMac = WidgetItemBuilder.shown(addr: nil, name: "Mac mini", kind: "LAPTOP", minorType: nil, level: 0, left: nil, right: nil,
+                                               caseLevel: nil, partCharging: false, state: nil, connected: true, readingAtMs: now,
+                                               macSrc: "phone", phoneSource: "mac", via: "Mac mini", tracker: t)
+        #expect(otherMac?.source == .otherMac && otherMac?.pathGlyph == .desktop && otherMac?.glyph == "desktopcomputer")
+        let relayed = WidgetItemBuilder.shown(addr: "AA:00:00:00:00:09", name: "Keyboard", kind: "OTHER", minorType: nil, level: 50,
+                                              left: nil, right: nil, caseLevel: nil, partCharging: false, state: nil, connected: true,
+                                              readingAtMs: now, macSrc: "phone", phoneSource: "mac", via: "Work MacBook", tracker: t)
+        #expect(relayed?.pathGlyph == .laptop && relayed?.pathLabel == "via Work MacBook")
+        let mac = WidgetItemBuilder.mac(level: 50, charging: false, external: false, voltageMv: 12_000, currentMa: -500, powerW: -7.25,
+                                        atMs: now, tracker: t)
+        #expect(mac.rate == WidgetRate(value: -7.25, unit: .watts))
     }
 
     @Test func snapshotRoundTripsAndRejectsNewerVersions() throws {
