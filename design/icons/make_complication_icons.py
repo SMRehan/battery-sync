@@ -4,6 +4,8 @@
 
 Per device kind (DeviceKind) and glyph style A (bolt / plug cut out INSIDE a solid silhouette) or B (bolt / plug LEFT of the outline):
     ic_cs_<kind>_low.xml, ic_cs_<kind>_crit.xml   the device outline (ic_bs_<kind>) with a large "!" disc, bottom-right
+    ic_cs_<kind>_crit_body.xml + ic_cs_crit_badge.xml   the same critical glyph split in two, so the full-colour image can
+        draw the device neutral and only the "!" disc red (a monochrome image is one colour, so it uses ic_cs_<kind>_crit)
     ic_cs_<kind>_chg_b.xml, ic_cs_<kind>_full_b.xml   style B: the outline smaller on the right, bolt / plug on the left
     ic_cs_<key>_chg_a.xml, ic_cs_<key>_full_a.xml     style A, for the five silhouettes phone, watch, buds, laptop, generic
 The normal state is the plain ic_bs_<kind> icon. Output: wear/src/main/res/drawable (+ a copy in design/icons/android) and
@@ -109,18 +111,26 @@ def circle(cx, cy, r):
     return f"M{n(cx + r)},{n(cy)}a{n(r)},{n(r)} 0 1 0 {n(-2 * r)},0a{n(r)},{n(r)} 0 1 0 {n(2 * r)},0z"
 
 
-def bang_disc(cx=16.4, cy=16.4, r=7.4):
+BANG_C, BANG_RING = 16.4, 8.6  # disc centre (x = y), and the radius the outline is knocked out to around it
+
+
+def bang_disc(cx=BANG_C, cy=BANG_C, r=7.4):
     bar = (f"M{n(cx - 1.25)},{n(cy - 3.6)}a1.25,1.25 0 0 1 2.5,0V{n(cy + 1.3)}a1.25,1.25 0 0 1 -2.5,0z")
     dot = circle(cx, cy + 4.0, 1.45)
     return f'    <path android:fillColor="{FILL}" android:fillType="evenOdd" android:pathData="{circle(cx, cy, r)}{bar}{dot}"/>\n'
 
 
-def style_bang(res_name: str) -> str:
-    cx = cy = 16.4
-    ring = 8.6  # the outline is knocked out around the disc so the badge reads on top of it
+def bang_body(res_name: str) -> str:
+    """The device outline, knocked out around the disc so the badge reads on top of it (the disc itself not drawn)."""
+    cx = cy = BANG_C
+    ring = BANG_RING
     clip = f"M-1,-1H25V25H-1ZM{n(cx + ring)},{n(cy)}a{n(ring)},{n(ring)} 0 1 0 {n(-2 * ring)},0a{n(ring)},{n(ring)} 0 1 0 {n(2 * ring)},0z"
     return (f'    <group>\n        <clip-path android:pathData="{clip}"/>\n'
-            + outline(res_name, 0.86, 10.9, 10.9).replace("\n    ", "\n        ").replace("    <group", "        <group", 1) + "    </group>\n" + bang_disc(cx, cy))
+            + outline(res_name, 0.86, 10.9, 10.9).replace("\n    ", "\n        ").replace("    <group", "        <group", 1) + "    </group>\n")
+
+
+def style_bang(res_name: str) -> str:
+    return bang_body(res_name) + bang_disc()
 
 
 def style_b(kind: str, res_name: str, plug: bool) -> str:
@@ -135,10 +145,14 @@ def write(name: str, note: str, body: str) -> None:
         (d / f"{name}.xml").write_text(text)
 
 
+write("ic_cs_crit_badge", "the critical \"!\" disc alone, drawn red over ic_cs_<kind>_crit_body in the full-colour image.", bang_disc())
+
 table: dict[str, str] = {}
 for kind, (enum, res_name, key) in KINDS.items():
     write(f"ic_cs_{kind}_low", f"{kind}: low, outline + large ! disc bottom-right.", style_bang(res_name))
-    write(f"ic_cs_{kind}_crit", f"{kind}: critical, same shape as low (the app colours it red).", style_bang(res_name))
+    write(f"ic_cs_{kind}_crit", f"{kind}: critical, same shape as low (monochrome: the face colours all of it).", style_bang(res_name))
+    write(f"ic_cs_{kind}_crit_body", f"{kind}: critical without its disc (full colour: drawn neutral, under ic_cs_crit_badge in red).",
+          bang_body(res_name))
     write(f"ic_cs_{kind}_chg_b", f"{kind}: charging, style B (bolt left of the outline).", style_b(kind, res_name, False))
     write(f"ic_cs_{kind}_full_b", f"{kind}: full on the charger, style B (plug left of the outline).", style_b(kind, res_name, True))
     for st in ("low", "crit", "chg_b", "full_b"):
@@ -157,8 +171,12 @@ lines += [f'        "{k}" to R.drawable.{v},' for k, v in table.items()]
 lines += ["    )", "", "    /** `<key>_<chg_a|full_a>`: the solid silhouettes, per [com.rehansyed.batterysync.shared.ComplicationLook.iconKey]. */",
           "    val silhouette: Map<String, Int> = mapOf("]
 lines += [f'        "{k}_{st}" to R.drawable.ic_cs_{k}_{st},' for k in SIL for st in ("chg_a", "full_a")]
-lines += ["    )", "", "    /** `<DeviceKind name>` to the plain outline icon. */", "    val plain: Map<String, Int> = mapOf("]
+lines += ["    )", "", "    /** `<DeviceKind name>` to the critical glyph without its disc; the full-colour image draws [critBadge] over it in red. */",
+          "    val critBody: Map<String, Int> = mapOf("]
+lines += [f'        "{e}" to R.drawable.ic_cs_{k}_crit_body,' for k, (e, _, _) in KINDS.items()]
+lines += ["    )", "", "    /** The critical \"!\" disc alone (same place as in every `ic_cs_<kind>_crit`). */",
+          "    val critBadge: Int = R.drawable.ic_cs_crit_badge", "", "    /** `<DeviceKind name>` to the plain outline icon. */", "    val plain: Map<String, Int> = mapOf("]
 lines += [f'        "{e}" to R.drawable.{r},' for e, r, _ in KINDS.values()]
 lines += ["    )", "}", ""]
 KT.write_text("\n".join(lines))
-print(len(table) + 2 * len(SIL), "drawables")
+print(len(table) + 2 * len(SIL) + len(KINDS) + 1, "drawables")
