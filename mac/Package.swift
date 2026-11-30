@@ -8,6 +8,7 @@ let package = Package(
     platforms: [.macOS(.v14)],
     products: [
         .library(name: "BatterySyncMacCore", targets: ["BatterySyncMacCore"]),
+        .library(name: "BatterySyncWidgetData", targets: ["BatterySyncWidgetData"]),
         .executable(name: "BatterySyncMac", targets: ["BatterySyncMac"]),
     ],
     targets: [
@@ -20,13 +21,17 @@ let package = Package(
                 .linkedFramework("Security"),
             ]
         ),
+        // What the widgets read (snapshot format, priority, store). Foundation only: the widget extension (mac/Widget, built with
+        // Xcode, see mac/Xcode/) compiles these same files.
+        .target(name: "BatterySyncWidgetData"),
         .executableTarget(
             name: "BatterySyncMac",
-            dependencies: ["BatterySyncMacCore"]
+            dependencies: ["BatterySyncMacCore", "BatterySyncWidgetData"],
+            linkerSettings: [.linkedFramework("WidgetKit")]
         ),
         .testTarget(
             name: "BatterySyncMacCoreTests",
-            dependencies: ["BatterySyncMacCore"]
+            dependencies: ["BatterySyncMacCore", "BatterySyncWidgetData"]
         ),
     ],
     swiftLanguageModes: [.v5]

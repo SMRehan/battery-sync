@@ -1,5 +1,6 @@
 import AppKit
 import BatterySyncMacCore
+import BatterySyncWidgetData
 import ServiceManagement
 import SwiftUI
 
@@ -55,6 +56,8 @@ final class AppModel: ObservableObject {
     private var deviceRefreshRunning = false
     /// HID battery reader and low-battery notifications (HIDBatteryHooks.swift).
     private(set) var deviceExtras: MacDeviceExtras?
+    /// The desktop / Notification Center widgets' snapshot (App Group) and their reloads.
+    let widgets = WidgetPublisher()
 
     /// `live: false` builds a model with no Bluetooth, timers or recording (the `--render-preview` boards).
     init(live: Bool = true) {
@@ -126,6 +129,7 @@ final class AppModel: ObservableObject {
             if stored || health { refreshHistoryStats() }
         }
         server?.snapshotChanged()
+        publishWidgets()
     }
 
     func refreshDevices() {
@@ -147,6 +151,16 @@ final class AppModel: ObservableObject {
         if history.recordDevices(merged, atMs: Self.nowMs()) > 0 { refreshHistoryStats() }
         deviceExtras?.devicesUpdated(merged)
         server?.snapshotChanged()
+    }
+
+    /// Hands the widgets this Mac's battery, the merged device lists and the phone (WidgetPublisher reloads them when due).
+    /// Called at the end of remerge() (devices refreshed, a phone snapshot, forget phone) and after refreshBattery().
+    func publishWidgets() {
+        guard devicesLoaded else { return }  // the first battery read comes before the first device read; wait for both
+        // Low = the alert level when alerts are on, else the window's 15 % (same as its colours).
+        widgets.publish(battery: battery, shown: shown, phoneOnly: phoneOnly, otherMacs: otherMacs, phone: phone,
+                        phoneReceivedAtMs: phoneReceivedAtMs, phonePaired: link.pairedPhones > 0, macName: macName,
+                        lowLevel: lowAlerts ? lowAlertLevel : WidgetPriority.defaultLowLevel, nowMs: Self.nowMs())
     }
 
     private func deviceChangeNotified() {
@@ -172,6 +186,7 @@ final class AppModel: ObservableObject {
         phoneOnly = r.phoneOnly
         otherMacs = r.otherMacs
         checkLow()
+        publishWidgets()
     }
 
     private func checkLow() {

@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- WidgetKit extensions must be sandboxed. -->
+	<key>com.apple.security.app-sandbox</key>
+	<true/>
+	<!-- The shared container the app writes widget-snapshot.json to. -->
+	<key>com.apple.security.application-groups</key>
+	<array>
+		<string>group.com.rehansyed.batterysync</string>
+	</array>
+	<!-- Fallback when the App Group is not honoured (self-signed builds): read the app's own copy, read-only. -->
+	<key>com.apple.security.temporary-exception.files.home-relative-path.read-only</key>
+	<array>
+		<string>/Library/Application Support/battery-sync for Mac/</string>
+	</array>
+</dict>
+</plist>
