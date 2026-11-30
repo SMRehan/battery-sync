@@ -327,6 +327,29 @@ public final class PeerLinkService: @unchecked Sendable {
         }
     }
 
+    // MARK: Bluetooth (section 5)
+
+    /// The PEER characteristics' responder for the peripheral server: peer-role keys only, frames fitted to 512 bytes.
+    public func makeBleResponder() -> PeerBleResponder {
+        let r = PeerBleResponder(ownMacId: { [identity] in identity().id }, keys: keys, blocker: blocker, frame: { [weak self] in self?.frameData(maxSealed: PeerBleLimits.maxSealed) })
+        r.onData = { [weak self] d, id in self?.q.async { _ = self?.ingest(d, from: id, transport: .bluetooth) } }
+        return r
+    }
+
+    /// The central role, used only when both network transports failed for a peer.
+    public func enableBluetooth(_ central: PeerBleCentral) {
+        bluetooth = { [weak self] peerId in
+            guard let self else { return .unreachable }
+            let ingested = Box()
+            let r = await central.exchange(peerId: peerId, ownMacId: self.identity().id, keys: self.keys,
+                                           frame: { [weak self] in self?.frameData(maxSealed: PeerBleLimits.maxSealed) },
+                                           onData: { d, id in ingested.value = self.q.sync { self.ingest(d, from: id, transport: .bluetooth) }; return ingested.value })
+            return r
+        }
+    }
+
+    private final class Box: @unchecked Sendable { var value = false }
+
     // MARK: Frames
 
     /// This Mac's own battery and the devices it reads itself, gzipped (what a peer receives).
