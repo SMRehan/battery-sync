@@ -96,7 +96,7 @@ class MacStoreTest {
         val s = state(addr)
         assertEquals("Pixel Buds", s.name); assertFalse(s.fromMac)
         assertEquals(80, s.leftLevel); assertEquals(82, s.rightLevel) // Mac only 5 s newer
-        assertEquals(88, s.caseLevel); assertEquals("mac", s.valueSources!!["case"])
+        assertEquals(88, s.caseLevel); assertEquals("mac:m1", s.valueSources!!["case"]) // the label names the Mac
         assertEquals(5.0, devices.getValue(addr).ratedHours!!, 0.0)
         assertEquals(1, readings.size) // the case changed a shown value
         assertEquals(88, readings[0].caseLevel); assertEquals(Source.MAC.name, readings[0].source); assertEquals(t0 + 5_000, readings[0].timestampMs)

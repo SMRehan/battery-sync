@@ -11,7 +11,7 @@ sealed interface ConnectionSource {
     /** "via MacBook Pro", "via Bluetooth"...; null for the phone itself. */
     val label: String?
 
-    enum class Glyph { BLUETOOTH, WATCH, LAPTOP, HOME }
+    enum class Glyph { BLUETOOTH, WATCH, LAPTOP, HOME, DESKTOP }
 
     /** The phone's own Bluetooth link to the device (the default). */
     data object DirectBluetooth : ConnectionSource {
@@ -26,8 +26,9 @@ sealed interface ConnectionSource {
     }
 
     /** The Mac companion: the Mac itself, devices only it sees, and values it supplied. [name] is the Mac's own name. */
-    data class ViaMac(val name: String) : ConnectionSource {
-        override val glyph get() = Glyph.LAPTOP
+    data class ViaMac(val name: String, val desktop: Boolean = false) : ConnectionSource {
+        /** A Mac without a battery (Mac mini, Mac Studio) draws the desktop glyph, a laptop the laptop one. */
+        override val glyph get() = if (desktop) Glyph.DESKTOP else Glyph.LAPTOP
         override val label get() = "via $name"
     }
 
@@ -59,8 +60,8 @@ sealed interface ConnectionSource {
                 state.kind == DeviceKind.PHONE && id == "phone" -> PhoneItself
                 state.kind == DeviceKind.WATCH || id == "watch" || id.startsWith("watchbt:") -> WatchApp
                 id.startsWith(MacMerge.MAC_PREFIX) -> ViaMac(state.name.ifBlank { macName ?: DEFAULT_MAC_NAME })
-                state.fromMac || id.startsWith(MacMerge.NO_ADDRESS_PREFIX) || state.kind == DeviceKind.LAPTOP || levelFrom == MacMerge.SRC_MAC ->
-                    ViaMac(macName?.takeIf { it.isNotBlank() } ?: DEFAULT_MAC_NAME)
+                state.fromMac || id.startsWith(MacMerge.NO_ADDRESS_PREFIX) || state.kind == DeviceKind.LAPTOP || MacMerge.isMacSource(levelFrom) ->
+                    ViaMac(state.viaMacName?.takeIf { it.isNotBlank() } ?: macName?.takeIf { it.isNotBlank() } ?: DEFAULT_MAC_NAME, state.viaMacDesktop == true)
                 HomeAssistant.isHaDevice(id) || levelFrom == MacMerge.SRC_HOME_ASSISTANT -> HomeAssistantSource
                 else -> DirectBluetooth
             }

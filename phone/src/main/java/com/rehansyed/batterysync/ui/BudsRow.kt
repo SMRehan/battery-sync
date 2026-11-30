@@ -53,7 +53,10 @@ private fun partIcon(part: BudPart): Int = when (part) {
  * (Left, Case, Right, left to right even in RTL). The boxes stack from font scale 1.7.
  */
 @Composable
-fun BudsRow(state: BatteryState, nowMs: Long, onClick: () -> Unit) {
+fun BudsRow(
+    state: BatteryState, nowMs: Long, onClick: () -> Unit,
+    glyph: com.rehansyed.batterysync.shared.SourceGlyph? = null, extra: List<String> = emptyList(),
+) {
     val model = BudsRow.model(state, nowMs)
     val m = MaterialTheme.colorScheme
     val stacked = LocalDensity.current.fontScale >= 1.7f
@@ -69,8 +72,8 @@ fun BudsRow(state: BatteryState, nowMs: Long, onClick: () -> Unit) {
             Column(Modifier.weight(1f)) {
                 Text(state.name, style = BatteryType.titleMedium, color = m.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    SourceMark(ReadingSource.of(state), m.onSurfaceVariant)
-                    Text(withModel(state, withRate(state, nowMs, budsStatus(state, nowMs))), style = BatteryType.bodyMedium, color = m.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    if (glyph != null) SourceGlyphMark(glyph, m.onSurfaceVariant) else SourceMark(ReadingSource.of(state), m.onSurfaceVariant)
+                    Text((listOf(withModel(state, withRate(state, nowMs, budsStatus(state, nowMs)))) + extra).joinToString(" · "), style = BatteryType.bodyMedium, color = m.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
             }
             Icon(painterResource(R.drawable.ic_bs_chevron), null, tint = m.onSurfaceVariant, modifier = Modifier.size(24.dp))
@@ -117,7 +120,10 @@ private fun BudsBoxView(box: BudsBox, modifier: Modifier) {
 
 /** A row of the Devices list: earbuds with part levels get the [BudsRow], every other device a [DevicePill]. */
 @Composable
-fun DeviceListRow(state: BatteryState, nowMs: Long, onClick: () -> Unit) {
-    if (state.kind == com.rehansyed.batterysync.shared.DeviceKind.EARBUDS && BudsRow.hasPartData(state)) BudsRow(state, nowMs, onClick)
-    else DevicePill(state, nowMs, onClick)
+fun DeviceListRow(
+    state: BatteryState, nowMs: Long, onClick: () -> Unit,
+    glyph: com.rehansyed.batterysync.shared.SourceGlyph? = null, extra: List<String> = emptyList(),
+) {
+    if (state.kind == com.rehansyed.batterysync.shared.DeviceKind.EARBUDS && BudsRow.hasPartData(state)) BudsRow(state, nowMs, onClick, glyph, extra)
+    else DevicePill(state, nowMs, onClick, glyph, extra)
 }

@@ -304,6 +304,15 @@ data class BatteryState(
     /** Mac only: the connected adapter's rating in W and what the whole Mac draws in W; null when unknown or on battery. */
     val adapterWatts: Int? = null,
     val systemPowerW: Float? = null,
+    /**
+     * Which Mac supplied this row (a device only a Mac sees, a `mac:<id>` row) or the level of a merged row ([MacMerge]): its id and
+     * name, and whether it is a desktop Mac (no battery, e.g. a Mac mini). Null when no Mac took part. Older builds ignore the keys.
+     */
+    val viaMacId: String? = null,
+    val viaMacName: String? = null,
+    val viaMacDesktop: Boolean? = null,
+    /** Other paired Macs that also report this device (id to name), besides [viaMacId]: what "also seen by Mac mini" says. */
+    val alsoMacs: Map<String, String>? = null,
 ) {
     val isCharging: Boolean get() = chargeState == ChargeState.CHARGING || chargeState == ChargeState.FULL
 }

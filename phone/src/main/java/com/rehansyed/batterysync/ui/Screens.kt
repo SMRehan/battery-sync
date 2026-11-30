@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -80,6 +81,7 @@ fun DevicesScreen(
     onStatusCheck: () -> Unit = {},
     onDataSettings: () -> Unit = {},
     scrollToTop: Int = 0,
+    onHomeAssistant: () -> Unit = onDataSettings,
 ) {
     RefreshOnOpen()
     val devices by vm.devices.collectAsState()
@@ -91,6 +93,8 @@ fun DevicesScreen(
     val statusFailing = rememberStatusFailing(statusContext)
     var sourcesSheet by remember { mutableStateOf(false) }
     if (sourcesSheet) SourcesSheet(showHomeAssistant = others.any { com.rehansyed.batterysync.shared.HomeAssistant.isHaDevice(it.deviceId) }) { sourcesSheet = false }
+    // Readings grouped by where they come from (This phone, each paired Mac with its own devices nested, Home Assistant).
+    val groups = rememberSourceGroups(devices, now)
     // The "update is out" notification opens this tab at the top, where the update card is.
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
     LaunchedEffect(scrollToTop) { if (scrollToTop > 0) listState.scrollToItem(0) }
@@ -101,8 +105,20 @@ fun DevicesScreen(
         }
         item { UpdateCard(vm, onDataSettings) }
         phone?.let { item { PhoneCard(it, now) { onOpen(it) } } }
-        if (others.isNotEmpty()) item { SourcesHeader("Other devices") { sourcesSheet = true } }
-        items(others, key = { it.deviceId }) { DeviceListRow(it, now) { onOpen(it) } }
+        groups.forEachIndexed { index, group ->
+            item(key = "group:${group.id}") {
+                val target = group.opensDeviceId?.let { id -> devices.firstOrNull { it.deviceId == id } }
+                val open: (() -> Unit)? = when {
+                    group.kind == com.rehansyed.batterysync.shared.SourceGroups.Kind.HOME_ASSISTANT -> onHomeAssistant
+                    target != null -> ({ onOpen(target) })
+                    else -> null
+                }
+                SourceGroupHeader(group, open, if (index == 0) ({ sourcesSheet = true }) else null)
+            }
+            itemsIndexed(group.rows, key = { _, r -> "${group.id}/${r.id}" }) { i, row ->
+                SourceGroupRow(row, now, lastNested = row.nested && group.rows.getOrNull(i + 1)?.nested != true, onOpen = onOpen)
+            }
+        }
         comingUp(others, predictions, now) { SectionTitle(it) }
         if (phone == null && others.isEmpty()) item {
             Text("Waiting for the first reading…", style = BatteryType.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)

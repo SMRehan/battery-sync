@@ -412,10 +412,23 @@ object MacScanPicker {
     /** How long to keep looking for the preferred address, or for a stronger one, before taking the best on offer. */
     const val GRACE_MS = 1_500L
 
-    /** The preferred address as soon as it is seen; otherwise after [GRACE_MS] the strongest signal; null to keep scanning. */
-    fun pick(candidates: Collection<Candidate>, preferredAddress: String?, elapsedMs: Long): Candidate? {
+    /** With several Macs: how long to hold out for a Mac that is not one of the others before settling for one of them (pairing only). */
+    const val AVOID_GRACE_MS = 6_000L
+
+    /**
+     * The preferred address as soon as it is seen; otherwise after [GRACE_MS] the strongest signal; null to keep scanning.
+     * [avoid] are the addresses of the other paired Macs: they are passed over, so a second Mac does not connect to the first one
+     * (whose key would not authenticate), unless [allowAvoided] (pairing) and nothing else showed up within [AVOID_GRACE_MS].
+     */
+    fun pick(
+        candidates: Collection<Candidate>, preferredAddress: String?, elapsedMs: Long,
+        avoid: Set<String> = emptySet(), allowAvoided: Boolean = false,
+    ): Candidate? {
         if (candidates.isEmpty()) return null
         if (preferredAddress != null) candidates.firstOrNull { it.address.equals(preferredAddress, ignoreCase = true) }?.let { return it }
-        return if (elapsedMs >= GRACE_MS) candidates.maxByOrNull { it.rssi } else null
+        if (elapsedMs < GRACE_MS) return null
+        val free = candidates.filter { c -> avoid.none { it.equals(c.address, ignoreCase = true) } }
+        free.maxByOrNull { it.rssi }?.let { return it }
+        return if (allowAvoided && elapsedMs >= AVOID_GRACE_MS) candidates.maxByOrNull { it.rssi } else null
     }
 }

@@ -30,6 +30,10 @@ data class MacHistoryResult(val macRows: Int, val deviceRows: Int, val health: L
  */
 class MacStore(private val dao: BatteryDao) {
     suspend fun record(snapshot: MacSnapshot, sentAtMs: Long, nowMs: Long): MacRecordResult {
+        // The Mac this snapshot came from, so several Macs can take part in one row (docs/mac-companion.md "Several Macs").
+        val mac = snapshot.mac?.let { info ->
+            info.id?.takeIf { it.isNotBlank() }?.let { id -> MacMerge.MacId(id, info.name?.takeIf { it.isNotBlank() } ?: info.model ?: "Mac", MacMerge.isDesktop(info)) }
+        }
         var macStored = false
         var merged = 0
         var added = 0
@@ -59,14 +63,18 @@ class MacStore(private val dao: BatteryDao) {
             val macAt = MacMerge.readingAt(d, sentAtMs, nowMs)
             val row = MacMerge.match(d, known) ?: hiddenRow(d)
             if (row == null) {
-                val state = MacMerge.macOnly(d, macAt) ?: continue
+                val state = MacMerge.macOnly(d, macAt, mac = mac) ?: continue
                 seen += state.deviceId
                 upsert(dao.device(state.deviceId), state)
                 storeReading(state, macAt)
                 added++
             } else {
                 seen += row.deviceId
-                val next = if (row.fromMac) MacMerge.macOnly(d, macAt, row.deviceId) ?: continue else MacMerge.merge(row, d, macAt)
+                val next = when {
+                    !row.fromMac -> MacMerge.merge(row, d, macAt, mac = mac)
+                    mac != null -> MacMerge.mergeMacOnly(row, d, macAt, mac)
+                    else -> MacMerge.macOnly(d, macAt, row.deviceId) ?: continue
+                }
                 if (next == row) continue
                 upsert(dao.device(row.deviceId), next, lastSeenMs = if (next.fromMac) next.timestampMs else null)
                 if (next.fromMac) added++ else merged++
@@ -75,11 +83,20 @@ class MacStore(private val dao: BatteryDao) {
         }
 
         // A device only the Mac saw and the Mac no longer lists is not connected any more (the last level stays, DESIGN.md stale family).
+        // With several Macs only the last one that listed it can say so: another Mac that still lists it takes the row over.
         for (s in known) {
-            if (s.fromMac && !s.deviceId.startsWith(MacMerge.MAC_PREFIX) && s.deviceId !in seen && s.connected) {
-                upsert(dao.device(s.deviceId), s.copy(connected = false), lastSeenMs = null)
-                away++
+            if (s.deviceId in seen || s.deviceId.startsWith(MacMerge.MAC_PREFIX)) continue
+            if (mac == null) {
+                if (s.fromMac && s.connected) { upsert(dao.device(s.deviceId), s.copy(connected = false), lastSeenMs = null); away++ }
+                continue
             }
+            if (s.fromMac && s.viaMacId != null && s.viaMacId != mac.id && s.alsoMacs?.containsKey(mac.id) != true) continue // another Mac's
+            if (!s.fromMac && s.alsoMacs?.containsKey(mac.id) != true) continue
+            val (next, stillSeen) = MacMerge.lostBy(s, mac.id)
+            val gone = s.fromMac && !stillSeen && s.connected
+            val final = if (gone) next.copy(connected = false) else next
+            if (final != s) upsert(dao.device(s.deviceId), final, lastSeenMs = null)
+            if (gone) away++
         }
         return MacRecordResult(macStored, merged, added, away)
     }

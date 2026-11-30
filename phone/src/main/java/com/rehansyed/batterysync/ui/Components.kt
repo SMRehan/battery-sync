@@ -175,11 +175,19 @@ fun withRate(s: BatteryState, nowMs: Long, line: String): String {
 fun withModel(s: BatteryState, line: String): String =
     listOfNotNull(com.rehansyed.batterysync.shared.DeviceNaming.modelLine(s.name, s.model), line.takeIf { it.isNotEmpty() }).joinToString(" · ")
 
+/**
+ * A device row. On the grouped Devices list [glyph] is the row's source glyph (sync, Bluetooth, laptop, desktop, home) and [extra] the
+ * source facts after the status line: "via MacBook Pro", "also seen by Mac mini", "as of 18:10".
+ */
 @Composable
-fun DevicePill(state: BatteryState, nowMs: Long, onClick: () -> Unit) {
+fun DevicePill(
+    state: BatteryState, nowMs: Long, onClick: () -> Unit,
+    glyph: com.rehansyed.batterysync.shared.SourceGlyph? = null, extra: List<String> = emptyList(),
+) {
     val family = DisplayRules.family(state, nowMs)
     val roles = LocalBatteryColors.current.roles(family)
     val line = withModel(state, withRate(state, nowMs, listOfNotNull(statusLine(state, nowMs), macRowFacts(state)).joinToString(" · ")))
+        .let { base -> (listOf(base).filter { it.isNotEmpty() } + extra).joinToString(" · ") }
     FillBox(
         state.level, roles, DeviceRowShape,
         Modifier.fillMaxWidth().heightIn(min = 68.dp).clickable(onClick = onClick)
@@ -195,7 +203,8 @@ fun DevicePill(state: BatteryState, nowMs: Long, onClick: () -> Unit) {
             Column(Modifier.weight(1f)) {
                 Text(state.name, style = BatteryType.titleMedium, color = roles.content, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    SourceMark(com.rehansyed.batterysync.shared.ReadingSource.of(state), roles.content, modifier = Modifier.padding(top = 3.dp))
+                    if (glyph != null) SourceGlyphMark(glyph, roles.content, modifier = Modifier.padding(top = 3.dp))
+                    else SourceMark(com.rehansyed.batterysync.shared.ReadingSource.of(state), roles.content, modifier = Modifier.padding(top = 3.dp))
                     Text(line, style = BatteryType.bodyMedium, color = roles.content, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
             }

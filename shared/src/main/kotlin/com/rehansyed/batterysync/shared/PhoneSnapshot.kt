@@ -41,7 +41,7 @@ object PhoneSnapshot {
     // ---- building ----
 
     /**
-     * The document for [states] (the phone's visible device list) as sent to the Mac [recipientMacId]: the phone itself
+     * The document for [states] (the phone's visible device list) as sent to the Mac [recipientMacId], built once per paired Mac: the phone itself
      * (`deviceId == phoneId`), every device the phone has from its own sources, and, relayed with `src = mac`, every other paired
      * Mac (`mac:<id>` rows) and the devices only another Mac sees. [macOf] says which Mac supplied a device only a Mac sees (null:
      * unknown, the device is left out). The recipient's own rows never go back to it; with [recipientMacId] null no Mac data goes. Devices are newest reading first.
@@ -71,6 +71,8 @@ object PhoneSnapshot {
                 }
                 // Unknown recipient: no Mac data at all (it could be the recipient's own).
                 if (mac != null && (recipientMacId == null || mac.id == recipientMacId)) return@mapNotNull null
+                // A device the recipient also sees itself is not "only another Mac's": it already has its own reading.
+                if (mac != null && !isMac && s.alsoMacs?.containsKey(recipientMacId) == true) return@mapNotNull null
                 PhoneDevice(
                     id = s.deviceId, addr = MacMerge.normalizeAddress(s.deviceId), name = s.name, kind = s.kind.name, level = s.level,
                     state = s.chargeState.name, left = s.leftLevel, right = s.rightLevel, case = s.caseLevel,

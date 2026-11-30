@@ -107,9 +107,10 @@ class ConnectionSourceTest {
         assertEquals(false, WidgetSourceFit.shows(src, 100, tight, 1f))
         val fit = WidgetPercentFit.fit(100, tight, 28f, 1f)
         assertEquals(WidgetPercentFit.NORMAL_SP, fit.sizeSp, 0f); assertEquals(false, fit.dropIcon)
-        // No measured room: drawn; the phone itself: never.
+        // No measured room: drawn.
         assertTrue(WidgetSourceFit.shows(src, 100, null, 1f))
-        assertEquals(false, WidgetSourceFit.shows(ConnectionSource.PhoneItself, 50, null, 1f))
+        // The phone's own row carries the sync glyph too (the battery-sync app on the device itself).
+        assertTrue(WidgetSourceFit.shows(ConnectionSource.PhoneItself, 50, null, 1f))
         // Larger text needs more room.
         assertEquals(false, WidgetSourceFit.shows(src, 100, need + 14f, 1.5f))
     }
