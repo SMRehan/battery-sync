@@ -92,6 +92,14 @@ public enum BluetoothProfilerReader {
         return out.sorted { ($0.addr ?? $0.name) < ($1.addr ?? $1.name) }
     }
 
+    /// "0x046D" or 1133 as an Int.
+    static func hexInt(_ v: Any?) -> Int? {
+        if let n = v as? NSNumber { return n.intValue }
+        guard var s = (v as? String)?.trimmingCharacters(in: .whitespaces).lowercased(), !s.isEmpty else { return nil }
+        if s.hasPrefix("0x") { s.removeFirst(2); return Int(s, radix: 16) }
+        return Int(s)
+    }
+
     static func device(name: String, props: [String: Any], nowMs: Int64) -> BtDevice? {
         let main = percent(props["device_batteryLevelMain"]) ?? percent(props["device_batteryLevel"])
         let left = percent(props["device_batteryLevelLeft"])
@@ -102,7 +110,8 @@ public enum BluetoothProfilerReader {
         let kind = KindMapper.kind(minorType: minor, name: name, hasLeftRight: left != nil || right != nil)
         let level = main ?? [left, right].compactMap { $0 }.min() ?? caseL
         return BtDevice(addr: normalizeAddress(props["device_address"] as? String), name: name, kind: kind, level: level,
-                        left: left, right: right, caseLevel: caseL, readingAtMs: nowMs, src: "profiler", minorType: minor)
+                        left: left, right: right, caseLevel: caseL, readingAtMs: nowMs, src: "profiler", minorType: minor,
+                        vendorId: hexInt(props["device_vendorID"]), productId: hexInt(props["device_productID"]))
     }
 }
 
@@ -161,6 +170,8 @@ public enum DeviceMerger {
                 var d = result[i]
                 d.level = d.level ?? h.level; d.left = d.left ?? h.left; d.right = d.right ?? h.right
                 d.caseLevel = d.caseLevel ?? h.caseLevel
+                d.charging = d.charging ?? h.charging
+                d.vendorId = d.vendorId ?? h.vendorId; d.productId = d.productId ?? h.productId
                 result[i] = d
             } else {
                 result.append(h)
@@ -171,6 +182,10 @@ public enum DeviceMerger {
 
     static func sameDevice(_ a: BtDevice, _ b: BtDevice) -> Bool {
         if let x = a.addr, let y = b.addr { return x == y }
-        return a.name == b.name
+        // Same name, and the same vendor/product when both sources know them.
+        guard a.name.trimmingCharacters(in: .whitespaces).lowercased() == b.name.trimmingCharacters(in: .whitespaces).lowercased() else { return false }
+        if let v = a.vendorId, let w = b.vendorId, v != w { return false }
+        if let v = a.productId, let w = b.productId, v != w { return false }
+        return true
     }
 }

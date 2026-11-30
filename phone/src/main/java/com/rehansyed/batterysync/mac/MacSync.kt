@@ -47,7 +47,7 @@ class PairingStoreAdapter(private val store: MacPairingStore, slot: String? = nu
     override fun setHistoryCursor(ms: Long) { slot?.let { store.setHistoryCursor(it, ms) } }
 }
 
-/** One paired Mac as the Settings row and the Devices list see it. [slot] identifies the pairing; [macId] is null until the first snapshot. */
+/** One paired Mac as the Macs card and the Devices list see it. [slot] identifies the pairing; [macId] is null until the first snapshot. */
 data class MacLink(
     val slot: String,
     val macId: String?,
@@ -59,7 +59,7 @@ data class MacLink(
 )
 
 /**
- * What the Settings row shows: whether a Mac is paired, its name, when the last snapshot was recorded and why the last try failed (if it did).
+ * What the Macs card shows: whether a Mac is paired, its name, when the last snapshot was recorded and why the last try failed (if it did).
  * With several Macs [name] lists them, [lastSyncMs] is the newest and [macs] has each one.
  */
 data class MacStatus(val paired: Boolean, val name: String?, val lastSyncMs: Long, val failure: MacLinkFailure?, val macs: List<MacLink> = emptyList())
@@ -351,7 +351,7 @@ class MacSyncWorker(context: Context, params: WorkerParameters) : CoroutineWorke
         val store = MacPairingStore(applicationContext)
         if (!store.isPaired) { cancel(applicationContext); return Result.success() }
         runCatching { MacSync.get(applicationContext).syncOnce(budgetMs = BUDGET_MS) }
-        // Failures are in the status the Settings row shows; a retry with WorkManager's backoff would only burn battery.
+        // Failures are in the status the Macs card shows; a retry with WorkManager's backoff would only burn battery.
         return Result.success()
     }
 

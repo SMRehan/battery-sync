@@ -101,6 +101,9 @@ internal object WidgetRenderer {
     private fun flow(ctx: Context, b: Binder, plan: WidgetPlan): RemoteViews {
         val rv = RemoteViews(ctx.packageName, R.layout.widget_flow_root)
         val twoColumns = plan.columns == 2 && (b.kind == WidgetKind.GRID || b.kind == WidgetKind.WIDE)
+        // A launcher re-applies an update's actions to the view it already inflated when the layout id is unchanged,
+        // so an addView would stack a second set of rows each refresh: empty the container first.
+        rv.removeAllViews(R.id.widget_rows)
         for (row in plan.rows) {
             val rowRv = RemoteViews(ctx.packageName, R.layout.widget_flow_row)
             for (placed in row) {
@@ -120,6 +123,8 @@ internal object WidgetRenderer {
         val cells = plan.cells
         val tile = (cells.first() as? WidgetCell.Single)?.row ?: return empty(ctx)
         val rv = RemoteViews(ctx.packageName, R.layout.widget_hero_root)
+        // Same as [flow]: a re-applied update must not append to the slots it already filled.
+        for (i in 0..3) rv.removeAllViews(slot(i))
         rv.addView(R.id.slot0, b.hero(tile))
         for (i in 0..2) {
             val cell = cells.getOrNull(i + 1)
@@ -157,6 +162,7 @@ internal object WidgetRenderer {
         private val fontScale = ctx.resources.configuration.fontScale
         private val bigText = fontScale >= ICON_DROP_FONT_SCALE
         private val currentFits = WidgetCurrentRule.shows(kind.sizeClass, fontScale)
+
 
         /** The phone's current when this widget draws one: its size has room, the text is not too large, and the reading is live. */
         fun currentFor(row: WidgetRow) = if (currentFits) WidgetCurrent.of(row, units) else null
@@ -231,15 +237,18 @@ internal object WidgetRenderer {
             palette.set(rv, R.id.wp_line_src, "setColorFilter", content)
         }
 
-        /** Icon over percentage, no name (4x1 row, 2x1 small). */
+        /**
+         * Icon at the start, percentage at the end, no name (4x1 row, 2x1 small). The percentage is auto-sized by the layout (16sp down to
+         * 10sp, whatever the cell's real width allows), so "100%" never loses its "%". The icon and the glyph stay at normal text size;
+         * from [ICON_DROP_FONT_SCALE] the glyph goes first and then the icon, the percentage taking the room.
+         */
         fun stack(row: WidgetRow): RemoteViews {
             val rv = RemoteViews(ctx.packageName, R.layout.widget_cell_stack)
             bindCommon(rv, row)
             rv.setTextViewText(R.id.wp_pct, "${row.level}%")
             palette.set(rv, R.id.wp_pct, "setTextColor", palette.roles(row.family).content)
-            // At the largest text size the glyph goes first, then the icon, so the percentage keeps its room.
-            cornerGlyph(rv, row, if (bigText) -1f else null)
             if (bigText) rv.setViewVisibility(R.id.wp_icon_frame, View.GONE)
+            cornerGlyph(rv, row, if (bigText) -1f else null)
             return rv
         }
 
@@ -351,9 +360,9 @@ internal object WidgetRenderer {
          * The data-path glyph in the top-end corner ([GlyphPlacement.TOP_END]: 4x1, 2x2, small cells), 11dp, dropped by [WidgetSourceFit] before the
          * percentage shrinks or the icon goes. [roomDp] is the room for the text (null: not measured, drawn; negative: never drawn).
          */
-        private fun cornerGlyph(rv: RemoteViews, row: WidgetRow, roomDp: Float?) {
+        private fun cornerGlyph(rv: RemoteViews, row: WidgetRow, roomDp: Float?, normalSp: Float = WidgetPercentFit.NORMAL_SP) {
             if (roomDp != null && roomDp < 0f) return
-            if (!WidgetSourceFit.showsInCorner(row.source, row.level, roomDp, fontScale)) return
+            if (!WidgetSourceFit.showsInCorner(row.source, row.level, roomDp, fontScale, normalSp)) return
             val glyph = SourceGlyph.of(row.source) ?: return
             rv.setViewVisibility(R.id.wp_corner, View.VISIBLE)
             rv.setImageViewResource(R.id.wp_corner, sourceRes(glyph))

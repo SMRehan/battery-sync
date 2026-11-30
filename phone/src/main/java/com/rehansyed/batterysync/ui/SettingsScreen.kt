@@ -130,7 +130,7 @@ private fun CheckNowRule(vm: AppViewModel) {
 
 /** Settings: updates, data source, welcome. Opened from the Devices and Alerts top bars. */
 @Composable
-fun SettingsScreen(vm: AppViewModel, onDataSource: () -> Unit, onDataSettings: () -> Unit = {}, onStatusCheck: () -> Unit = {}, onAddMac: () -> Unit = {}) {
+fun SettingsScreen(vm: AppViewModel, onDataSource: () -> Unit, onDataSettings: () -> Unit = {}, onStatusCheck: () -> Unit = {}) {
     val settings by vm.settings.collectAsState()
     val devices by vm.devices.collectAsState()
     val context = LocalContext.current
@@ -171,7 +171,6 @@ fun SettingsScreen(vm: AppViewModel, onDataSource: () -> Unit, onDataSettings: (
                 }
             }
         }
-        item { MacSettingsGroup(onAddMac) }
         // Shown once a watch has reported: the phone holds the watch's charging screen turn.
         val watch = devices.firstOrNull { it.deviceId == "watch" }
         if (watch != null) {

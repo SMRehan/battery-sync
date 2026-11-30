@@ -215,7 +215,7 @@ private fun App(vm: AppViewModel) {
                 Screen.History -> HistoryScreen(vm)
                 Screen.Alerts -> AlertsScreen(vm) { push(Screen.AllAlerts) }
                 Screen.AllAlerts -> AllAlertsScreen(vm)
-                Screen.Settings -> SettingsScreen(vm, onDataSource = { push(Screen.DataSource) }, onDataSettings = { push(Screen.DataSettings) }, onStatusCheck = { push(Screen.StatusCheck) }, onAddMac = { push(Screen.AddMac) })
+                Screen.Settings -> SettingsScreen(vm, onDataSource = { push(Screen.DataSource) }, onDataSettings = { push(Screen.DataSettings) }, onStatusCheck = { push(Screen.StatusCheck) })
                 Screen.Phone -> PhoneScreen(
                     vm,
                     onHealth = { push(Screen.Health) },
@@ -229,7 +229,7 @@ private fun App(vm: AppViewModel) {
                 Screen.AddMac -> AddMacScreen(onDone = { stack = stack.dropLast(1) })
                 is Screen.Session -> SessionScreen(screen.id)
                 Screen.Health -> HealthScreen(vm)
-                Screen.DataSource -> DataSourceScreen(vm, onHomeAssistant = { push(Screen.HomeAssistant) })
+                Screen.DataSource -> DataSourceScreen(vm, onHomeAssistant = { push(Screen.HomeAssistant) }, onAddMac = { push(Screen.AddMac) })
                 Screen.HomeAssistant -> HomeAssistantScreen()
                 Screen.StatusCheck -> StatusCheckScreen(
                     vm,

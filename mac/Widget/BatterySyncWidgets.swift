@@ -19,11 +19,16 @@ struct DevicesProvider: TimelineProvider {
         DevicesEntry(date: .now, snapshot: WidgetSamples.snapshot(), isSample: true)
     }
 
+    /// The gallery (isPreview) shows real data only when something is reporting right now; otherwise the sample devices, so the
+    /// gallery never shows an empty widget. On the desktop the empty state stays honest.
     func getSnapshot(in context: Context, completion: @escaping (DevicesEntry) -> Void) {
-        if context.isPreview, WidgetStore.read() == nil {
+        let snap = WidgetStore.read()?.snapshot
+        let nowMs = Int64(Date().timeIntervalSince1970 * 1000)
+        let reporting = snap.map { !WidgetPriority.ordered($0.items, nowMs: nowMs, lowLevel: $0.lowLevel).isEmpty } ?? false
+        if context.isPreview && !reporting {
             completion(placeholder(in: context))
         } else {
-            completion(DevicesEntry(date: .now, snapshot: WidgetStore.read()?.snapshot, isSample: false))
+            completion(DevicesEntry(date: .now, snapshot: snap, isSample: false))
         }
     }
 
