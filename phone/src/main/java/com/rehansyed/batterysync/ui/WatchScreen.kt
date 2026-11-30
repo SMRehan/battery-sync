@@ -56,6 +56,7 @@ fun WatchScreen(vm: AppViewModel, deviceId: String, onBack: () -> Unit, nav: Dev
     LazyColumn(contentPadding = deviceScreenPadding, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item { DeviceHero(s, now) }
         item { SourceNote(com.rehansyed.batterysync.shared.ReadingSource.SYNC, "From the battery-sync watch app.", "Level, charging, temperature, voltage, health and history.") }
+        item { HaFillNote(deviceId) }
         item { DeviceHistoryCard(deviceId, s.name) { nav.onHistory(deviceId) } }
         item { DeviceSection("Charges") }
         item { DeviceChargesSection(s, nav, s.timestampMs) }

@@ -12,6 +12,7 @@ import com.rehansyed.batterysync.shared.ChargeState
 import com.rehansyed.batterysync.shared.DeviceKind
 import com.rehansyed.batterysync.shared.DeviceNaming
 import com.rehansyed.batterysync.shared.FreshestReading
+import com.rehansyed.batterysync.shared.HaFill
 import com.rehansyed.batterysync.shared.ChargeSessionMeasurement
 import com.rehansyed.batterysync.shared.HealthMethod
 import com.rehansyed.batterysync.shared.HomeAssistant
@@ -44,6 +45,9 @@ class Repository private constructor(context: Context) {
     }
 
     suspend fun deviceSettings(id: String): DeviceEntity? = dao.device(id)
+
+    /** Every visible device's latest state, once (the targets a Home Assistant sensor can be linked to). */
+    suspend fun currentDevices(): List<BatteryState> = devices.first()
 
     /** Stores [state] as the device's latest state and, if [storeReading], as a history row. */
     suspend fun record(
@@ -201,30 +205,32 @@ class Repository private constructor(context: Context) {
 
     /**
      * Stores one Home Assistant sensor's poll: its current state on the device row [id] and its history [rows] under
-     * their original times, skipping times already stored for that device. [id] is `ha:<entity_id>`, or the address of
-     * a Bluetooth device the phone keeps itself: then its level is merged per value by the shared rule
-     * ([com.rehansyed.batterysync.shared.MacMerge.merge]: the phone's value wins unless Home Assistant's is newer) and the link stays the phone's. Per-device settings are kept. Returns how many rows were inserted.
+     * their original times, skipping times already stored for that device. [id] is `ha:<entity_id>` (the sensor's own row), or the
+     * id of a device battery-sync already has that the sensor is linked to (`phone`, `watch`, a Bluetooth address, `mac:<id>`): then
+     * Home Assistant is a secondary source ([HaFill]). Its level is used only when the device's own reading is older than Home Assistant's by
+     * more than 15 minutes, and only history points with no reading of the device's own within 15 minutes are stored. Per-device
+     * settings are kept. [checkedAtMs] is when Home Assistant was read (for "checked" against "unchanged since"). Returns how many rows were inserted.
      */
     suspend fun recordHomeAssistant(
         id: String, name: String, level: HomeAssistant.HaState, charging: HomeAssistant.HaState?, rows: List<HomeAssistant.Row>,
+        checkedAtMs: Long = System.currentTimeMillis(),
     ): Int {
         val existing = dao.device(id)
         val old = existing?.let(::decodeState)
-        if (!HomeAssistant.isHaDevice(id)) {
-            if (existing == null || old == null) return 0 // the Bluetooth row is gone: nothing to fill in
+        val linked = !HomeAssistant.isHaDevice(id)
+        if (linked) {
+            if (existing == null || old == null) return 0 // the linked device's row is gone: nothing to fill in
             val lv = HomeAssistant.level(level.state).takeIf { level.available }
             val at = level.readingAtMs
-            if (lv != null && at != null && MacMerge.isMergeCandidate(old)) {
-                // The shared per-value rule: the phone's level wins unless Home Assistant's reading is newer by more than 30 s.
-                val reading = MacDevice(addr = id, level = lv, readingAtMs = at)
-                val merged = MacMerge.merge(old, reading, minOf(at, System.currentTimeMillis()), MacMerge.SRC_HOME_ASSISTANT)
-                if (merged != old) dao.upsertDevice(existing.copy(lastStateJson = Protocol.json.encodeToString(merged)))
+            if (lv != null && at != null) {
+                HaFill.fill(old, lv, HomeAssistant.chargeState(charging), at, checkedAtMs)
+                    ?.let { merged -> dao.upsertDevice(existing.copy(lastStateJson = Protocol.json.encodeToString(merged))) }
             }
         } else {
             // TODO(ha-power): when a power or current sensor of the same Home Assistant device is mapped (see HomeAssistant.chargingFor for the
             // way the charging sensor is matched), put its value in currentMa/voltageMv here: RateText then shows it as a real rate and
             // withRate below stands down. Nothing maps a power entity yet, so every Home Assistant rate is an estimate from level rows.
-            val next = HomeAssistant.toState(id, name, level, charging, old)?.let { n ->
+            val next = HomeAssistant.toState(id, name, level, charging, old, checkedAtMs)?.let { n ->
                 withRate(n, old, rows.map { RatePoint(it.atMs, it.level, it.chargeState == ChargeState.CHARGING || it.chargeState == ChargeState.FULL) } +
                     RateEstimator.pointOf(n.timestampMs, n.level, n.chargeState.name))
             }
@@ -244,9 +250,13 @@ class Repository private constructor(context: Context) {
                 )
             }
         }
-        if (rows.isEmpty()) return 0
-        val stored = dao.readingTimesBetween(id, rows.minOf { it.atMs }, rows.maxOf { it.atMs }).toSet()
-        val fresh = HomeAssistant.fresh(rows, stored).map {
+        // A linked device keeps its own readings: Home Assistant only adds points where the device has none within 15 minutes.
+        val wanted = if (linked && rows.isNotEmpty()) {
+            HaFill.gapRows(rows, dao.readingTimesExcludingSource(id, Source.HOME_ASSISTANT.name, rows.minOf { it.atMs } - HaFill.GAP_MS, rows.maxOf { it.atMs } + HaFill.GAP_MS))
+        } else rows
+        if (wanted.isEmpty()) return 0
+        val stored = dao.readingTimesBetween(id, wanted.minOf { it.atMs }, wanted.maxOf { it.atMs }).toSet()
+        val fresh = HomeAssistant.fresh(wanted, stored).map {
             ReadingEntity(deviceId = id, timestampMs = it.atMs, level = it.level, chargeState = it.chargeState.name, source = Source.HOME_ASSISTANT.name)
         }
         if (fresh.isNotEmpty()) dao.insertReadings(fresh)
@@ -257,8 +267,8 @@ class Repository private constructor(context: Context) {
     suspend fun lastReading(deviceId: String): ReadingEntity? = dao.lastReading(deviceId)
 
     /**
-     * A Home Assistant sensor was unticked: its `ha:` device row and history go; on a Bluetooth device the phone keeps
-     * itself, only the rows Home Assistant added go.
+     * A Home Assistant sensor was unticked or relinked: its `ha:` device row and history go; on a device battery-sync has itself,
+     * only the rows Home Assistant added go (and the level Home Assistant supplied stays until the device's own next reading).
      */
     suspend fun forgetHomeAssistant(id: String) {
         dao.deleteReadingsFrom(id, Source.HOME_ASSISTANT.name)

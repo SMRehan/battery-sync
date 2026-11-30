@@ -284,4 +284,22 @@ class DemoSeedTest {
         // 6 hours of history each (the controller 7, for its baseline).
         assertTrue(p.devices.all { d -> d.history.last().timestampMs - d.history.first().timestampMs >= 6 * hour })
     }
+
+    @Test fun haScenarioHasLinkedSensorsAndOneStandaloneDevice() {
+        val p = plan(DemoSeed.Scenario.HA)
+        val ha = p.ha!!
+        assertEquals(listOf(DemoSeed.PHONE_ID, DemoSeed.WATCH_ID, null), ha.selections.map { it.linkedDeviceId })
+        // No row of its own for a linked sensor: only the watch and the standalone doorbell are seeded.
+        assertEquals(listOf(DemoSeed.WATCH_ID, DemoSeed.DOORBELL_ID), p.devices.map { it.state.deviceId })
+        val watch = p.devices.first().state
+        assertEquals("ha", watch.valueSources?.get("level"))
+        assertTrue(watch.haCheckedAtMs!! > now - hour)
+        val bell = p.devices.last().state
+        assertTrue(bell.haCheckedAtMs!! > bell.timestampMs + 60 * 60_000L)
+        // The phone's own history has a hole that Home Assistant's rows fill.
+        val own = p.phoneHistory.filter { it.source != Source.HOME_ASSISTANT.name }
+        val filled = p.phoneHistory.filter { it.source == Source.HOME_ASSISTANT.name }
+        assertTrue(filled.isNotEmpty())
+        assertTrue(own.none { it.timestampMs in (now - 4 * hour)..(now - 2 * hour) })
+    }
 }

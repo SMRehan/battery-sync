@@ -86,6 +86,8 @@ data class HaConfig(
     /** The last sync's problem in words, null after a good one. */
     val lastError: String? = null,
     val lastErrorMs: Long = 0L,
+    /** 0 until the sensors ticked before links existed were matched to devices ([HaLinks.migrate]); [HaStore.LINKS_VERSION] after. */
+    val linksVersion: Int = 0,
 ) {
     val configured: Boolean get() = baseUrl.isNotEmpty()
 }
@@ -104,6 +106,7 @@ class HaStore private constructor(context: Context) {
         lastOkMs = prefs.getLong(KEY_OK, 0L),
         lastError = prefs.getString(KEY_ERROR, null),
         lastErrorMs = prefs.getLong(KEY_ERROR_MS, 0L),
+        linksVersion = prefs.getInt(KEY_LINKS, 0),
     )
 
     @Synchronized
@@ -115,6 +118,7 @@ class HaStore private constructor(context: Context) {
             .putLong(KEY_OK, next.lastOkMs)
             .putString(KEY_ERROR, next.lastError)
             .putLong(KEY_ERROR_MS, next.lastErrorMs)
+            .putInt(KEY_LINKS, next.linksVersion)
             .commit()
         _config.value = next
         return next
@@ -134,6 +138,10 @@ class HaStore private constructor(context: Context) {
         private const val KEY_OK = "last_ok_ms"
         private const val KEY_ERROR = "last_error"
         private const val KEY_ERROR_MS = "last_error_ms"
+        private const val KEY_LINKS = "links_version"
+
+        /** Bumped when the link rules change enough to match the ticked sensors again. */
+        const val LINKS_VERSION = 1
 
         @Volatile private var instance: HaStore? = null
         fun get(context: Context): HaStore = instance ?: synchronized(this) {

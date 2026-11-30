@@ -61,6 +61,8 @@ object DeviceStatusText {
             !s.isCharging && s.level <= lowLevel -> "Low"
             else -> null
         }
-        return if (first == null) "Updated ${BudsRow.ago(age)}" else "$first · ${updated(age)}"
+        // "Checked 6 min ago · unchanged since 14:20": the last good read of Home Assistant apart from when its value last changed.
+        val fresh = HaFill.text(s.timestampMs, s.haCheckedAtMs, nowMs)
+        return if (first == null) fresh else "$first · ${fresh.replaceFirstChar { it.lowercase() }}"
     }
 }

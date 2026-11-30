@@ -18,7 +18,7 @@ adb shell am broadcast -n com.rehansyed.batterysync/.debug.DemoSeedReceiver -a c
 adb shell am broadcast -n com.rehansyed.batterysync/.debug.DemoSeedReceiver -a com.rehansyed.batterysync.debug.SEED --es scenario clear
 ```
 
-Extras: `scenario` (`notification` default, `full`, `sources`, `clear`), `count` (`--ei`, 1, 3 or 6 other devices, default 6; `sources`: 1 to 10, default 10), `charging_phone` (`--ez`, default false) and `level` (`--ei`, optional) shape the phone's seeded history.
+Extras: `scenario` (`notification` default, `full`, `sources`, `ha`, `clear`), `count` (`--ei`, 1, 3 or 6 other devices, default 6; `sources`: 1 to 10, default 10), `charging_phone` (`--ez`, default false) and `level` (`--ei`, optional) shape the phone's seeded history.
 
 The live phone level and charge state are the system's, not the seeder's. Set them on the emulator to match:
 
@@ -53,3 +53,7 @@ A prefix of this list (default all ten); the phone's history is seeded as above.
 History: 6 hours of readings per device (the controller 7), source `DEMO`. The Mac and Home Assistant states are written through `Repository.record` like the other scenarios, then the seeded rate is pinned (record would re-estimate or drop it).
 
 Every history row has source `DEMO`. Each run starts by clearing the previous seed, so reseeding with another count or scenario is safe. `clear` deletes the seeded device rows (including `watch`) and every `DEMO` row, removes the seeded `fullSince` entries from the `priority-signals` preferences and the Home Assistant settings when they are the demo address (a real Home Assistant setup is never touched), and nothing else.
+
+### The `ha` scenario
+
+Home Assistant as a secondary source: a sensor linked to this phone (its history has a two-hour hole that Home Assistant's points fill, drawn dashed, with two redundant ones that are never drawn), a sensor linked to the watch (its own reading is three hours old, Home Assistant supplies the level), and a standalone doorbell that Home Assistant checked 6 minutes ago ("Checked 6 min ago · unchanged since ..."). Writes the demo Home Assistant address and the three selections into the settings; no token is saved, so nothing syncs.

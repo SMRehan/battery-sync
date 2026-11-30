@@ -124,6 +124,10 @@ interface BatteryDao {
     @Query("SELECT timestampMs FROM reading WHERE deviceId = :deviceId AND timestampMs BETWEEN :fromMs AND :toMs")
     suspend fun readingTimesBetween(deviceId: String, fromMs: Long, toMs: Long): List<Long>
 
+    /** Timestamps of a device's rows NOT from [excludeSource], from [fromMs] to [toMs]: where the device itself has readings (Home Assistant gap fill). */
+    @Query("SELECT timestampMs FROM reading WHERE deviceId = :deviceId AND source != :excludeSource AND timestampMs BETWEEN :fromMs AND :toMs")
+    suspend fun readingTimesExcludingSource(deviceId: String, excludeSource: String, fromMs: Long, toMs: Long): List<Long>
+
     @Query("SELECT * FROM reading WHERE deviceId = :deviceId AND timestampMs >= :sinceMs ORDER BY timestampMs")
     suspend fun readingsSince(deviceId: String, sinceMs: Long): List<ReadingEntity>
 
