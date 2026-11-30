@@ -95,3 +95,13 @@ Both builds have the same features, so both declare `INTERNET` (in the main mani
 (GitHub Releases, `REQUEST_INSTALL_PACKAGES`, the install receiver) stays in the sideload build. `ManifestTest`
 checks both rules. For the Play listing's Data safety form: the app sends no data to the developer or third parties;
 network access is only to the user's own Home Assistant.
+
+## Linking a sensor to a device battery-sync already has (0.1.9)
+
+A Home Assistant battery sensor that is the same device as this phone, the watch, a Bluetooth device or a Mac can be linked to it in the picker ("Same as this phone", with Change and "Show as its own device"). The picker suggests a link only when it is clear: this phone by the registry device's model and manufacturer or its name equal to the phone's alias, the watch by name or model, a Bluetooth device by address and else exact name, a Mac by name; a sensor that matches two devices equally, or a device two sensors claim equally, gets no suggestion. Sensors ticked before links existed are matched once, on the next sync, by the same rule (an unambiguous match only; a Bluetooth sensor the phone already filled in keeps that link).
+
+A linked sensor has no row of its own; Home Assistant is a secondary source:
+
+- Live value: the device's own reading wins. Home Assistant's level is used only when its reading is more than 15 minutes newer than the device's own, and is marked as Home Assistant's (`valueSources.level = "ha"`). The device page says "Home Assistant fills gaps."
+- History: Home Assistant's points are stored on the device (source `HOME_ASSISTANT`) only where the device has no reading of its own within 15 minutes either side, read back 10 days when linked and from the last good sync after. The charts apply the same rule to what is stored and draw Home Assistant-filled stretches dashed ("Filled by Home Assistant" in the legend).
+- Freshness: a Home Assistant value is stale only when the last good sync is older than 30 minutes or Home Assistant marks it unavailable. A sensor that rarely changes reads "Checked 6 min ago · unchanged since 14:20" (Home Assistant's `last_reported` when it has one, else `last_updated`).

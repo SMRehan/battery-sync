@@ -86,8 +86,10 @@ public struct BtDevice: Codable, Equatable, Sendable {
         case addr, name, kind, level, left, right
         case caseLevel = "case"
         case leftCharging, rightCharging, caseCharging, charging, readingAtMs, src
+        case vendorId = "vid", productId = "pid"
     }
-    // minorType, vendorId and productId are deliberately not coded.
+    // minorType is deliberately not coded. vendorId and productId go out as vid and pid (when known) so the phone can relay them
+    // and another Mac can match the same device without an address.
 }
 
 public struct MacIdentity: Equatable, Sendable {

@@ -31,6 +31,8 @@ import androidx.wear.compose.material3.Text
 import com.rehansyed.batterysync.shared.BatteryState
 import com.rehansyed.batterysync.shared.ChargingFill
 import com.rehansyed.batterysync.shared.DisplayRules
+import com.rehansyed.batterysync.shared.GlyphStyle
+import com.rehansyed.batterysync.wear.complication.ComplicationStyle
 import com.rehansyed.batterysync.shared.UpdateActionsModel
 import kotlinx.coroutines.delay
 
@@ -147,6 +149,23 @@ private fun WatchApp(resumes: Int = 0) {
                 style = MaterialTheme.typography.bodySmall)
         }
         items(rows, key = { it.deviceId }) { s -> Row(s, now) }
+        item {
+            // Where the charging bolt (or plug) sits in the watch-face complication icons; stays on the watch.
+            var style by remember { mutableStateOf(ComplicationStyle.get(c)) }
+            Box(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Color(0xFF1B1C18))
+                    .clickable {
+                        style = if (style == GlyphStyle.INSIDE) GlyphStyle.LEFT else GlyphStyle.INSIDE
+                        ComplicationStyle.set(c, style)
+                    }
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+            ) {
+                Column {
+                    Text("Charging icon", style = MaterialTheme.typography.titleSmall)
+                    Text(if (style == GlyphStyle.INSIDE) "Inside the device · tap to change" else "Beside the device · tap to change", style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        }
         item {
             Box(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Color(0xFF1B1C18)).clickable { showApps = true }

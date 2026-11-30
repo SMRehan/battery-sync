@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.rehansyed.batterysync.data.BatteryDatabase
 import com.rehansyed.batterysync.data.Repository
 import com.rehansyed.batterysync.data.SettingsStore
+import com.rehansyed.batterysync.data.Source
 import com.rehansyed.batterysync.monitor.BatteryReader
 import com.rehansyed.batterysync.shared.BatteryState
 import com.rehansyed.batterysync.shared.BudsPlot
@@ -15,7 +16,9 @@ import com.rehansyed.batterysync.shared.DayTotals
 import com.rehansyed.batterysync.shared.DeviceKind
 import com.rehansyed.batterysync.shared.DisplayRules
 import com.rehansyed.batterysync.shared.DrainMath
+import com.rehansyed.batterysync.shared.HaFill
 import com.rehansyed.batterysync.shared.HistoryChartMath
+import com.rehansyed.batterysync.shared.HomeAssistant
 import com.rehansyed.batterysync.shared.PredictionKind
 import com.rehansyed.batterysync.shared.PredictionScoring
 import com.rehansyed.batterysync.shared.ReadingPoint
@@ -58,6 +61,8 @@ data class HistoryUi(
     val nowMs: Long = 0,
     val dateLabel: String = "",
     val points: List<ReadingPoint> = emptyList(),
+    /** Stretches of [points] that Home Assistant filled (the device had no reading of its own): drawn dashed, named in the legend. */
+    val filled: List<Span> = emptyList(),
     val charging: List<Span> = emptyList(),
     val screenOn: List<Span> = emptyList(),
     val hasScreenData: Boolean = false,
@@ -131,7 +136,12 @@ internal class HistoryData(app: Application) {
             repo.devices,
             settingsStore.settings,
         ) { readings, stored, predictions, devices, settings ->
-            val points = readings.filter { it.timestampMs <= end }
+            // Home Assistant points are drawn only where the device has no reading of its own within 15 minutes (no doubled lines).
+            val fillable = !HomeAssistant.isHaDevice(id)
+            val inWindow = readings.filter { it.timestampMs <= end }
+            val drawn = if (fillable) HaFill.visible(inWindow, { it.timestampMs }, { it.source == Source.HOME_ASSISTANT.name }) else inWindow
+            val filled = if (fillable) HaFill.filledSpans(drawn, { it.timestampMs }, { it.source == Source.HOME_ASSISTANT.name }) else emptyList()
+            val points = drawn
                 .map { ReadingPoint(it.timestampMs, it.level, it.chargeState == "CHARGING" || it.chargeState == "FULL", it.screenOn) }
             val charging = DrainMath.spans(points) { it.charging }
             val screen = DrainMath.spans(points) { it.screenOn == true }
@@ -154,7 +164,7 @@ internal class HistoryData(app: Application) {
             HistoryUi(
                 devices = ordered, selected = id, range = range, offset = offset, startMs = start, endMs = end, nowMs = now,
                 dateLabel = historyDateLabel(range, offset, start, end),
-                points = points, charging = charging, screenOn = screen, hasScreenData = totals.hasScreenData,
+                points = points, filled = filled, charging = charging, screenOn = screen, hasScreenData = totals.hasScreenData,
                 usedPct = totals.totalPct, screenOnMs = screen.sumOf { it.durationMs },
                 sessions = sessions, forecast = forecast, scorecard = score,
                 kind = state?.kind ?: DeviceKind.PHONE,

@@ -8,6 +8,7 @@ import android.util.Log
 import com.rehansyed.batterysync.BuildConfig
 import com.rehansyed.batterysync.data.BatteryDatabase
 import com.rehansyed.batterysync.data.Repository
+import com.rehansyed.batterysync.data.Source
 import com.rehansyed.batterysync.ha.HaStore
 import com.rehansyed.batterysync.monitor.MonitorService
 import com.rehansyed.batterysync.widget.WidgetUpdater
@@ -28,7 +29,7 @@ import kotlinx.coroutines.launch
  *   adb shell am broadcast -n com.rehansyed.batterysync/.debug.DemoSeedReceiver -a com.rehansyed.batterysync.debug.SEED \
  *       --es scenario notification --ei count 6
  *
- * Extras: `scenario` notification (default) | full | sources | clear; `count` 1..6 other devices (1, 3 or 6; sources: 1..10, default 10:
+ * Extras: `scenario` notification (default) | full | sources | ha | clear; `count` 1..6 other devices (1, 3 or 6; sources: 1..10, default 10:
  * two Macs, Home Assistant and the rest of the Round 5 data); `charging_phone` (--ez, default
  * false) and `level` (--ei, optional) shape the phone's seeded history. The live phone level is the system's: set it with
  * `adb shell dumpsys battery set level 54` (and `set ac 1` / `reset`). See docs/demo-seed.md.
@@ -38,7 +39,7 @@ class DemoSeedReceiver : BroadcastReceiver() {
         if (intent.action != DemoSeed.ACTION) return
         val scenario = DemoSeed.Scenario.parse(intent.getStringExtra("scenario"))
         if (scenario == null) {
-            Log.w(TAG, "unknown scenario '${intent.getStringExtra("scenario")}': use notification, full, sources or clear")
+            Log.w(TAG, "unknown scenario '${intent.getStringExtra("scenario")}': use notification, full, sources, ha or clear")
             resultData = "unknown scenario"
             return
         }
@@ -67,6 +68,7 @@ class DemoSeedReceiver : BroadcastReceiver() {
         // Every run starts clean, so seeding twice (or with another count) never leaves stale demo devices behind.
         for (id in DemoSeed.CLEAR_IDS) {
             dao.deleteReadingsFrom(id, DemoSeed.SOURCE_DEMO)
+            if (scenario == DemoSeed.Scenario.HA || scenario == DemoSeed.Scenario.CLEAR) dao.deleteReadingsFrom(id, Source.HOME_ASSISTANT.name)
             if (id != DemoSeed.PHONE_ID) dao.deleteDevice(id)
         }
         clearOutsideTheDatabase(context)
@@ -94,7 +96,7 @@ class DemoSeedReceiver : BroadcastReceiver() {
                 signals.edit().putString(KEY_FULL_SINCE, FullSince.encode(FullSince.decode(signals.getString(KEY_FULL_SINCE, null)) + plan.fullSince)).commit()
             }
             plan.ha?.let { ha ->
-                HaStore.get(context).update { it.copy(baseUrl = ha.baseUrl, selections = ha.selections, lastOkMs = ha.lastOkMs, lastError = null, lastErrorMs = 0L) }
+                HaStore.get(context).update { it.copy(baseUrl = ha.baseUrl, selections = ha.selections, lastOkMs = ha.lastOkMs, lastError = null, lastErrorMs = 0L, linksVersion = HaStore.LINKS_VERSION) }
             }
         }
         MonitorService.requestPush(context, urgent = true)

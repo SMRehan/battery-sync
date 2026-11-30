@@ -226,7 +226,10 @@ object HomeAssistant {
     // ---- Registry ------------------------------------------------------------------------------------------
 
     data class RegEntity(val entityId: String, val deviceId: String?, val areaId: String?, val name: String?)
-    data class RegDevice(val id: String, val name: String?, val nameByUser: String?, val areaId: String?, val connections: List<Pair<String, String>>) {
+    data class RegDevice(
+        val id: String, val name: String?, val nameByUser: String?, val areaId: String?, val connections: List<Pair<String, String>>,
+        val manufacturer: String? = null, val model: String? = null,
+    ) {
         val shownName: String? get() = nameByUser?.takeIf { it.isNotBlank() } ?: name?.takeIf { it.isNotBlank() }
     }
 
@@ -260,7 +263,7 @@ object HomeAssistant {
             val pair = (c as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
             if (pair != null && pair.size == 2) pair[0] to pair[1] else null
         } ?: emptyList()
-        RegDevice(id, o.str("name"), o.str("name_by_user"), o.str("area_id"), connections)
+        RegDevice(id, o.str("name"), o.str("name_by_user"), o.str("area_id"), connections, o.str("manufacturer"), o.str("model"))
     }.associateBy { it.id }
 
     /** `config/area_registry/list` result: area id to name. */
@@ -285,6 +288,10 @@ object HomeAssistant {
         val readingAtMs: Long?,
         val chargingEntityId: String?,
         val btAddress: String?,
+        /** The registry device's own name (not the user's rename), manufacturer and model: what [HaLinks] matches against. */
+        val deviceName: String? = null,
+        val manufacturer: String? = null,
+        val model: String? = null,
     )
 
     data class Group(val title: String, val items: List<Candidate>)
@@ -335,6 +342,8 @@ object HomeAssistant {
                 entityId = s.entityId, name = baseName(s, registry), area = area,
                 level = if (s.available) level(s.state) else null, available = s.available, readingAtMs = s.readingAtMs,
                 chargingEntityId = chargingFor(s, charging, registry)?.entityId, btAddress = btAddress(registry, s.entityId),
+                deviceName = registry?.device(s.entityId)?.shownName, manufacturer = registry?.device(s.entityId)?.manufacturer,
+                model = registry?.device(s.entityId)?.model,
             )
         }
         val dupes = raw.groupBy { it.name.lowercase() }.filterValues { it.size > 1 }.keys
@@ -365,9 +374,18 @@ object HomeAssistant {
         val btAddress: String? = null,
         /** True once the first sync has read the recent history. */
         val backfilled: Boolean = false,
-    )
+        /**
+         * The device battery-sync already has that this sensor is the same as (`phone`, `watch`, a Bluetooth address, `mac:<id>`): its
+         * readings then fill that device's gaps as a secondary source and the sensor has no row of its own ([HaFill]). Null = its own row.
+         */
+        val linkedDeviceId: String? = null,
+    ) {
+        /** Where this sensor's readings are stored: the linked device, else its own `ha:<entity_id>` row. */
+        val ownRowId: String get() = deviceId(entityId)
+    }
 
-    fun selectionOf(c: Candidate): Selection = Selection(c.entityId, c.name, c.chargingEntityId, c.btAddress)
+    fun selectionOf(c: Candidate, linkedDeviceId: String? = null): Selection =
+        Selection(c.entityId, c.name, c.chargingEntityId, c.btAddress, linkedDeviceId = linkedDeviceId)
 
     /** Every entity a sync reads for [selections]: the battery sensors and their charging sensors. */
     fun entitiesToRead(selections: List<Selection>): List<String> =
@@ -379,7 +397,7 @@ object HomeAssistant {
      * The device state after a poll. Not available in Home Assistant: the last level stays, shown as not connected, with
      * the time of the last good reading. Null when there is no level at all yet.
      */
-    fun toState(id: String, name: String, level: HaState, charging: HaState?, existing: BatteryState?): BatteryState? {
+    fun toState(id: String, name: String, level: HaState, charging: HaState?, existing: BatteryState?, checkedAtMs: Long? = null): BatteryState? {
         val now = if (level.available) level(level.state) else null
         val at = level.readingAtMs ?: return null
         if (now == null) {
@@ -388,7 +406,7 @@ object HomeAssistant {
         }
         return BatteryState(
             deviceId = id, name = name, kind = existing?.kind ?: Protocol.kindFromName(name),
-            level = now, chargeState = chargeState(charging), connected = true, timestampMs = at,
+            level = now, chargeState = chargeState(charging), connected = true, timestampMs = at, haCheckedAtMs = checkedAtMs,
         )
     }
 

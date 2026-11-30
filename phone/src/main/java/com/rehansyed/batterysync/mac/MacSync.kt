@@ -123,9 +123,9 @@ class MacSync private constructor(private val app: Context) {
         val doc = PhoneSnapshot.build(Repository.get(app).devices.first(), now, recipientMacId = rec.macId) { macOf(it, pairings) }
         val fp = PhoneSnapshot.fingerprint(doc)
         if (doc.phone == null || !PhoneSnapshot.shouldSend(rec.phoneSentMs, rec.phoneFingerprint, fp, now)) return@PhoneSnapshotSource null
-        val frame = PhoneSnapshot.frame(key, pairingStore.nextPhoneSeq(now), now, doc).first
+        val frames = PhoneSnapshot.frames(key, pairingStore.nextPhoneSeq(now), now, doc).frames
         val slot = rec.slot
-        PhoneFrame(frame) { pairingStore.update(link.slot ?: slot) { it.copy(phoneSentMs = now, phoneFingerprint = fp) } }
+        PhoneFrame(frames.first(), frames.drop(1)) { pairingStore.update(link.slot ?: slot) { it.copy(phoneSentMs = now, phoneFingerprint = fp) } }
     }
 
     /** One session for one Mac; held links may spend longer on history (the app is open and the link stays up anyway). */

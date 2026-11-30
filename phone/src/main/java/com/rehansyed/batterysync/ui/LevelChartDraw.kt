@@ -134,6 +134,8 @@ data class LevelChartSpec(
     val chips: Boolean = true,
     val holeMs: Long = 30 * 60_000L,
     val markerMs: Long? = null,
+    /** Stretches Home Assistant filled: the level line there is broken into dashes by a surface-coloured overlay (see the legend's "Filled by Home Assistant"). */
+    val filled: List<Span> = emptyList(),
     val layout: LevelChartLayout = LevelChartLayout.HISTORY,
 ) {
     /** The level series: the line, the dots and the charging area follow it. */
@@ -253,6 +255,18 @@ fun DrawScope.drawLevelChart(spec: LevelChartSpec, colors: LevelChartColors, mea
             val c = Offset(x(p.timestampMs), y(p.level.toFloat()))
             drawCircle(colors.surface, 4.25.dp.toPx(), c)
             drawCircle(color, 3.5.dp.toPx(), c)
+        }
+    }
+
+    // Stretches Home Assistant filled: the solid line gets small gaps, so it reads as "from another source" without a second colour.
+    if (spec.filled.isNotEmpty() && spec.series.size == 1) {
+        val pts = spec.points
+        spec.filled.forEach { span ->
+            val run = pts.filter { it.timestampMs in span.startMs..span.endMs }.map { Pt(x(it.timestampMs), y(it.level.toFloat())) }
+            if (run.size >= 2) {
+                val path = Path().apply { run.forEachIndexed { i, pt -> if (i == 0) moveTo(pt.x, pt.y) else lineTo(pt.x, pt.y) } }
+                drawPath(path, colors.surface, style = Stroke(lineW + 0.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 4.dp.toPx()))))
+            }
         }
     }
 

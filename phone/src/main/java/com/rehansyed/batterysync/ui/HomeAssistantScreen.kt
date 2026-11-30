@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
@@ -16,6 +17,7 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -40,6 +42,7 @@ import com.rehansyed.batterysync.ha.HaStore
 import com.rehansyed.batterysync.ha.HaSync
 import com.rehansyed.batterysync.ha.HaTokenStore
 import com.rehansyed.batterysync.shared.BudsRow
+import com.rehansyed.batterysync.shared.HaLinks
 import com.rehansyed.batterysync.shared.HomeAssistant
 import com.rehansyed.batterysync.ui.theme.BatteryType
 import kotlinx.coroutines.launch
@@ -79,6 +82,11 @@ fun HomeAssistantScreen() {
     var listing by remember { mutableStateOf<HomeAssistant.Listing?>(null) }
     var listError by remember { mutableStateOf<String?>(null) }
     var ticked by remember { mutableStateOf(config.selections.map { it.entityId }.toSet()) }
+    // The devices battery-sync has (a sensor can be "the same as" one of them), the clear matches, and what is chosen for each sensor.
+    var targets by remember { mutableStateOf<List<HaLinks.Target>>(emptyList()) }
+    var suggestions by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+    var links by remember { mutableStateOf(config.selections.associate { it.entityId to it.linkedDeviceId }) }
+    var changing by remember { mutableStateOf<HomeAssistant.Candidate?>(null) }
     var saving by remember { mutableStateOf(false) }
     var confirmRemove by remember { mutableStateOf(false) }
     val now = System.currentTimeMillis()
@@ -119,7 +127,13 @@ fun HomeAssistantScreen() {
             listError = null
             val client = HaClient(store.current().baseUrl, token)
             when (val r = client.states()) {
-                is HaClient.Result.Ok -> listing = HomeAssistant.listing(r.value, client.registry())
+                is HaClient.Result.Ok -> {
+                    val shown = HomeAssistant.listing(r.value, client.registry())
+                    targets = HaLinks.targets(Repository.get(context).currentDevices(), android.os.Build.MANUFACTURER, android.os.Build.MODEL)
+                    suggestions = HaLinks.suggest(shown.all, targets)
+                    links = store.current().selections.associate { it.entityId to it.linkedDeviceId }
+                    listing = shown
+                }
                 is HaClient.Result.Failed -> listError = r.message
             }
             loading = false
@@ -136,10 +150,18 @@ fun HomeAssistantScreen() {
             val listed = all.map { it.entityId }.toSet()
             val kept = before.filter { it.entityId in ticked && it.entityId in listed }
             before.filter { it !in kept }.forEach { HaSync.forget(repo, it) }
-            val added = all.filter { it.entityId in ticked && kept.none { k -> k.entityId == it.entityId } }.map(HomeAssistant::selectionOf)
-            // Names and charging sensors follow Home Assistant; whether the history was read stays.
-            val refreshed = kept.map { k -> all.firstOrNull { it.entityId == k.entityId }?.let { HomeAssistant.selectionOf(it).copy(backfilled = k.backfilled) } ?: k }
-            store.update { it.copy(selections = refreshed + added) }
+            fun linkOf(entityId: String): String? = if (entityId in links) links[entityId] else suggestions[entityId]
+            val added = all.filter { it.entityId in ticked && kept.none { k -> k.entityId == it.entityId } }
+                .map { HomeAssistant.selectionOf(it, linkOf(it.entityId)) }
+            // Names and charging sensors follow Home Assistant; whether the history was read stays, unless the sensor moved to or from a device's row.
+            val refreshed = kept.map { k ->
+                val link = linkOf(k.entityId)
+                if (link != k.linkedDeviceId) HaSync.forget(repo, k)
+                all.firstOrNull { it.entityId == k.entityId }
+                    ?.let { HomeAssistant.selectionOf(it, link).copy(backfilled = k.backfilled && link == k.linkedDeviceId) }
+                    ?: k.copy(linkedDeviceId = link, backfilled = k.backfilled && link == k.linkedDeviceId)
+            }
+            store.update { it.copy(selections = refreshed + added, linksVersion = HaStore.LINKS_VERSION) }
             HaSync.schedule(context)
             listing = null
             when (val o = HaSync.syncNow(context)) {
@@ -230,7 +252,21 @@ fun HomeAssistantScreen() {
                         SettingsGroup {
                             group.items.forEachIndexed { i, c ->
                                 if (i > 0) RuleDivider()
-                                CandidateRow(c, c.entityId in ticked, now) { on -> ticked = if (on) ticked + c.entityId else ticked - c.entityId }
+                                val isTicked = c.entityId in ticked
+                                val link = if (c.entityId in links) links[c.entityId] else suggestions[c.entityId]
+                                CandidateRow(
+                                    c, isTicked, now,
+                                    // A ticked sensor shows what it will be; an unticked one the clear match, if any.
+                                    linkText = when {
+                                        isTicked -> HaLinks.sameAs(link, targets)
+                                        suggestions[c.entityId] != null -> HaLinks.sameAs(suggestions[c.entityId], targets) + " (suggested)"
+                                        else -> null
+                                    },
+                                    onChange = if (isTicked && targets.isNotEmpty()) ({ changing = c }) else null,
+                                ) { on ->
+                                    ticked = if (on) ticked + c.entityId else ticked - c.entityId
+                                    if (on && c.entityId !in links) links = links + (c.entityId to suggestions[c.entityId])
+                                }
                             }
                         }
                     }
@@ -263,6 +299,11 @@ fun HomeAssistantScreen() {
         }
     }
 
+    changing?.let { c ->
+        LinkDialog(c, targets, if (c.entityId in links) links[c.entityId] else suggestions[c.entityId], suggestions[c.entityId],
+            onPick = { links = links + (c.entityId to it) }, onDismiss = { changing = null })
+    }
+
     if (confirmRemove) AlertDialog(
         onDismissRequest = { confirmRemove = false },
         title = { Text("Remove Home Assistant?") },
@@ -282,14 +323,16 @@ fun HomeAssistantScreen() {
 
 /** One battery sensor in the picker: checkbox, name, level and age, entity id. The whole row toggles. */
 @Composable
-private fun CandidateRow(c: HomeAssistant.Candidate, checked: Boolean, nowMs: Long, onChange: (Boolean) -> Unit) {
+private fun CandidateRow(
+    c: HomeAssistant.Candidate, checked: Boolean, nowMs: Long, linkText: String?, onChange: (() -> Unit)?, onTick: (Boolean) -> Unit,
+) {
     val detail = listOfNotNull(
         if (c.available && c.level != null) "${c.level}%" else "unavailable",
         c.readingAtMs?.let { "updated ${BudsRow.ago(nowMs - it)}" },
         "reports charging".takeIf { c.chargingEntityId != null },
     ).joinToString(" · ")
     Row(
-        Modifier.toggleable(checked, role = Role.Checkbox, onValueChange = onChange).fillMaxWidth().heightIn(min = 56.dp)
+        Modifier.toggleable(checked, role = Role.Checkbox, onValueChange = onTick).fillMaxWidth().heightIn(min = 56.dp)
             .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -298,8 +341,40 @@ private fun CandidateRow(c: HomeAssistant.Candidate, checked: Boolean, nowMs: Lo
             Text(c.name, style = BatteryType.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
             Text(detail, style = BatteryType.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(c.entityId, style = BatteryType.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (linkText != null) Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(linkText, style = BatteryType.labelLarge, color = MaterialTheme.colorScheme.primary, modifier = Modifier.weight(1f, fill = false))
+                if (onChange != null) TextButton(onClick = onChange) { Text("Change") }
+            }
         }
     }
+}
+
+/** What a ticked sensor is: the same as one of the devices battery-sync has, or a device of its own. */
+@Composable
+private fun LinkDialog(
+    c: HomeAssistant.Candidate, targets: List<HaLinks.Target>, current: String?, suggested: String?,
+    onPick: (String?) -> Unit, onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(c.name) },
+        text = {
+            LazyColumn {
+                val options = targets.map { it.deviceId to HaLinks.sameAs(it) + if (it.deviceId == suggested) " (suggested)" else "" } + (null to HaLinks.OWN_DEVICE)
+                items(options.size) { i ->
+                    val (id, label) = options[i]
+                    Row(
+                        Modifier.selectable(current == id, role = Role.RadioButton, onClick = { onPick(id) }).fillMaxWidth().heightIn(min = 48.dp),
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        RadioButton(current == id, null)
+                        Text(label, style = BatteryType.bodyLarge)
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Done") } },
+    )
 }
 
 /** The Home Assistant card on the Data source screen: what it is, its state, and the way in. */

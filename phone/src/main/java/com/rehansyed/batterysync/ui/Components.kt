@@ -154,7 +154,10 @@ fun statusLine(s: BatteryState, nowMs: Long): String {
         ChargeHold.holding(s.chargeState) -> parts += ChargeHold.statusLine(s.level)
         !DisplayRules.isStale(s, nowMs) && s.level <= DisplayRules.DEFAULT_LOW_LEVEL -> parts += "Low"
     }
-    if (head == null && DisplayRules.showsAge(s, nowMs)) parts += "${DisplayRules.shortAge(DisplayRules.ageMs(s, nowMs))} ago"
+    // A level Home Assistant supplied: "checked" apart from "unchanged since" (see HaFill.text).
+    if (head == null && s.haCheckedAtMs != null && s.valueSources?.get("level") == com.rehansyed.batterysync.shared.HaFill.SOURCE) {
+        parts += com.rehansyed.batterysync.shared.HaFill.text(s.readingAtMs ?: s.timestampMs, s.haCheckedAtMs, nowMs)
+    } else if (head == null && DisplayRules.showsAge(s, nowMs)) parts += "${DisplayRules.shortAge(DisplayRules.ageMs(s, nowMs))} ago"
     BudsText.line(s)?.let { parts += it }
     if (parts.isEmpty()) parts += if (s.kind == DeviceKind.PHONE && s.chargeState.name == "DISCHARGING") "On battery" else "Connected"
     return parts.joinToString(" · ")

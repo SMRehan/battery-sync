@@ -6,6 +6,11 @@ import ServiceManagement
 import SwiftUI
 import WidgetKit
 
+/// `--data-dir <path>`: a separate data folder (and Keychain services) for a second instance on this Mac. Parsed before anything reads the folder.
+if let i = CommandLine.arguments.firstIndex(of: "--data-dir"), i + 1 < CommandLine.arguments.count {
+    AppState.directoryOverride = URL(fileURLWithPath: CommandLine.arguments[i + 1], isDirectory: true)
+}
+
 /// `--dump-snapshot`: print the current snapshot JSON (Mac battery + connected devices; no BLE, no pairing) and exit.
 func dumpSnapshot() -> Never {
     let directory = AppState.defaultDirectory()
@@ -19,6 +24,37 @@ func dumpSnapshot() -> Never {
     } catch {
         FileHandle.standardError.write(Data("snapshot failed: \(error)\n".utf8))
         exit(1)
+    }
+}
+
+/// `--fixture-status [n]`: dev aid. Packs a fixture phone snapshot of `n` devices (default 20) into frames like the phone does, feeds
+/// them through the real store (in a temporary folder, shuffled), merges them with three fixture Mac devices and prints what the
+/// status window would list. Touches no Bluetooth and none of the app's own files.
+func fixtureStatus(count n: Int) -> Never {
+    let now = Int64(Date().timeIntervalSince1970 * 1000)
+    let key = Data((0..<32).map { UInt8($0) }), phoneId = Data(repeating: 7, count: 16)
+    let dir = FileManager.default.temporaryDirectory.appendingPathComponent("bs-fixture-\(UUID().uuidString)")
+    try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: dir) }
+    var devices = PhoneFixture.devices(count: n - 1, nowMs: now - 5_000)
+    devices.append(PhoneDevice(id: "macdev:keychron k6|OTHER", name: "Keychron K6", kind: "OTHER", level: 42, connected: true, readingAtMs: now - 60_000, src: "mac", macId: "mini", via: "Mac mini", vid: 1452, pid: 591))
+    do {
+        let frames = try PhoneFixture.frames(key: key, seq: UInt64(now), sentAtMs: UInt64(now), phone: PhoneInfo(name: "Pixel 8", level: 64, state: "DISCHARGING", readingAtMs: now - 5_000), devices: devices)
+        print("phone snapshot: \(devices.count) devices in \(frames.count) frames (\(frames.map { "\($0.count) B" }.joined(separator: ", ")))")
+        let store = PhoneStore(directory: dir, nowMs: now)
+        for (i, f) in ([frames[0]] + frames.dropFirst().reversed()).enumerated() {
+            if f[0] == MacProtocol.phonePartType, let p = MacProtocol.parsePhonePart(f, key: key) { store.accept(part: p, phoneId: phoneId, nowMs: now + Int64(i)) }
+            else if let p = MacProtocol.parsePhoneFrame(f, key: key) { store.accept(p, phoneId: phoneId, nowMs: now + Int64(i)) }
+        }
+        let mac = [BtDevice(addr: "02:00:5E:10:00:00", name: "Bluetooth device 0", level: 70, readingAtMs: now - 600_000, src: "profiler"),
+                   BtDevice(name: "Keychron K6", kind: .other, level: 40, readingAtMs: now - 300_000, src: "accessory", vendorId: 1452, productId: 591),
+                   BtDevice(addr: "02:00:5E:10:00:03", name: "Bluetooth device 3", level: 60, readingAtMs: now - 100_000, src: "ioreg")]
+        let r = PhoneMerge.merge(mac: mac, phone: store.document, receivedAtMs: store.receivedAtMs, ownMacId: "me")
+        print("on the Mac: \(r.merged.count) it reads itself, \(r.phoneOnly.count) only the phone has = \(r.merged.count + r.phoneOnly.count) devices")
+        for d in r.merged + r.phoneOnly { print("  \(d.device.name): \(d.device.level.map { "\($0)%" } ?? "no level") · \(StatusText.deviceLine(d, nowMs: now))") }
+        exit(0)
+    } catch {
+        FileHandle.standardError.write(Data("fixture failed: \(error)\n".utf8)); exit(1)
     }
 }
 
@@ -40,7 +76,7 @@ func printStatus() -> Never {
     } else {
         lines.append("Mac battery: none found")
     }
-    let phones = KeychainKeyStore().allPhoneIds().count
+    let phones = PeerLinkModel.standardPhoneKeyStore().allPhoneIds().count
     lines.append("Paired phones: \(phones)")
     lines.append("Last sync: " + (stored?.lastSyncMs.map { "\(Format.stamp($0)) (\(Format.ago(from: $0)))" } ?? "never"))
     let h = HistorySummary.read(directory: dir, ackMs: stored?.historyAckMs)
@@ -60,6 +96,7 @@ func printStatus() -> Never {
     } else {
         lines.append("Phone: nothing received yet")
     }
+    lines.append(contentsOf: peerStatusLines(dir: dir))
     lines.append("Low device notifications: " + (stored == nil ? "off" : (AppState(directory: dir).lowAlerts ? "on" : "off")))
     lines.append("Open at login: " + {
         switch LoginItem.state {
@@ -71,6 +108,26 @@ func printStatus() -> Never {
     }())
     print(lines.joined(separator: "\n"))
     exit(0)
+}
+
+/// The linked Macs for `--status`: how each was last reached and when, and any hint. Reads the key store and `peers.json` only.
+func peerStatusLines(dir: URL, now: Int64 = Int64(Date().timeIntervalSince1970 * 1000)) -> [String] {
+    let paired = PeerLinkModel.standardKeyStore().all()
+    var lines = ["Linked Macs: \(paired.count)"]
+    let states = Dictionary(uniqueKeysWithValues: PeerStore.peek(directory: dir).map { ($0.macId, $0) })
+    for rec in paired {
+        let st = states[rec.macId]
+        var parts = [PeerText.link(transport: st?.lastTransport, lastExchangeMs: st?.lastExchangeMs, nowMs: now)]
+        if let t = st?.lastTransport { parts.append("last used \(t)") }
+        if let at = st?.lastExchangeMs { parts.append("last exchange \(Format.stamp(at))") }
+        if let b = st?.snapshot?.mac.battery { parts.append("\(b.level)%") }
+        if let n = st?.snapshot?.devices.count { parts.append("\(n) devices") }
+        if let h = st?.tailscaleHost { parts.append("Tailscale route set") ; _ = h }
+        if let hint = st?.hint { parts.append(hint) }
+        if st?.cantVerifyAtMs != nil { parts.append("can't verify it") }
+        lines.append("  \(st?.name ?? rec.name): " + parts.joined(separator: " · "))
+    }
+    return lines
 }
 
 /// `--render-preview <out.png> [dark] [pair|waiting|unpaired]`: dev aid, renders the status window (or with `pair`/`waiting` the
@@ -105,6 +162,18 @@ func printStatus() -> Never {
         model.otherMacs = r.otherMacs
     } else {
         model.shown = PhoneMerge.merge(mac: model.devices, phone: nil, receivedAtMs: nil).merged
+    }
+    if mode == "peers" {
+        let peerDoc = PeerFrameDocument(identity: MacIdentity(id: "00000000-0000-4000-8000-00000000000b", name: "Mac mini", model: ""),
+                                        battery: MacBattery(level: 100, charging: false, external: true, healthPct: 97, cycles: 41), net: nil, devices: [
+            PeerDevice(name: "Keychron K6", kind: "OTHER", minorType: "Keyboard", level: 69, readingAtMs: now - 5 * 60_000, src: "accessory", connected: true, vid: 1452, pid: 591),
+            PeerDevice(addr: "02:00:5E:10:00:07", name: "Magic Trackpad", kind: "OTHER", minorType: "Trackpad", level: 41, readingAtMs: now - 3 * 3_600_000, src: "profiler", connected: false),
+        ])
+        let snap = PeerSnapshot(macId: "00000000-0000-4000-8000-00000000000b", name: "Mac mini", doc: peerDoc, receivedAtMs: now - 60_000, transport: "Wi-Fi")
+        let d = PeerMerge.build(own: model.devices, phone: nil, phoneReceivedAtMs: nil, ownMacId: "00000000-0000-4000-8000-00000000000a", peers: [snap], nowMs: now)
+        model.shown = d.shown; model.peerSections = d.sections
+        let ps = PeerLinkPeerStatus(macId: snap.macId, name: "Mac mini", transport: "Wi-Fi", lastExchangeMs: now - 60_000, hint: nil, cantVerify: false, tailscaleHost: nil, initiates: true, syncing: false)
+        model.peers.setPreview(snapshots: [snap], status: PeerLinkStatus(listening: true, port: 47630, localNetworkNote: nil, pairingOpen: false, pairingSecondsLeft: 0, candidates: [], pairing: nil, lastPairingMessage: nil, tailscaleName: nil, peers: [ps]))
     }
     model.link.bluetoothNote = nil
     model.link.pairedPhones = mode == "unpaired" ? 0 : 1
@@ -148,9 +217,11 @@ if args.contains("--widget-sample") { widgetSample(dump: false) }
 if args.contains("--widget-dump") { widgetSample(dump: true) }
 if args.contains("--dump-snapshot") { dumpSnapshot() }
 if args.contains("--status") { printStatus() }
+if let i = args.firstIndex(of: "--fixture-status") { fixtureStatus(count: (i + 1 < args.count ? Int(args[i + 1]) : nil) ?? 20) }
 if args.contains("--hid-battery") { hidBatteryWatch(arguments: args) }
+if args.contains("--peer-loopback-demo") { peerLoopbackDemo() }
 if let i = args.firstIndex(of: "--render-preview"), i + 1 < args.count {
-    let mode = ["pair", "waiting", "unpaired"].first { args.contains($0) }
+    let mode = ["pair", "waiting", "unpaired", "peers"].first { args.contains($0) }
     MainActor.assumeIsolated { renderPreview(path: args[i + 1], dark: args.contains("dark"), mode: mode) }
 }
 
