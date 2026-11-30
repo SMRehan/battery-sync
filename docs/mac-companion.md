@@ -27,6 +27,10 @@ Service `7A1C0000-BA77-4E01-8B5E-0A5C0D1A0001`; characteristics (last group of t
 | HISTORY | 6 | write, read | write a request `0x01 \| after(8) \| max(2)` or an ack `0x02 \| through(8)`; read the page for the last request (section 4b) |
 | PHONE_SNAPSHOT | 7 | write | the phone's own snapshot frame (section 4c), a long write when longer than the MTU |
 
+PEER_HELLO (`...0008`) and PEER_DATA (`...0009`) are the Mac-to-Mac Bluetooth fallback (below); they use peer-role keys only, never the phone's.
+
+**Mac to Mac (0.1.9).** Paired Macs also talk directly, local network first, Tailscale next, Bluetooth last: a TCP listener on port 47630 (any port when taken) advertised on Bonjour `_bsmac._tcp` under a random instance name, mutual proofs, per-direction session keys and ChaCha20-Poly1305 frames. The full protocol, pairing ("Add another Mac", 2-minute window on both Macs) and the display-only rule for peer rows are in `docs/design/mac-to-mac-link.md`; vectors are the `m2m*` entries of `mac-companion-vectors.json`.
+
 Until AUTH succeeds on a connection, SNAPSHOT and HISTORY reads and PHONE_SNAPSHOT writes fail with "insufficient authentication"; only PAIR and CHALLENGE answer. An unpaired phone can only start the pairing.
 
 ## 3. Pairing ("Add Mac")
@@ -115,7 +119,7 @@ After each sync (once the snapshot and history are done) and after each notify-d
 
 Vectors: `phonePartsBody0Utf8`, `phonePartsBody1Utf8`, `phonePartsFrame0UncompressedBody`, `phonePartsFrame1UncompressedBody` (`phonePartsSeq`, `phonePartsSentAtMs`), checked by `PhoneSnapshotPartsTest` (Kotlin) and `PhoneLinkTests` (Swift).
 
-**Several Macs.** Each Mac pairs with the phone on its own (its own key). The phone builds one document per recipient (`PhoneSnapshot.build(..., recipientMacId, macOf)`): it relays every other Mac and the devices only another Mac sees, and never sends a Mac its own rows back; with the recipient unknown it sends no Mac data at all. The Mac drops anything with its own id, lists the other Macs under "Your other Macs", and merges a device both Macs see by address with the same freshest-value rule, labelled "via Mac mini". Which Mac supplied a row is the phone's N-Mac bookkeeping (`macOf`). A direct Mac-to-Mac Bluetooth link (without the phone) is not built yet. Vector: `phoneSnapshotRelayedDeviceUtf8`. Absent fields are unknown; both sides ignore fields they do not know.
+**Several Macs.** Each Mac pairs with the phone on its own (its own key). The phone builds one document per recipient (`PhoneSnapshot.build(..., recipientMacId, macOf)`): it relays every other Mac and the devices only another Mac sees, and never sends a Mac its own rows back; with the recipient unknown it sends no Mac data at all. The Mac drops anything with its own id, lists the other Macs under "Your other Macs", and merges a device both Macs see by address with the same freshest-value rule, labelled "via Mac mini". Which Mac supplied a row is the phone's N-Mac bookkeeping (`macOf`). Since 0.1.9 paired Macs also link directly (section 2); a directly linked Mac replaces the phone's relay of it when at least as fresh. Vector: `phoneSnapshotRelayedDeviceUtf8`. Absent fields are unknown; both sides ignore fields they do not know.
 
 **On the Mac.** The last snapshot is kept in `phone.json` (the window has it after a restart) and logged with the same rules as the Mac's own history in `phone-history.jsonl` for 30 days (kinds `phone` and `dev`); that log is the Mac's record and is never sent back over HISTORY. The Mac sends the phone only what it read itself, never the phone's values back.
 
@@ -140,7 +144,7 @@ So a Mac that sees the case while the phone only sees left and right fills in th
 
 ## 6. Security
 
-- No network entitlement; Bluetooth only. Data flows both ways only between a paired phone and Mac, each direction signed with the pairing key. The Mac app is not sandboxed (it must read IOKit and run `system_profiler`) and declares `NSBluetoothAlwaysUsageDescription`.
+- The phone link is Bluetooth only. The Mac also listens on TCP for the Mac-to-Mac link (0.1.9): only private, link-local and Tailscale source addresses, at most 4 unauthenticated connections, nothing answered without a peer key (pairing only inside the 2-minute window); peer keys live in their own Keychain service `com.rehansyed.batterysync.mac.peers`, apart from the phone keys, and "Forget phone" never touches them. The app is not sandboxed, so no network entitlement is needed; `NSLocalNetworkUsageDescription` and `NSBonjourServices` are in its Info.plist. Data flows both ways only between a paired phone and Mac, each direction signed with the pairing key. The Mac app is not sandboxed (it must read IOKit and run `system_profiler`) and declares `NSBluetoothAlwaysUsageDescription`.
 - Pairing is MITM-resistant by comparing the code on both screens; the key never travels. Reads need AUTH on that connection; snapshots are HMAC'd and replay-protected, so a rogue peripheral cannot feed the phone data and a rogue central cannot read.
 - The snapshot holds device names and Bluetooth addresses (the same data the phone already keeps). The pairing key sits in the Keychain on the Mac and in the phone's private prefs (included in the app backup like the Automate token).
 - Built and signed with the local certificate `Rehan Local Code Signing`, bundle id `com.rehansyed.batterysync.mac`, so the Bluetooth permission survives rebuilds.

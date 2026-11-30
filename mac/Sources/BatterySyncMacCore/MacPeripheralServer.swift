@@ -53,6 +53,9 @@ public final class MacPeripheralServer: NSObject, CBPeripheralManagerDelegate, @
     private var snapshotChar: CBMutableCharacteristic!
     private var historyChar: CBMutableCharacteristic!
     private var phoneChar: CBMutableCharacteristic!
+    private var peerHelloChar: CBMutableCharacteristic?
+    private var peerDataChar: CBMutableCharacteristic?
+    private var peerReads: [UUID: [CBUUID: Data]] = [:]
     private var centrals: [UUID: CentralState] = [:]
     private var pairCentral: UUID?
     private var pairSubscribed: Set<UUID> = []
@@ -65,6 +68,10 @@ public final class MacPeripheralServer: NSObject, CBPeripheralManagerDelegate, @
 
     /// Called on an arbitrary queue with each phone snapshot accepted (section 4c).
     public var onPhoneSnapshot: (@Sendable (PhoneSnapshotDocument) -> Void)?
+
+    /// The PEER characteristics of the Mac-to-Mac Bluetooth fallback (docs/design/mac-to-mac-link.md section 5); nil leaves them out.
+    /// Set before `start()`. They use the peer key store only, never the phone keys.
+    public var peerBle: PeerBleResponder?
 
     /// Called on an arbitrary queue when a phone acknowledged history up to the given time.
     public var onHistoryAck: (@Sendable (Int64) -> Void)?
@@ -155,6 +162,12 @@ public final class MacPeripheralServer: NSObject, CBPeripheralManagerDelegate, @
         phoneChar = ch(MacProtocol.phoneSnapshotUUIDString, [.write], [.writeable])
         let service = CBMutableService(type: CBUUID(string: MacProtocol.serviceUUIDString), primary: true)
         service.characteristics = [pairChar, challengeChar, authChar, snapshotChar, historyChar, phoneChar]
+        if peerBle != nil {
+            let h = ch(MacProtocol.peerHelloUUIDString, [.write, .read], [.writeable, .readable])
+            let d = ch(MacProtocol.peerDataUUIDString, [.write, .read], [.writeable, .readable])
+            peerHelloChar = h; peerDataChar = d
+            service.characteristics?.append(contentsOf: [h, d])
+        }
         p.add(service)
         serviceAdded = true
     }
@@ -229,6 +242,12 @@ public final class MacPeripheralServer: NSObject, CBPeripheralManagerDelegate, @
             }
             guard let chunk = c.readHistory else { peripheral.respond(to: request, withResult: .invalidOffset); return }
             answer(chunk)
+        } else if let peer = peerBle, uuid == peerHelloChar?.uuid || uuid == peerDataChar?.uuid {
+            // Section 5: the value is taken once at offset 0 and sliced for the later offsets of a long read.
+            if request.offset == 0 {
+                peerReads[id, default: [:]][uuid] = uuid == peerHelloChar?.uuid ? peer.readHello(central: id) : peer.readData(central: id)
+            }
+            answer(peerReads[id]?[uuid] ?? Data())
         } else {
             peripheral.respond(to: request, withResult: .attributeNotFound)
         }
@@ -239,7 +258,18 @@ public final class MacPeripheralServer: NSObject, CBPeripheralManagerDelegate, @
         var result: CBATTError.Code = .success
         // A phone snapshot can exceed the MTU: its parts (a long write) arrive together and are put back together first.
         let phoneParts = requests.filter { $0.characteristic.uuid == phoneChar.uuid }
-        for request in requests where request.characteristic.uuid != phoneChar.uuid {
+        let peerUUIDs = [peerHelloChar?.uuid, peerDataChar?.uuid].compactMap { $0 }
+        for request in requests where request.characteristic.uuid == peerHelloChar?.uuid || request.characteristic.uuid == peerDataChar?.uuid {
+            // Section 5: peer-role keys only; a long write arrives as several requests, put back together first.
+            guard let peer = peerBle else { result = .attributeNotFound; break }
+            let id = request.central.identifier
+            let parts = requests.filter { $0.characteristic.uuid == request.characteristic.uuid }
+            guard let value = MacProtocol.assembleLongWrite(parts.map { ($0.offset, ($0.value ?? Data())) }, max: PeerBleLimits.maxValue) else { result = .invalidAttributeValueLength; break }
+            let ok = request.characteristic.uuid == peerHelloChar?.uuid ? peer.writeHello(central: id, value: value) : peer.writeData(central: id, value: value)
+            if !ok { result = .insufficientAuthorization }
+            break
+        }
+        for request in requests where request.characteristic.uuid != phoneChar.uuid && !peerUUIDs.contains(request.characteristic.uuid) {
             let id = request.central.identifier
             var c = centrals[id] ?? CentralState(central: request.central)
             c.central = request.central; c.lastSeen = Date()
@@ -314,6 +344,7 @@ public final class MacPeripheralServer: NSObject, CBPeripheralManagerDelegate, @
         if case .dropped = machine.tick() { publishStatus() }
         let cutoff = Date().addingTimeInterval(-3600)
         centrals = centrals.filter { $0.value.lastSeen > cutoff }
+        if peerReads.count > 32 { peerReads.removeAll() }
     }
 
     private func publishStatus() {

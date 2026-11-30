@@ -59,7 +59,11 @@ cat > "$OUT/Contents/Info.plist" <<PLIST
   <key>NSHighResolutionCapable</key><true/>
   <key>NSPrincipalClass</key><string>NSApplication</string>
   <key>NSBluetoothAlwaysUsageDescription</key>
-  <string>battery-sync sends this Mac's battery and its connected Bluetooth devices' batteries to your paired phone over Bluetooth. Nothing leaves the two devices.</string>
+  <string>battery-sync sends this Mac's battery and its connected Bluetooth devices' batteries to your paired phone over Bluetooth, and to your other paired Macs. Nothing leaves your own devices.</string>
+  <key>NSLocalNetworkUsageDescription</key>
+  <string>battery-sync finds your other paired Macs on your local network to share batteries with them. Nothing leaves your own devices.</string>
+  <key>NSBonjourServices</key>
+  <array><string>_bsmac._tcp</string></array>
 </dict>
 </plist>
 PLIST
