@@ -36,7 +36,7 @@ final class WidgetPublisher {
             let d = s.device
             if let item = WidgetItemBuilder.shown(addr: d.addr, name: d.name, kind: d.kind.rawValue, minorType: d.minorType, level: d.level,
                                                   left: d.left, right: d.right, caseLevel: d.caseLevel,
-                                                  partCharging: d.leftCharging == true || d.rightCharging == true, state: s.state,
+                                                  partCharging: d.charging == true || d.leftCharging == true || d.rightCharging == true, state: s.state,
                                                   connected: s.connected, readingAtMs: s.readingAtMs, macSrc: d.src,
                                                   phoneSource: s.phoneSource, via: s.via, tracker: tracker) {
                 items.append(item)

@@ -11,7 +11,7 @@ func dumpSnapshot() -> Never {
     let directory = AppState.defaultDirectory()
     let id = AppState.existingMacId(directory: directory) ?? "(generated at first app launch)"
     let identity = MacIdentity(id: id, name: MacInfo.computerName(), model: MacInfo.hardwareModel())
-    let devices = DeviceMerger.merge(profiler: BluetoothProfilerReader.read(), hid: HidBatteryReader.read())
+    let devices = DeviceReaders.readAll()
     let doc = SnapshotDocument(identity: identity, battery: MacBatteryReader.read(), devices: devices)
     do {
         print(try doc.prettyJSON())

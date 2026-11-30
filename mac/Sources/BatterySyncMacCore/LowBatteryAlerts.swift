@@ -40,7 +40,7 @@ public final class LowBatteryAlerts {
         for d in devices where Self.alertsByDefault(d) {
             guard let level = d.level else { continue }
             let key = d.addr ?? d.name
-            let charging = [d.leftCharging, d.rightCharging, d.caseCharging].contains(true)
+            let charging = [d.charging, d.leftCharging, d.rightCharging, d.caseCharging].contains(true)
             let wasArmed = armed[key] ?? true
             let fired = AccessoryLowRule.shouldFire(level: level, charging: charging, threshold: threshold, armed: wasArmed)
             armed[key] = AccessoryLowRule.nextArmed(level: level, charging: charging, threshold: threshold, armed: wasArmed, fired: fired)
