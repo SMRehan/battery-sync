@@ -5,6 +5,7 @@ import com.rehansyed.batterysync.data.Source
 import com.rehansyed.batterysync.shared.BatteryState
 import com.rehansyed.batterysync.shared.ChargeState
 import com.rehansyed.batterysync.shared.DeviceKind
+import com.rehansyed.batterysync.shared.HaFill
 import com.rehansyed.batterysync.shared.HomeAssistant
 import com.rehansyed.batterysync.shared.MacMerge
 import kotlin.math.PI
@@ -76,6 +77,14 @@ object DemoSeed {
          */
         SOURCES,
 
+        /**
+         * Home Assistant as a secondary source: Home Assistant sensors linked to this phone ("Same as this phone": the phone's history
+         * has a two-hour hole that Home Assistant's points fill, with a few that sit next to the phone's own readings and are not drawn)
+         * and to the watch (its own reading is three hours old and Home Assistant supplies the level), plus a standalone doorbell that Home
+         * Assistant checked 6 minutes ago while its value last changed two hours ago.
+         */
+        HA,
+
         /** Removes everything seeded. */
         CLEAR;
 
@@ -84,6 +93,7 @@ object DemoSeed {
                 null, "", "notification" -> NOTIFICATION
                 "full" -> FULL
                 "sources" -> SOURCES
+                "ha" -> HA
                 "clear" -> CLEAR
                 else -> null
             }
@@ -121,6 +131,7 @@ object DemoSeed {
         appVersionName: String = "debug",
     ): Plan {
         val level = (phoneLevel ?: if (chargingPhone) 62 else 54).coerceIn(1, 100)
+        if (scenario == Scenario.HA) return haPlan(level, chargingPhone, nowMs, appVersionCode, appVersionName)
         if (scenario == Scenario.SOURCES) return sourcesPlan(count, level, chargingPhone, nowMs, appVersionCode, appVersionName)
         val full = scenario == Scenario.FULL
         val n = count.coerceIn(1, MAX_COUNT).let { if (full) maxOf(it, 2) else it }
@@ -133,6 +144,48 @@ object DemoSeed {
             speaker(nowMs),
         )
         return Plan(phoneHistory(nowMs, level, chargingPhone), all.take(n))
+    }
+
+    // ---- Home Assistant scenario -------------------------------------------------------------------------------------
+
+    const val HA_PHONE_ENTITY = "sensor.demo_pixel_8_battery_level"
+    const val HA_WATCH_ENTITY = "sensor.demo_pixel_watch_2_battery_level"
+    private const val HA_DOORBELL_ENTITY = "sensor.demo_doorbell_battery"
+
+    private fun haRow(id: String, t: Long, level: Int, state: ChargeState = ChargeState.DISCHARGING) =
+        reading(id, t, level, state).copy(source = Source.HOME_ASSISTANT.name)
+
+    private fun haPlan(level: Int, chargingPhone: Boolean, now: Long, code: Long, name: String): Plan {
+        // The phone's own history with a hole from 4 h to 2 h ago (the phone was off), filled by Home Assistant every 20 minutes. Two Home
+        // Assistant points sit right next to the phone's own readings: stored before the phone's history arrived, and never drawn.
+        val own = phoneHistory(now, level, chargingPhone).filter { it.timestampMs < now - 4 * HOUR || it.timestampMs > now - 2 * HOUR }
+        val before = own.lastOrNull { it.timestampMs < now - 4 * HOUR }?.level ?: (level + 8)
+        val after = own.firstOrNull { it.timestampMs > now - 2 * HOUR }?.level ?: level
+        val fill = sample(listOf(Seg(now - 4 * HOUR + 20 * MIN, now - 2 * HOUR - 20 * MIN, before - 1.0, after + 1.0, false)), 20 * MIN, now - 2 * HOUR - 20 * MIN)
+            .map { haRow(PHONE_ID, it.atMs, it.level) }
+        val doubled = listOf(haRow(PHONE_ID, now - 5 * HOUR + 3 * MIN, before + 4), haRow(PHONE_ID, now - 30 * MIN + 2 * MIN, level))
+        // The watch: its own readings stop 3 h ago (out of Bluetooth range), Home Assistant supplies the level since.
+        val w = watch(now, false, code, name)
+        val watchOwn = w.history.filter { it.timestampMs <= now - 3 * HOUR }
+        val watchFilled = sample(listOf(Seg(now - 3 * HOUR + 30 * MIN, now - 9 * MIN, 66.0, 58.0, false)), 30 * MIN, now - 9 * MIN).map { haRow(WATCH_ID, it.atMs, it.level) }
+        val watchState = w.state.copy(
+            level = 58, chargeState = ChargeState.DISCHARGING, minutesToTarget = null, timestampMs = now - 3 * HOUR, readingAtMs = now - 9 * MIN,
+            valueSources = mapOf("level" to HaFill.SOURCE), haCheckedAtMs = now - 4 * MIN, connected = false,
+        )
+        val bell = haSensor(now, DOORBELL_ID, "Doorbell", 45, 52.0, 2 * HOUR)
+        val doorbell = bell.copy(state = bell.state.copy(haCheckedAtMs = now - 6 * MIN))
+        return Plan(
+            own + fill + doubled,
+            listOf(Device(watchState, Source.WATCH, watchOwn + watchFilled), doorbell),
+            ha = HaSeed(
+                DEMO_HA_URL, now - 4 * MIN,
+                listOf(
+                    HomeAssistant.Selection(HA_PHONE_ENTITY, "Pixel 8", linkedDeviceId = PHONE_ID, backfilled = true),
+                    HomeAssistant.Selection(HA_WATCH_ENTITY, "Pixel Watch 2", linkedDeviceId = WATCH_ID, backfilled = true),
+                    HomeAssistant.Selection(HA_DOORBELL_ENTITY, "Doorbell", backfilled = true),
+                ),
+            ),
+        )
     }
 
     // ---- Sources scenario --------------------------------------------------------------------------------------------
