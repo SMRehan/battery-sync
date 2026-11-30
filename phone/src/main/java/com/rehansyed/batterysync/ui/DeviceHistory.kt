@@ -137,6 +137,7 @@ fun DeviceHistoryCard(deviceId: String, name: String, onFullHistory: () -> Unit)
                 } else null,
                 parts = if (shown.bluetooth) shown.budsPlot?.series?.map { it.part }.orEmpty() else emptyList(),
                 chargingParts = if (shown.bluetooth) shown.budsPlot?.chargingParts.orEmpty() else emptyList(),
+                showFilled = shown.filled.isNotEmpty() && !shown.bluetooth,
             )
         }
         TextButton(onClick = onFullHistory, modifier = Modifier.align(Alignment.End)) { Text("Full history ›") }

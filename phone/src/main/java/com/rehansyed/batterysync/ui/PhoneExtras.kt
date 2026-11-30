@@ -31,6 +31,7 @@ import com.rehansyed.batterysync.shared.FullBatteryMath
 import com.rehansyed.batterysync.shared.ReadingPoint
 import com.rehansyed.batterysync.shared.SessionRow
 import com.rehansyed.batterysync.shared.SessionsLogic
+import com.rehansyed.batterysync.shared.HaFill
 import com.rehansyed.batterysync.shared.Span
 import com.rehansyed.batterysync.ui.theme.BatteryType
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -52,6 +53,8 @@ data class PhoneExtras(
     val startMs: Long = 0,
     val endMs: Long = 1,
     val points: List<ReadingPoint> = emptyList(),
+    /** Stretches of [points] Home Assistant filled while the phone reported nothing (see [HaFill]). */
+    val filled: List<Span> = emptyList(),
     val charging: List<Span> = emptyList(),
     val screenOn: List<Span> = emptyList(),
     val hasScreenData: Boolean = false,
@@ -83,8 +86,11 @@ class PhoneExtrasViewModel(app: Application) : AndroidViewModel(app) {
             dao.observeReadingsSince(BatteryReader.PHONE_ID, weekStart),
             dao.observeSessionsSince(BatteryReader.PHONE_ID, weekStart),
         ) { readings, stored ->
-            val week = SessionsData.readingPoints(readings)
+            val isHa = { r: com.rehansyed.batterysync.data.ReadingEntity -> r.source == com.rehansyed.batterysync.data.Source.HOME_ASSISTANT.name }
+            val drawn = HaFill.visible(readings, { it.timestampMs }, isHa)
+            val week = SessionsData.readingPoints(drawn)
             val start = now - DAY_MS
+            val filled = HaFill.filledSpans(drawn.filter { it.timestampMs >= start }, { it.timestampMs }, isHa)
             val day = week.filter { it.timestampMs >= start }
             val storedRows = stored.groupBy { it.startMs }.map { (_, rows) ->
                 val r = rows.firstOrNull { it.method == "CHARGE_COUNTER" } ?: rows.first()
@@ -93,7 +99,7 @@ class PhoneExtrasViewModel(app: Application) : AndroidViewModel(app) {
             val sessions = SessionsLogic.items(storedRows, week, now, null).count { it.startMs >= weekStart }
             val history = if (week.isEmpty()) 0L else now - week.first().timestampMs
             PhoneExtras(
-                startMs = start, endMs = now, points = day,
+                startMs = start, endMs = now, points = day, filled = filled,
                 charging = DrainMath.spans(day) { it.charging }, screenOn = DrainMath.spans(day) { it.screenOn == true },
                 hasScreenData = day.any { it.screenOn != null },
                 lasts = FullBatteryMath.of(DrainMath.totals(week), history, sessions),
@@ -122,12 +128,13 @@ fun PhoneTodayCard(extras: PhoneExtras, onHistory: () -> Unit) {
             val low = pts.minBy { it.level }
             LevelChart(
                 points = pts, startMs = extras.startMs, endMs = extras.endMs, nowMs = extras.endMs, family = ChartFamily.PHONE,
-                charging = extras.charging, screenOn = extras.screenOn, showScreenStrip = extras.hasScreenData,
+                charging = extras.charging, screenOn = extras.screenOn, showScreenStrip = extras.hasScreenData, filled = extras.filled,
                 ticks = last24Ticks(extras.startMs, extras.endMs),
                 description = "Battery level for this phone, last 24 hours: from ${pts.first().level}% to ${pts.last().level}%, lowest ${low.level}%",
             )
             HistoryLegend(
                 showForecast = false, showScreen = extras.hasScreenData, family = ChartFamily.PHONE, week = false, bluetoothText = null,
+                showFilled = extras.filled.isNotEmpty(),
             )
         }
         TextButton(onClick = onHistory, modifier = Modifier.align(Alignment.End)) { Text("Full history ›") }

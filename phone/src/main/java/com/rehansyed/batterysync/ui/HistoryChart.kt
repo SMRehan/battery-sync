@@ -122,7 +122,7 @@ fun HistoryChart(
         startMs = ui.startMs, endMs = ui.endMs, nowMs = ui.nowMs, family = family, charging = ui.charging,
         screenOn = if (ui.kind == DeviceKind.PHONE) ui.screenOn else emptyList(),
         showScreenStrip = ui.kind == DeviceKind.PHONE && ui.hasScreenData,
-        forecast = ui.forecast, ticks = ticks, dots = bluetooth,
+        forecast = ui.forecast, ticks = ticks, dots = bluetooth, filled = ui.filled,
         chips = ui.range == HistoryRange.DAY,
         holeMs = holeMs ?: if (partsSeries != null) BudsSeries.DEFAULT_HOLE_MS else if (bluetooth) Long.MAX_VALUE else if (ui.range == HistoryRange.DAY) 30 * 60_000L else 3 * 3_600_000L,
         description = historyChartDescription(name, ui), modifier = modifier,
@@ -180,12 +180,13 @@ fun LevelChart(
     chips: Boolean = true,
     holeMs: Long = 30 * 60_000L,
     seriesOverride: List<LevelSeries>? = null,
+    filled: List<Span> = emptyList(),
 ) {
     val measurer = rememberTextMeasurer()
     val colors = LevelChartColors.of(MaterialTheme.colorScheme, family)
     val spec = LevelChartSpec(
         series = seriesOverride ?: listOf(LevelSeries(points)), startMs = startMs, endMs = endMs, charging = charging, ticks = ticks, nowMs = nowMs,
-        screenOn = screenOn, showScreenStrip = showScreenStrip, forecast = forecast, dots = dots, chips = chips, holeMs = holeMs,
+        screenOn = screenOn, showScreenStrip = showScreenStrip, forecast = forecast, dots = dots, chips = chips, holeMs = holeMs, filled = filled,
     )
     Canvas(modifier.fillMaxWidth().height(214.dp).semantics { contentDescription = description }) {
         drawLevelChart(spec, colors, measurer)
@@ -233,10 +234,11 @@ fun DailyBars(days: List<DayTotals>, family: ChartFamily, labels: List<String>, 
 fun HistoryLegend(
     showForecast: Boolean, showScreen: Boolean, modifier: Modifier = Modifier,
     family: ChartFamily = ChartFamily.PHONE, week: Boolean = false, bluetoothText: String? = null,
-    parts: List<BudPart> = emptyList(), chargingParts: List<BudPart> = emptyList(),
+    parts: List<BudPart> = emptyList(), chargingParts: List<BudPart> = emptyList(), showFilled: Boolean = false,
 ) {
     val fc = familyColors(family)
     val tertiary = MaterialTheme.colorScheme.tertiary
+    val gapColor = MaterialTheme.colorScheme.surfaceContainer
     val charge = LocalBatteryColors.current.let { if (family == ChartFamily.PHONE) it.phone else it.accessory }.chargeFill
     FlowRow(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         when {
@@ -278,6 +280,13 @@ fun HistoryLegend(
                     }
                 }
                 Key("Charging") { HatchSwatch(fc) }
+                if (showFilled) Key("Filled by Home Assistant") {
+                    Canvas(Modifier.width(18.dp).height(8.dp)) {
+                        drawLine(fc.line, Offset(0f, size.height / 2), Offset(size.width, size.height / 2), 3.dp.toPx())
+                        var gx = 4.dp.toPx()
+                        while (gx < size.width) { drawLine(gapColor, Offset(gx, size.height / 2), Offset(gx + 3.dp.toPx(), size.height / 2), 3.5.dp.toPx()); gx += 7.dp.toPx() }
+                    }
+                }
                 if (showScreen) Key("Screen on") { Canvas(Modifier.width(18.dp).height(8.dp)) { drawRoundRect(tertiary, size = size, cornerRadius = CornerRadius(2.dp.toPx())) } }
             }
         }

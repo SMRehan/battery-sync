@@ -27,7 +27,10 @@ object DisplayRules {
      * [BatteryState.timestampMs]; other devices also count [BatteryState.readingAtMs] (Fast Pair
      * broadcasts and collector payloads, which need no audio link).
      */
-    fun readingMs(state: BatteryState): Long =
+    fun readingMs(state: BatteryState): Long = maxOf(ownReadingMs(state), state.haCheckedAtMs ?: 0L)
+
+    /** [readingMs] without the time Home Assistant was last read: when the device's own sources last reported. */
+    fun ownReadingMs(state: BatteryState): Long =
         if (state.kind == DeviceKind.PHONE) state.timestampMs else maxOf(state.timestampMs, state.readingAtMs ?: 0L)
 
     fun ageMs(state: BatteryState, nowMs: Long): Long = (nowMs - readingMs(state)).coerceAtLeast(0)

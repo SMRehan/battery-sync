@@ -313,6 +313,13 @@ data class BatteryState(
     val viaMacDesktop: Boolean? = null,
     /** Other paired Macs that also report this device (id to name), besides [viaMacId]: what "also seen by Mac mini" says. */
     val alsoMacs: Map<String, String>? = null,
+    /**
+     * When battery-sync last read this device's value from Home Assistant successfully (a Home Assistant row, or a linked device
+     * whose level Home Assistant supplied, see [HaFill]). Home Assistant's own reading time can be hours old for a sensor that
+     * rarely changes while the sync was a minute ago: freshness counts the later of the two ([DisplayRules.readingMs]).
+     * Null for everything else; older builds ignore the key.
+     */
+    val haCheckedAtMs: Long? = null,
 ) {
     val isCharging: Boolean get() = chargeState == ChargeState.CHARGING || chargeState == ChargeState.FULL
 }

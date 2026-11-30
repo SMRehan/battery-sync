@@ -162,6 +162,7 @@ fun PhoneScreen(
                 }
             }
         }
+        item { HaFillNote(s.deviceId) }
         item { PhoneTodayCard(extras, onHistory) }
         item {
             Row(Modifier.height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

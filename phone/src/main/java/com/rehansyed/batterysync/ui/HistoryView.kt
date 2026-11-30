@@ -127,6 +127,7 @@ fun HistoryContent(appVm: AppViewModel, vm: HistoryViewModel = viewModel()) {
                     bluetoothText = if (ui.bluetooth && ui.range != HistoryRange.WEEK && ui.budsPlot?.hasParts != true) bluetoothLegend(ui) else null,
                     parts = if (ui.bluetooth) ui.budsPlot?.series?.map { it.part }.orEmpty() else emptyList(),
                     chargingParts = if (ui.bluetooth) ui.budsPlot?.chargingParts.orEmpty() else emptyList(),
+                    showFilled = ui.filled.isNotEmpty() && ui.range != HistoryRange.WEEK && !ui.bluetooth,
                 )
             }
         }

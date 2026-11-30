@@ -18,6 +18,9 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -86,6 +89,23 @@ fun DeviceSourceNotes(s: com.rehansyed.batterysync.shared.BatteryState) {
             SourceNote(ReadingSource.MAC, "Also seen by $list.", "The newest reading is shown; each source keeps its own times.")
         }
         com.rehansyed.batterysync.shared.MacMerge.sourceNote(s, com.rehansyed.batterysync.shared.MacMerge.SRC_HOME_ASSISTANT)?.let { SourceNote(ReadingSource.HOME_ASSISTANT, it.first, it.second) }
+        HaFillNote(s.deviceId)
+    }
+}
+
+/**
+ * "Home Assistant fills gaps." under a device page's hero when a Home Assistant battery sensor is linked to the device ("Same as this
+ * phone"): Home Assistant is the secondary source, used when the device itself has not reported for over 15 minutes.
+ */
+@Composable
+fun HaFillNote(deviceId: String) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val config by remember { com.rehansyed.batterysync.ha.HaStore.get(context) }.config.collectAsState()
+    if (config.selections.any { it.linkedDeviceId == deviceId }) {
+        SourceNote(
+            ReadingSource.HOME_ASSISTANT, "Home Assistant fills gaps.",
+            "This device's own reading wins. When it has not reported for over 15 minutes, its level comes from Home Assistant, and history shows those stretches dashed.",
+        )
     }
 }
 
