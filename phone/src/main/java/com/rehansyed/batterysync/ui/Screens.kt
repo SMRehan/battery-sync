@@ -341,7 +341,7 @@ fun LevelChart(vm: AppViewModel, deviceId: String) {
 fun AlertsScreen(vm: AppViewModel, onShowAll: () -> Unit) = AlertsScreenV2(vm, onShowAll)
 
 @Composable
-fun DataSourceScreen(vm: AppViewModel, onHomeAssistant: () -> Unit = {}) {
+fun DataSourceScreen(vm: AppViewModel, onHomeAssistant: () -> Unit = {}, onAddMac: () -> Unit = {}) {
     val context = LocalContext.current
     val store = remember { PrivilegedStore(context) }
     var token by remember { mutableStateOf(store.token) }
@@ -397,6 +397,7 @@ fun DataSourceScreen(vm: AppViewModel, onHomeAssistant: () -> Unit = {}) {
             )
         }
         item { HomeAssistantSourceCard(onHomeAssistant) }
+        item { MacsSourceCard(onAddMac) }
         item {
             SourceCard(R.drawable.ic_bs_watch, "Watch app") {
                 Text(watchLine(devices.firstOrNull { it.kind == com.rehansyed.batterysync.shared.DeviceKind.WATCH }, now),

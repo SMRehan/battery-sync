@@ -6,9 +6,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -23,6 +22,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.rehansyed.batterysync.R
 import com.rehansyed.batterysync.mac.BleMacTransport
 import com.rehansyed.batterysync.mac.MacLinkFailure
 import com.rehansyed.batterysync.mac.MacSync
@@ -30,9 +30,12 @@ import com.rehansyed.batterysync.shared.MacSettingsText
 import com.rehansyed.batterysync.ui.theme.BatteryType
 import kotlinx.coroutines.delay
 
-/** Settings › Mac: "Add Mac" while none is paired; the Mac's name, last sync and Forget once it is. */
+/** The card title on the Data source screen. */
+internal const val MACS_CARD_TITLE = "Macs"
+
+/** Data source › Macs: "Add Mac" while none is paired; each paired Mac's name, last sync and Forget, then "Add another Mac". */
 @Composable
-internal fun MacSettingsGroup(onAddMac: () -> Unit) {
+internal fun MacsSourceCard(onAddMac: () -> Unit) {
     val context = LocalContext.current
     val sync = remember { MacSync.get(context) }
     val status by sync.status.collectAsState()
@@ -44,17 +47,16 @@ internal fun MacSettingsGroup(onAddMac: () -> Unit) {
         sync.refresh()
     }
 
-    GroupLabel(MacSettingsText.TITLE)
-    SettingsGroup {
+    SourceCard(R.drawable.ic_bs_laptop, MACS_CARD_TITLE) {
+        Text(MacSettingsText.ADD_SUB, style = BatteryType.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (!status.paired) {
-            ValueRule(MacSettingsText.TITLE, MacSettingsText.ADD_SUB, MacSettingsText.line(null, 0, now), onAddMac)
+            FilledTonalButton(onClick = onAddMac) { Text(MacSettingsText.ADD) }
         } else {
             // One block per paired Mac: its name and last sync, why the last try failed, and Add again / Forget for that Mac.
             status.macs.forEach { mac ->
                 val problem = mac.failure?.takeIf { it.terminal }
-                Column(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 8.dp)) {
-                    Text(MacSettingsText.TITLE, style = BatteryType.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
-                    Text(MacSettingsText.line(mac.name, mac.lastSyncMs, now), style = BatteryType.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Column(Modifier.fillMaxWidth()) {
+                    Text(MacSettingsText.line(mac.name, mac.lastSyncMs, now), style = BatteryType.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
                     if (problem != null) Text(problem.message, style = BatteryType.bodyMedium, color = MaterialTheme.colorScheme.error)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (problem == MacLinkFailure.AUTH_REJECTED) TextButton(onClick = onAddMac) { Text("Add again") }
@@ -63,7 +65,7 @@ internal fun MacSettingsGroup(onAddMac: () -> Unit) {
                     }
                 }
             }
-            ValueRule(MacSettingsText.ADD, "Show another Mac's battery and its devices too.", null, onAddMac)
+            FilledTonalButton(onClick = onAddMac) { Text("Add another Mac") }
         }
     }
     confirmForget?.let { mac ->
