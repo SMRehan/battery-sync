@@ -160,8 +160,7 @@ class NotificationTextTest {
         assertEquals(6, full.maxSlots)
         assertEquals(StatsFacts.FOUR, full.stats)
         assertEquals(full, NotifLayout.forFontScale(0.85f))
-        assertEquals(full, NotifLayout.forFontScale(1.02f))
-        // The strip is the tall one (51 dp) under 1.15. Between about 1.02 and 1.15 three two-line rows no longer fit 256dp with it,
+        // The strip is the tall one (45 dp) under 1.15. Between about 1.01 and 1.15 three two-line rows no longer fit 248dp with it,
         // so the stat line drops early, before the strip shrinks.
         val between = NotifLayout.forFontScale(1.14f)
         assertTrue(!between.cellStat && between.strip && between.tallStrip && between.stats == StatsFacts.FOUR && between.textLines == 2)

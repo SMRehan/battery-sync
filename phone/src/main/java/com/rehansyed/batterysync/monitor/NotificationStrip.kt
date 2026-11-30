@@ -36,10 +36,10 @@ import com.rehansyed.batterysync.ui.theme.isNightMode
 object NotificationStrip {
     const val WIDTH_DP = 340f
     /**
-     * 51dp under 1.15 text: a plot of about 24dp (51 - 4 above - 23 for the two strips), the most the expanded view's 256dp budget
+     * 45dp under 1.15 text: a plot of about 18dp (45 - 4 above - 23 for the two strips), the most the expanded view's 256dp budget
      * holds with three rows of two-line device cells (NotifBudget.STRIP_DP).
      */
-    const val HEIGHT_DP = 51f
+    const val HEIGHT_DP = 45f
 
     /** 40dp from 1.15 text on (a plot of about 13dp): the strip must not grow while the text does (NotifBudget.STRIP_COMPACT_DP). */
     const val COMPACT_HEIGHT_DP = 40f
@@ -56,7 +56,7 @@ object NotificationStrip {
         // Room under the plot for the strips: offset 4 + 5 + (gap 4 + 5) + 1.
         bottomDp = if (screenStrip) 23f else 14f,
         axisSp = 9f, stripSp = 9f, stripDp = 5f, stripGapDp = 4f, stripOffsetDp = 4f,
-        // The plot is ~24 dp tall (51 dp strip; ~13 dp in the 40 dp compact strip): three y labels (100 / 50 / 0) would crowd it, the grid lines carry the scale.
+        // The plot is ~18 dp tall (45 dp strip; ~13 dp in the 40 dp compact strip): three y labels (100 / 50 / 0) would crowd it, the grid lines carry the scale.
         gridLabels = false, xTicks = false, valueLabels = false,
         // Screen-on is shown only in the "Screen" strip under the plot, never as a band inside the plot.
         plotScreenBand = false,

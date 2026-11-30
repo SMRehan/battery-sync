@@ -286,23 +286,23 @@ object NotificationCells {
  * assumed; Android 14's non-linear scaling of larger text only makes it smaller. Line heights are the
  * boards' unitless multipliers (14sp 1.43, 13sp 1.38, 12sp 1.34, 17sp and 11sp 1.3).
  *
- * The strip is [STRIP_DP] (51, a plot of about 24 dp: 51 minus 4 above and 23 for the two strips) under 1.15 text and
+ * The strip is [STRIP_DP] (45, a plot of about 18 dp: 45 minus 4 above and 23 for the two strips) under 1.15 text and
  * [STRIP_COMPACT_DP] (40, a plot of about 13 dp) from 1.15 on. At 100% with three rows of two-line cells (padding 3 above and
  * below the text, so a cell is 40 dp): head 52 + strip 51 + marks (2 + 16.1) + cells (6 above the first row + 3 rows x 40.0 +
- * 2 gaps x 3) = 52 + 51 + 18.1 + 132 = 253.1 dp. With the old 4 dp cell padding it would be 259 dp, so the padding gave the
+ * 2 gaps x 3) = 52 + 45 + 18.1 + 132 = 247.1 dp. With the old 4 dp cell padding it would be 259 dp, so the padding gave the
  * 11 dp the taller strip needed. At 130% the cells are one line and the strip is 40: 59.4 + 40 + 22.9 + 6 + 3 x 31.3 + 6 = 228 dp.
  * At 200% there is no strip: 84.8 + 6 + 3 x 43.9 + 6 = 228 dp. Between 1.02 and 1.15 the stat line drops first and the strip keeps
- * its 51 dp.
+ * its 45 dp.
  */
 object NotifBudget {
-    /** What the expanded view must stay inside, dp. */
-    const val LIMIT_DP = 256.0
+    /** What the expanded view must stay inside, dp. Measured on an Android 15 emulator: the system shows 248 dp of the custom view (a third cell row measured 256 dp content as clipped by about 6 dp), so the limit is 248, not 256. */
+    const val LIMIT_DP = 248.0
 
     /** The head row's minimum height, dp. */
     const val HEAD_MIN_DP = 52.0
 
-    /** The strip's height under 1.15 text ([NotificationStrip.HEIGHT_DP] in the phone module), dp: a plot of about 24 dp. */
-    const val STRIP_DP = 51.0
+    /** The strip's height under 1.15 text ([NotificationStrip.HEIGHT_DP] in the phone module), dp: a plot of about 18 dp. */
+    const val STRIP_DP = 45.0
 
     /** The strip's height from 1.15 text on ([NotificationStrip.COMPACT_HEIGHT_DP]), dp: a plot of about 13 dp. */
     const val STRIP_COMPACT_DP = 40.0

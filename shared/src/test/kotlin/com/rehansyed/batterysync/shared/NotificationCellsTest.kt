@@ -336,7 +336,7 @@ class NotificationCellsTest {
 
     private val scales = listOf(0.85f, 1.0f, 1.05f, 1.07f, 1.1f, 1.14f, 1.15f, 1.3f, 1.5f, 1.55f, 1.6f, 1.69f, 1.7f, 2.0f)
 
-    @Test fun everyFontScaleAndCellCountStaysInside256dp() {
+    @Test fun everyFontScaleAndCellCountStaysInside248dp() {
         for (scale in scales) for (slots in 0..8) {
             val h = NotifBudget.expandedDp(scale, slots)
             assertTrue("scale $scale, $slots slots: $h dp", h <= NotifBudget.LIMIT_DP)
@@ -344,9 +344,9 @@ class NotificationCellsTest {
     }
 
     @Test fun theBudgetAtOneHundredPercentMatchesTheBoard() {
-        // head 52 + strip 51 + marks 18.1 + cells 6 + 3 x 40 + 2 x 3 = 253.1 (the board measured 249 with a 40 dp strip and 42 dp cells).
+        // head 52 + strip 45 + marks 18.1 + cells 6 + 3 x 40 + 2 x 3 = 247.1 (the board measured 249 with a 40 dp strip and 42 dp cells).
         val h = NotifBudget.expandedDp(1.0f, 6)
-        assertEquals(253.1, h, 0.5)
+        assertEquals(247.1, h, 0.5)
         assertTrue(h <= NotifBudget.LIMIT_DP)
         assertEquals(h, NotifBudget.expandedDp(1.0f, 3), 0.001)
         assertEquals(52.0, NotifBudget.headDp(1.0f), 0.001)
@@ -356,13 +356,13 @@ class NotificationCellsTest {
     }
 
     @Test fun theStripIsTallUnder115AndFortyDpFromThere() {
-        // The plot is 24 dp (a 51 dp strip less 4 above and 23 for the two strips): nearly twice the old 13 dp.
-        assertEquals(51.0, NotifBudget.STRIP_DP, 0.0)
+        // The plot is 18 dp (a 45 dp strip less 4 above and 23 for the two strips): nearly twice the old 13 dp.
+        assertEquals(45.0, NotifBudget.STRIP_DP, 0.0)
         assertEquals(40.0, NotifBudget.STRIP_COMPACT_DP, 0.0)
         for (scale in listOf(0.85f, 1.0f, 1.05f, 1.1f, 1.14f)) {
-            assertEquals("scale $scale", 51.0, NotifBudget.stripDp(scale), 0.0)
+            assertEquals("scale $scale", 45.0, NotifBudget.stripDp(scale), 0.0)
             assertTrue(NotifLayout.forFontScale(scale).tallStrip)
-            assertEquals(51.0, NotifLayout.forFontScale(scale).stripDp, 0.0)
+            assertEquals(45.0, NotifLayout.forFontScale(scale).stripDp, 0.0)
         }
         // From 1.15 on the strip must not grow while the text does.
         for (scale in listOf(1.15f, 1.3f, 1.5f, 1.69f)) {
@@ -370,8 +370,8 @@ class NotificationCellsTest {
             assertFalse(NotifLayout.forFontScale(scale).tallStrip)
             assertEquals(40.0, NotifLayout.forFontScale(scale).stripDp, 0.0)
         }
-        // The stat line drops before the strip shrinks: past about 1.02 three rows of two-line cells no longer fit with 51 dp, so the
-        // cells go one line and the strip stays 51 dp.
+        // The stat line drops before the strip shrinks: past about 1.01 three rows of two-line cells no longer fit 248 dp with 45 dp, so the
+        // cells go one line and the strip stays 45 dp.
         assertTrue(NotifLayout.forFontScale(1.0f).cellStat)
         for (scale in listOf(1.05f, 1.1f, 1.14f)) {
             val l = NotifLayout.forFontScale(scale)
@@ -381,7 +381,7 @@ class NotificationCellsTest {
     }
 
     @Test fun worstCaseThreeRowsOfTwoLineCellsFitsAtEveryScaleUnder115() {
-        for (scale in listOf(0.85f, 0.9f, 1.0f, 1.02f)) {
+        for (scale in listOf(0.85f, 0.9f, 1.0f)) {
             val l = NotifLayout.forFontScale(scale)
             assertTrue("scale $scale", l.cellStat && l.tallStrip)
             val h = NotifBudget.headDp(scale) + l.stripDp + NotifBudget.marksDp(scale) + NotifBudget.cellsDp(scale, stat = true, rows = 3)
