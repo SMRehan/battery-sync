@@ -42,6 +42,15 @@
                 android:textSize="11sp" />
 
             <ImageView
+                android:id="@+id/wm_label_img"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:adjustViewBounds="true"
+                android:importantForAccessibility="no"
+                android:scaleType="fitCenter"
+                android:visibility="gone" />
+
+            <ImageView
                 android:id="@+id/wm_bolt"
                 android:layout_width="11dp"
                 android:layout_height="11dp"
@@ -59,5 +68,14 @@
             android:includeFontPadding="false"
             android:maxLines="1"
             android:textSize="13sp" />
+
+        <ImageView
+            android:id="@+id/wm_pct_img"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:adjustViewBounds="true"
+            android:importantForAccessibility="no"
+            android:scaleType="fitCenter"
+            android:visibility="gone" />
     </LinearLayout>
 </FrameLayout>
