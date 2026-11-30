@@ -5,8 +5,8 @@ import com.rehansyed.batterysync.shared.BatteryState
 import com.rehansyed.batterysync.shared.DeviceKind
 import com.rehansyed.batterysync.shared.DisplayRules
 import com.rehansyed.batterysync.wear.WearState
-import com.rehansyed.batterysync.wear.complication.stateColor
-import com.rehansyed.batterysync.wear.complication.stateIconRes
+import com.rehansyed.batterysync.wear.complication.tileColor
+import com.rehansyed.batterysync.wear.complication.tileIconRes
 import com.rehansyed.batterysync.wear.complication.withReach
 import java.time.Instant
 import java.time.ZoneId
@@ -53,7 +53,7 @@ internal data class TileSnapshot(
             append(com.rehansyed.batterysync.shared.ChargeDisplay.spoken(com.rehansyed.batterysync.shared.ChargeDisplay.of(s, now)))
             if (DisplayRules.isStale(s, now)) append(", not connected, ${DisplayRules.shortAge(DisplayRules.ageMs(s, now))} ago")
         }
-        return TileCell(s.level, stateColor(s, now), stateIconRes(s, now), label, desc)
+        return TileCell(s.level, tileColor(s, now), tileIconRes(s, now), label, desc)
     }
 
     companion object {

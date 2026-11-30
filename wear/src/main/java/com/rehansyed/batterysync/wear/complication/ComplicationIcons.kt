@@ -2,6 +2,8 @@ package com.rehansyed.batterysync.wear.complication
 
 import androidx.annotation.DrawableRes
 import com.rehansyed.batterysync.shared.ChargeDisplay
+import com.rehansyed.batterysync.shared.ComplicationLook
+import com.rehansyed.batterysync.shared.GlyphStyle
 import com.rehansyed.batterysync.shared.DeviceKind
 import com.rehansyed.batterysync.shared.IconVariant
 import com.rehansyed.batterysync.shared.IconVariants
@@ -17,6 +19,25 @@ import com.rehansyed.batterysync.wear.R
  * design boards' art replaces them.
  */
 object ComplicationIcons {
+    /**
+     * The complication icon for a [kind] in a [look] drawn in [style]: the plain icon when nothing is notable, the outline with a
+     * large "!" for low and critical, and for charging / full-on-charger a solid silhouette with the bolt / plug cut out (style A)
+     * or the outline with the bolt / plug beside it (style B). Never a bare bolt: every look carries its device.
+     */
+    @DrawableRes
+    fun glyph(kind: DeviceKind, look: ComplicationLook.State, style: GlyphStyle): Int {
+        val k = kind.name
+        return when (look) {
+            ComplicationLook.State.NORMAL -> ComplicationGlyphs.plain.getValue(k)
+            ComplicationLook.State.LOW -> ComplicationGlyphs.outline.getValue("${k}_low")
+            ComplicationLook.State.CRITICAL -> ComplicationGlyphs.outline.getValue("${k}_crit")
+            ComplicationLook.State.CHARGING ->
+                if (style == GlyphStyle.INSIDE) ComplicationGlyphs.silhouette.getValue("${ComplicationLook.iconKey(kind)}_chg_a") else ComplicationGlyphs.outline.getValue("${k}_chg_b")
+            ComplicationLook.State.FULL ->
+                if (style == GlyphStyle.INSIDE) ComplicationGlyphs.silhouette.getValue("${ComplicationLook.iconKey(kind)}_full_a") else ComplicationGlyphs.outline.getValue("${k}_full_b")
+        }
+    }
+
     /**
      * Icon for a [kind] in [display] state. [low] is only used when not charging: charging and full-on-charger win
      * over low (a charging device is not low).

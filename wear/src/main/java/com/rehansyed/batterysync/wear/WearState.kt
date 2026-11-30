@@ -38,6 +38,7 @@ object WearState {
     private const val KEY_LAST_SENT_MS = "last_sent_ms"
     private const val KEY_CUR_MULT = "current_multiplier"
     private const val KEY_CUR_INVERT = "current_invert"
+    private const val KEY_DEBUG_REACH = "debug_reach"
 
     private fun prefs(c: Context) = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
@@ -54,11 +55,19 @@ object WearState {
         prefs(c).getString(KEY_DEVICES, null)?.let { Protocol.decodeDevices(Base64.decode(it, Base64.NO_WRAP)) }.orEmpty()
 
     /** Whether the phone app is reachable right now (bounded wait so complications never hang). */
-    suspend fun phoneReachable(c: Context): Boolean = withTimeoutOrNull(1_500) {
+    suspend fun phoneReachable(c: Context): Boolean = debugReach(c) ?: withTimeoutOrNull(1_500) {
         Wearable.getCapabilityClient(c)
             .getCapability(Protocol.CAPABILITY_PHONE, CapabilityClient.FILTER_REACHABLE).await()
             .nodes.isNotEmpty()
     } ?: false
+
+    /** Debug builds only: the reach a test seeded (`SeedReceiver`), so complications can be checked on an emulator with no phone. */
+    private fun debugReach(c: Context): Boolean? =
+        if (BuildConfig.DEBUG && prefs(c).contains(KEY_DEBUG_REACH)) prefs(c).getBoolean(KEY_DEBUG_REACH, false) else null
+
+    internal fun setDebugReach(c: Context, reachable: Boolean?) {
+        prefs(c).edit().apply { if (reachable == null) remove(KEY_DEBUG_REACH) else putBoolean(KEY_DEBUG_REACH, reachable) }.apply()
+    }
 
     /** The watch's own battery from the sticky intent. */
     fun watchState(c: Context): BatteryState? {
