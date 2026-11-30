@@ -1,6 +1,6 @@
 # Mac-to-Mac link: design spec (draft 2 for v0.1.9)
 
-Status: draft 2, awaiting Rehan's approval. Draft 1 was reviewed by a fresh design reviewer (2 blockers, 5 major, 4 minor); every finding is resolved below (section 13). Builds on `docs/mac-companion.md` (pairing in section 3, frames in 4, the phone's snapshot and relay in 4c, dedupe in 5). Decision (Rehan, 30 Nov): **local network first, Tailscale as the fallback, Bluetooth as the last fallback.**
+Status: approved by Rehan (30 Nov), draft 2. Draft 1 was reviewed by a fresh design reviewer (2 blockers, 5 major, 4 minor); every finding is resolved below (section 13). Builds on `docs/mac-companion.md` (pairing in section 3, frames in 4, the phone's snapshot and relay in 4c, dedupe in 5). Decision (Rehan, 30 Nov): **local network first, Tailscale as the fallback, Bluetooth as the last fallback.**
 
 ## 1. Goal
 
