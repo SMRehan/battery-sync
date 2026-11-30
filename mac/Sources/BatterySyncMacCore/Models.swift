@@ -58,14 +58,21 @@ public struct BtDevice: Codable, Equatable, Sendable {
     public var leftCharging: Bool?
     public var rightCharging: Bool?
     public var caseCharging: Bool?
+    /// Whole-device charging, only when the source says so (macOS accessory list: Is Charging or "AC Power"); nil = unknown.
+    public var charging: Bool?
     public var readingAtMs: Int64
     public var src: String
     /// Profiler's `device_minorType` (Keyboard, Mouse, ...); popover only, not exported.
     public var minorType: String?
+    /// USB/Bluetooth vendor and product IDs when a source knows them; used to match the same device across sources, not exported.
+    public var vendorId: Int?
+    public var productId: Int?
 
     public init(addr: String? = nil, name: String, kind: DeviceKind = .other, level: Int? = nil, left: Int? = nil,
                 right: Int? = nil, caseLevel: Int? = nil, leftCharging: Bool? = nil, rightCharging: Bool? = nil,
-                caseCharging: Bool? = nil, readingAtMs: Int64, src: String, minorType: String? = nil) {
+                caseCharging: Bool? = nil, readingAtMs: Int64, src: String, minorType: String? = nil,
+                charging: Bool? = nil, vendorId: Int? = nil, productId: Int? = nil) {
+        self.charging = charging; self.vendorId = vendorId; self.productId = productId
         self.addr = addr; self.name = name; self.kind = kind; self.level = level; self.left = left
         self.right = right; self.caseLevel = caseLevel; self.leftCharging = leftCharging
         self.rightCharging = rightCharging; self.caseCharging = caseCharging
@@ -78,9 +85,9 @@ public struct BtDevice: Codable, Equatable, Sendable {
     enum CodingKeys: String, CodingKey {
         case addr, name, kind, level, left, right
         case caseLevel = "case"
-        case leftCharging, rightCharging, caseCharging, readingAtMs, src
+        case leftCharging, rightCharging, caseCharging, charging, readingAtMs, src
     }
-    // minorType is deliberately not coded.
+    // minorType, vendorId and productId are deliberately not coded.
 }
 
 public struct MacIdentity: Equatable, Sendable {

@@ -348,7 +348,7 @@ public struct HidDeviceReader: BatteryDeviceReader {
 }
 
 public enum DeviceReaders {
-    public static let standard: [BatteryDeviceReader] = [ProfilerDeviceReader(), HidDeviceReader()]
+    public static let standard: [BatteryDeviceReader] = [ProfilerDeviceReader(), HidDeviceReader(), AccessoryDeviceReader()]
 
     public static func readAll(_ readers: [BatteryDeviceReader] = standard) -> [BtDevice] {
         DeviceMerger.merge(readers.map { $0.read() })

@@ -70,6 +70,8 @@ public enum StatusText {
             parts.append(p.joined(separator: " · "))
         } else if let c = charge(d.state, level: dev.level), d.state != "DISCHARGING" || dev.kind == .laptop {
             parts.append(c)
+        } else if dev.charging == true {
+            parts.append("Charging")
         }
         if let src = d.phoneSource {
             if src != "mac" || d.device.kind != .laptop { parts.append(sourceName(src, via: d.via)) }
