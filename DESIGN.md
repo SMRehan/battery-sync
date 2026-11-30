@@ -171,6 +171,11 @@ Built with RemoteViews (clip-drawable fill, responsive `RemoteViews(Map<SizeF, R
 
 Tap a pill: opens that device in the app. Disconnected pills keep their last level, use the stale family and show the link-break glyph. On widgets the status glyph (bolt, low, not connected) is a 15dp badge on the device icon, so the pill keeps both identity and state at 110dp. The phone is always the first pill (Pixel drops it when accessories fill every slot; see `design/review.md`).
 
+Since v0.1.10:
+- **Text is Archivo, like the app.** A launcher draws a widget in its own process and ignores `@font/` resources, so every text run (%, names, lines, current) is drawn as an Archivo bitmap (the app's `wght`/`wdth` per style: % 600/104, names 600/100, lines 400/100, current 600/100, tabular figures) and tinted with the family's content colour. The widget keeps one content description.
+- **The data path is a 16dp chip**: a disc in the family's content colour with the 10dp glyph in its track colour, in the top-end corner of the 4x1, 2x1 and 2x2 cells and in the top row of the squares and the hero tile. The phone the widget runs on has none. The 4x2 and 2x3 cards keep the plain glyph leading their second line.
+- **Charging line**: on the 4x1 and 2x1, while the phone or the watch charges with a real current, a 10sp line under the % gives it ("+1.2 A", "+410 mA", or "+4.6 W" with the W setting; no sign at five slots). Other devices get no line, never a %/h estimate.
+
 ## Watch
 
 ### Complications (drawn by the watch face)

@@ -68,24 +68,54 @@
                 </FrameLayout>
             </FrameLayout>
 
-            <TextView
-                android:id="@+id/wp_name"
+            <FrameLayout
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_marginStart="6dp"
-                android:layout_weight="1"
-                android:ellipsize="end"
-                android:fontFamily="@font/widget_archivo_semibold"
-                android:maxLines="1"
-                android:textSize="14sp" />
+                android:layout_weight="1">
 
-            <ImageView
-                android:id="@+id/wp_source"
-                android:layout_width="11dp"
-                android:layout_height="11dp"
-                android:layout_marginEnd="3dp"
-                android:importantForAccessibility="no"
-                android:visibility="gone" />
+                <TextView
+                    android:id="@+id/wp_name"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:fontFamily="@font/widget_archivo_semibold"
+                    android:maxLines="1"
+                    android:textSize="14sp" />
+
+                <ImageView
+                    android:id="@+id/wp_name_img"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="start|center_vertical"
+                    android:adjustViewBounds="true"
+                    android:importantForAccessibility="no"
+                    android:scaleType="fitCenter"
+                    android:visibility="gone" />
+            </FrameLayout>
+
+            <FrameLayout
+                android:id="@+id/wp_chip"
+                android:layout_width="16dp"
+                android:layout_height="16dp"
+                android:layout_gravity="center_vertical"
+                android:layout_marginStart="4dp"
+                android:visibility="gone">
+
+                <ImageView
+                    android:id="@+id/wp_chip_bg"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:importantForAccessibility="no"
+                    android:src="@drawable/widget_badge_circle" />
+
+                <ImageView
+                    android:id="@+id/wp_corner"
+                    android:layout_width="10dp"
+                    android:layout_height="10dp"
+                    android:layout_gravity="center"
+                    android:importantForAccessibility="no" />
+            </FrameLayout>
 
             <LinearLayout
                 android:id="@+id/wp_current"
@@ -113,6 +143,16 @@
                     android:includeFontPadding="false"
                     android:maxLines="1"
                     android:textSize="12sp" />
+
+                <ImageView
+                    android:id="@+id/wp_cur_text_img"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="2dp"
+                    android:adjustViewBounds="true"
+                    android:importantForAccessibility="no"
+                    android:scaleType="fitCenter"
+                    android:visibility="gone" />
             </LinearLayout>
         </LinearLayout>
 
@@ -130,6 +170,15 @@
             android:maxLines="1"
             android:textSize="36sp" />
 
+        <ImageView
+            android:id="@+id/wp_pct_img"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:adjustViewBounds="true"
+            android:importantForAccessibility="no"
+            android:scaleType="fitCenter"
+            android:visibility="gone" />
+
         <TextView
             android:id="@+id/wp_line"
             android:layout_width="match_parent"
@@ -139,5 +188,15 @@
             android:fontFamily="@font/widget_archivo_regular"
             android:maxLines="1"
             android:textSize="13sp" />
+
+        <ImageView
+            android:id="@+id/wp_line_img"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:adjustViewBounds="true"
+            android:importantForAccessibility="no"
+            android:scaleType="fitCenter"
+            android:visibility="gone" />
     </LinearLayout>
 </FrameLayout>
