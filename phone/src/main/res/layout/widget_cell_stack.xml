@@ -22,27 +22,27 @@
         android:gravity="center_vertical"
         android:importantForAccessibility="noHideDescendants"
         android:orientation="horizontal"
-        android:paddingStart="9dp"
-        android:paddingEnd="6dp">
+        android:paddingStart="7dp"
+        android:paddingEnd="4dp">
 
         <FrameLayout
             android:id="@+id/wp_icon_frame"
-            android:layout_width="22dp"
-            android:layout_height="22dp"
+            android:layout_width="19dp"
+            android:layout_height="19dp"
             android:layout_marginEnd="2dp">
 
             <ImageView
                 android:id="@+id/wp_icon"
-                android:layout_width="20dp"
-                android:layout_height="20dp"
+                android:layout_width="19dp"
+                android:layout_height="19dp"
                 android:layout_gravity="center"
                 android:importantForAccessibility="no"
                 android:scaleType="fitCenter" />
 
             <FrameLayout
                 android:id="@+id/wp_badge"
-                android:layout_width="15dp"
-                android:layout_height="15dp"
+                android:layout_width="12dp"
+                android:layout_height="12dp"
                 android:layout_gravity="bottom|end"
                 android:visibility="gone">
 
@@ -55,8 +55,8 @@
 
                 <ImageView
                     android:id="@+id/wp_badge_glyph"
-                    android:layout_width="11dp"
-                    android:layout_height="11dp"
+                    android:layout_width="9dp"
+                    android:layout_height="9dp"
                     android:layout_gravity="center"
                     android:importantForAccessibility="no" />
             </FrameLayout>
@@ -72,6 +72,10 @@
             android:gravity="end"
             android:includeFontPadding="false"
             android:maxLines="1"
+            android:autoSizeTextType="uniform"
+            android:autoSizeMinTextSize="10sp"
+            android:autoSizeMaxTextSize="16sp"
+            android:autoSizeStepGranularity="1sp"
             android:textSize="16sp" />
     </LinearLayout>
 

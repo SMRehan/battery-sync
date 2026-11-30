@@ -88,14 +88,10 @@ internal object WidgetRenderer {
 
     /** 4x1: responsive on Android 12+ (a slot per 60dp of width, up to five), by the reported width before. */
     private fun rowWidget(ctx: Context, b: Binder, plan: (Int) -> WidgetPlan, widthDp: Int?, force: Int?): RemoteViews {
-        fun build(n: Int, width: Int? = null): RemoteViews {
-            b.rowSlots = n
-            b.rowWidthDp = width ?: widthDp
-            return plan(n).let { if (it.isEmpty) empty(ctx) else flow(ctx, b, it) }
-        }
+        fun build(n: Int): RemoteViews = plan(n).let { if (it.isEmpty) empty(ctx) else flow(ctx, b, it) }
         if (force != null) return build(force)
         if (Build.VERSION.SDK_INT >= 31) {
-            val sizes = (1..WidgetSlots.MAX_ROW_SLOTS).associate { n -> SizeF(WidgetSlots.rowWidthDp(n).toFloat(), 40f) to build(n, WidgetSlots.rowWidthDp(n)) }
+            val sizes = (1..WidgetSlots.MAX_ROW_SLOTS).associate { n -> SizeF(WidgetSlots.rowWidthDp(n).toFloat(), 40f) to build(n) }
             return RemoteViews(sizes)
         }
         return build(WidgetSlots.rowSlotsFor(widthDp ?: WidgetSlots.rowWidthDp(WidgetSlots.MAX_ROW_SLOTS)))
@@ -156,14 +152,6 @@ internal object WidgetRenderer {
     /** From this font scale the alias on a card, or the icon on a stacked card, drops so the percentage keeps its room. */
     private const val ICON_DROP_FONT_SCALE = WidgetCurrentRule.LABELS_DROP_FONT_SCALE
 
-    /** The 4x1 / 2x1 cell: its horizontal padding (9dp start, 6dp end), the icon frame with its gap, and the percentage's normal size. */
-    private const val STACK_PADDING_DP = 15f
-    private const val STACK_ICON_DP = 24f
-    private const val STACK_PCT_SP = 16f
-
-    /** The 2x1's width when the provider did not report one, dp. */
-    private const val SMALL_DEFAULT_WIDTH_DP = 110
-
     /** A 2x2 card is about this wide at 2 columns; the alias is drawn only when a card is at least this wide. */
     private const val ALIAS_MIN_CARD_DP = 120
 
@@ -175,9 +163,6 @@ internal object WidgetRenderer {
         private val bigText = fontScale >= ICON_DROP_FONT_SCALE
         private val currentFits = WidgetCurrentRule.shows(kind.sizeClass, fontScale)
 
-        /** How many slots the 4x1 row is being drawn at (set by [rowWidget] before each build); sizes the percentage on its cells. */
-        var rowSlots: Int = WidgetSlots.MAX_ROW_SLOTS
-        var rowWidthDp: Int? = null
 
         /** The phone's current when this widget draws one: its size has room, the text is not too large, and the reading is live. */
         fun currentFor(row: WidgetRow) = if (currentFits) WidgetCurrent.of(row, units) else null
@@ -253,30 +238,18 @@ internal object WidgetRenderer {
         }
 
         /**
-         * Icon at the start, percentage at the end, no name (4x1 row, 2x1 small). The percentage is 16sp and shrinks ([WidgetPercentFit]) before
-         * the icon goes, so "100%" never loses its "%"; the glyph goes first of all, and at the largest text size the icon too.
+         * Icon at the start, percentage at the end, no name (4x1 row, 2x1 small). The percentage is auto-sized by the layout (16sp down to
+         * 10sp, whatever the cell's real width allows), so "100%" never loses its "%". The icon and the glyph stay at normal text size;
+         * from [ICON_DROP_FONT_SCALE] the glyph goes first and then the icon, the percentage taking the room.
          */
         fun stack(row: WidgetRow): RemoteViews {
             val rv = RemoteViews(ctx.packageName, R.layout.widget_cell_stack)
             bindCommon(rv, row)
             rv.setTextViewText(R.id.wp_pct, "${row.level}%")
             palette.set(rv, R.id.wp_pct, "setTextColor", palette.roles(row.family).content)
-            val cell = stackCellDp()
-            val room = cell - STACK_PADDING_DP - STACK_ICON_DP
-            val fit = if (bigText) {
-                WidgetPercentFit.Fit(WidgetPercentFit.fit(row.level, cell - STACK_PADDING_DP, 0f, fontScale, STACK_PCT_SP).sizeSp, dropIcon = true)
-            } else WidgetPercentFit.fit(row.level, room, STACK_ICON_DP, fontScale, STACK_PCT_SP)
-            if (fit.sizeSp != STACK_PCT_SP) rv.setTextViewTextSize(R.id.wp_pct, TypedValue.COMPLEX_UNIT_SP, fit.sizeSp)
-            if (fit.dropIcon) rv.setViewVisibility(R.id.wp_icon_frame, View.GONE)
-            cornerGlyph(rv, row, if (bigText) -1f else room, STACK_PCT_SP)
+            if (bigText) rv.setViewVisibility(R.id.wp_icon_frame, View.GONE)
+            cornerGlyph(rv, row, if (bigText) -1f else null)
             return rv
-        }
-
-        /** The width of one 4x1 / 2x1 cell, dp: the widget less its 12dp padding, shared by its slots, less each slot's 4dp of margin. */
-        private fun stackCellDp(): Float {
-            val slots = if (kind == WidgetKind.ROW) rowSlots else 2
-            val width = if (kind == WidgetKind.ROW) rowWidthDp ?: WidgetSlots.rowWidthDp(rowSlots) else widthDp ?: SMALL_DEFAULT_WIDTH_DP
-            return (width - 12f) / slots - 4f
         }
 
         /** The phone on the 2x2: icon and percentage on top, the current underneath. */
