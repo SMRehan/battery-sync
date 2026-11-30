@@ -67,6 +67,19 @@ object WidgetSourceFit {
     /** The gap between the glyph and the text, dp. */
     const val GAP_DP = 3f
 
+    /**
+     * The corner chip (v0.1.10): a 16dp filled circle in the family's content colour with the glyph in the track colour, so the
+     * data path stays visible over the fill. Every size that draws the glyph in a corner or a tile's top row draws it as this chip;
+     * the cards with a second line keep the plain leading glyph.
+     */
+    const val CHIP_DP = 16f
+
+    /** The glyph inside the chip, dp. */
+    const val CHIP_GLYPH_DP = 10f
+
+    /** The glyph the chip shows for [source], or null for no chip: the phone the widget runs on has none (every reading is its own). */
+    fun chip(source: ConnectionSource): SourceGlyph? = if (source == ConnectionSource.PhoneItself) null else SourceGlyph.of(source)
+
     /** Where [size] draws the glyph: the top-end corner, or leading the second line on the cards that have one. */
     fun placement(size: WidgetSizeClass): GlyphPlacement = when (size) {
         WidgetSizeClass.WIDE, WidgetSizeClass.TALL, WidgetSizeClass.HERO -> GlyphPlacement.LEADS_LINE
