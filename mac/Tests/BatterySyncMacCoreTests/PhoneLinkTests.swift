@@ -304,7 +304,8 @@ import Testing
         #expect(MacProtocol.parsePhonePart(bad, key: key) == nil)
         var badIndex = fs[1]; badIndex[21] = 5                       // index is inside the signed header
         #expect(MacProtocol.parsePhonePart(badIndex, key: key) == nil)
-        var badCount = fs[1]; badCount[22] = 3
+        #expect(fs.count >= 2)
+        var badCount = fs[1]; badCount[22] = fs[1][22] &+ 1          // any count other than the signed one
         #expect(MacProtocol.parsePhonePart(badCount, key: key) == nil)
         #expect(MacProtocol.parsePhonePart(fs[1], key: Data(repeating: 9, count: 32)) == nil)
         for f in fs { receive(f, store, key: Data(repeating: 9, count: 32)) }

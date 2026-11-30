@@ -9,7 +9,8 @@ public enum PhoneFixture {
     /// Every frame is at most `maxBytes`. Devices go into frames in the order given.
     public static func frames(key: Data, seq: UInt64, sentAtMs: UInt64, phone: PhoneInfo?, devices: [PhoneDevice], maxBytes: Int = 512) throws -> [Data] {
         func encode(_ doc: PhoneSnapshotDocument) throws -> Data {
-            let enc = JSONEncoder(); enc.outputFormatting = [.withoutEscapingSlashes]
+            // Sorted keys: Foundation's key order can differ between runs, and the packing measures sizes, so it must be stable.
+            let enc = JSONEncoder(); enc.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
             return try Gzip.compress(try enc.encode(doc))
         }
         let overhead = MacProtocol.headerLength + MacProtocol.hmacLength
