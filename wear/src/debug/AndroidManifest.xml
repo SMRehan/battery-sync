@@ -1,7 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Debug builds only: draws the ring complication bitmaps so they can be checked without a watch face. -->
+<!-- Debug builds only: the ring bitmap preview, the glyph sheet and the complication state seeding hook (no phone needed). -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <application>
         <activity android:name=".complication.RingPreviewActivity" android:exported="true" android:taskAffinity="" />
+        <activity android:name=".complication.IconSheetActivity" android:exported="true" android:taskAffinity="" />
+        <receiver android:name=".complication.SeedReceiver" android:exported="true" />
     </application>
 </manifest>

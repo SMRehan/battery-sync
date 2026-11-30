@@ -177,7 +177,7 @@ jobs:
 
       # Shared logic, plus the phone's JVM tests (Home Assistant client against a fake server, manifest rules) in both flavours.
       - name: Tests
-        run: ./gradlew :shared:test :phone:testSideloadDebugUnitTest :phone:testPlayDebugUnitTest --no-daemon
+        run: ./gradlew :shared:test :wear:testSideloadDebugUnitTest :phone:testSideloadDebugUnitTest :phone:testPlayDebugUnitTest --no-daemon
 
       - name: Phone and watch APKs (sideload)
         env:
