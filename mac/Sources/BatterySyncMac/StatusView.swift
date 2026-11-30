@@ -35,8 +35,9 @@ struct StatusView: View {
                     LinkSection(model: model)
                     phoneRows
                 }
-                if !model.otherMacs.isEmpty {
-                    section("Your other Macs") {
+                section("Your other Macs") {
+                    PeerBlocks(model: model, peers: model.peers)
+                    if !model.otherMacs.isEmpty {
                         TimelineView(.periodic(from: .now, by: 30)) { ctx in
                             let now = Int64(ctx.date.timeIntervalSince1970 * 1000)
                             VStack(spacing: 8) { ForEach(model.otherMacs.indices, id: \.self) { i in shownRow(model.otherMacs[i], now: now) } }

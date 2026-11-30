@@ -10,6 +10,7 @@ public struct PeerLinkPairingStatus: Equatable, Sendable {
     public var code: String
     /// False once this Mac's user allowed it and the other Mac has yet to confirm.
     public var awaitingUser: Bool
+    public init(peerName: String, code: String, awaitingUser: Bool) { self.peerName = peerName; self.code = code; self.awaitingUser = awaitingUser }
 }
 
 public struct PeerLinkPeerStatus: Equatable, Sendable {
@@ -26,6 +27,10 @@ public struct PeerLinkPeerStatus: Equatable, Sendable {
     /// This Mac starts the connections to it (the lower id), else it waits to be called.
     public var initiates: Bool
     public var syncing: Bool
+    public init(macId: String, name: String, transport: String?, lastExchangeMs: Int64?, hint: String?, cantVerify: Bool, tailscaleHost: String?, initiates: Bool, syncing: Bool) {
+        self.macId = macId; self.name = name; self.transport = transport; self.lastExchangeMs = lastExchangeMs; self.hint = hint
+        self.cantVerify = cantVerify; self.tailscaleHost = tailscaleHost; self.initiates = initiates; self.syncing = syncing
+    }
 }
 
 public struct PairingCandidate: Equatable, Sendable, Hashable {
@@ -47,6 +52,13 @@ public struct PeerLinkStatus: Equatable, Sendable {
     public var lastPairingMessage: String?
     public var tailscaleName: String?
     public var peers: [PeerLinkPeerStatus]
+
+    public init(listening: Bool, port: Int, localNetworkNote: String?, pairingOpen: Bool, pairingSecondsLeft: Int, candidates: [PairingCandidate],
+                pairing: PeerLinkPairingStatus?, lastPairingMessage: String?, tailscaleName: String?, peers: [PeerLinkPeerStatus]) {
+        self.listening = listening; self.port = port; self.localNetworkNote = localNetworkNote; self.pairingOpen = pairingOpen
+        self.pairingSecondsLeft = pairingSecondsLeft; self.candidates = candidates; self.pairing = pairing
+        self.lastPairingMessage = lastPairingMessage; self.tailscaleName = tailscaleName; self.peers = peers
+    }
 
     public static let empty = PeerLinkStatus(listening: false, port: 0, localNetworkNote: nil, pairingOpen: false, pairingSecondsLeft: 0, candidates: [],
                                              pairing: nil, lastPairingMessage: nil, tailscaleName: nil, peers: [])

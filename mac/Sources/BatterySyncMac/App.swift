@@ -13,11 +13,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     private var model: AppModel!
     private var statusWindow: NSWindow?
     private var pairingPanel: NSPanel?
+    private var peerPanel: NSPanel?
 
     nonisolated static let pairCategory = "PAIR"
     nonisolated static let allowAction = "ALLOW"
     nonisolated static let denyAction = "DENY"
     static let pairNotificationId = "pairing"
+    nonisolated static let peerNotificationId = "peer-pairing"
 
     init(background: Bool, instance: InstanceLock) {
         self.background = background
@@ -32,6 +34,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         model.onLow = { [weak self] item in
             self?.notify(title: "\(item.name) is at \(item.level)%", body: "Charge it soon.", actions: false)
         }
+        model.peers.onPairingEvent = { [weak self] e in self?.peerPairing(e) }
         model.registerLoginItemOnce()
         setUpNotifications()
         DistributedNotificationCenter.default().addObserver(forName: InstanceLock.showStatusNotification, object: nil, queue: .main) { [weak self] _ in
@@ -113,6 +116,53 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         PanelCloser.shared.closingInCode = false
     }
 
+    // MARK: Pairing with another Mac (docs/design/mac-to-mac-link.md section 3)
+
+    private func peerPairing(_ event: PeerPairingEvent) {
+        switch event {
+        case .codeReady(let code, let name):
+            showPeerPanel()
+            notify(title: "Pair with \(name)?", body: "Code \(Format.code(code)). Check that \(name) shows the same code, then allow.", actions: true, identifier: Self.peerNotificationId)
+        case .paired(_, let name):
+            closePeerPanel()
+            UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: [Self.peerNotificationId])
+            notify(title: "\(name) paired", body: "This Mac and \(name) now share their batteries.", actions: false)
+        case .dropped:
+            closePeerPanel()
+            UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: [Self.peerNotificationId])
+        }
+    }
+
+    private func showPeerPanel() {
+        if peerPanel == nil {
+            let p = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 340, height: 230), styleMask: [.titled, .closable, .nonactivatingPanel, .utilityWindow],
+                            backing: .buffered, defer: false)
+            p.title = "battery-sync"
+            p.level = .floating
+            p.isFloatingPanel = true
+            p.hidesOnDeactivate = false
+            p.isReleasedWhenClosed = false
+            p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+            p.contentView = NSHostingView(rootView: PeerPairingView(peers: model.peers))
+            p.delegate = PeerPanelCloser.shared
+            PeerPanelCloser.shared.onClose = { [weak self] in self?.model.peers.cancelPairing() }
+            peerPanel = p
+        }
+        guard let p = peerPanel else { return }
+        if !p.isVisible {
+            if let screen = NSScreen.main?.visibleFrame {
+                p.setFrameTopLeftPoint(NSPoint(x: screen.maxX - p.frame.width - 16, y: screen.maxY - 16))
+            }
+            p.orderFrontRegardless()
+        }
+    }
+
+    private func closePeerPanel() {
+        PeerPanelCloser.shared.closingInCode = true
+        peerPanel?.close()
+        PeerPanelCloser.shared.closingInCode = false
+    }
+
     // MARK: Notifications
 
     private func setUpNotifications() {
@@ -125,14 +175,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         center.requestAuthorization(options: [.alert, .sound]) { _, _ in }
     }
 
-    private func notify(title: String, body: String, actions: Bool) {
+    private func notify(title: String, body: String, actions: Bool, identifier: String? = nil) {
         guard Bundle.main.bundleIdentifier == AppModel.bundleId else { return }
         let content = UNMutableNotificationContent()
         content.title = title
         content.body = body
         content.sound = actions ? .default : nil
         if actions { content.categoryIdentifier = Self.pairCategory }
-        let request = UNNotificationRequest(identifier: actions ? Self.pairNotificationId : UUID().uuidString, content: content, trigger: nil)
+        let request = UNNotificationRequest(identifier: identifier ?? (actions ? Self.pairNotificationId : UUID().uuidString), content: content, trigger: nil)
         UNUserNotificationCenter.current().add(request)
     }
 
@@ -145,11 +195,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
                                             withCompletionHandler completionHandler: @escaping () -> Void) {
         let action = response.actionIdentifier
         let isPair = response.notification.request.content.categoryIdentifier == Self.pairCategory
+        let isPeer = response.notification.request.identifier == Self.peerNotificationId
         Task { @MainActor in
             switch action {
-            case Self.allowAction: self.model.confirmPairing()
-            case Self.denyAction: self.model.cancelPairing()
-            default: if isPair { self.showPairingPanel() } else { self.showStatus() }  // a click on the notification itself
+            case Self.allowAction: if isPeer { self.model.peers.confirmPairing() } else { self.model.confirmPairing() }
+            case Self.denyAction: if isPeer { self.model.peers.cancelPairing() } else { self.model.cancelPairing() }
+            default: if isPeer { self.showPeerPanel() } else if isPair { self.showPairingPanel() } else { self.showStatus() }  // a click on the notification itself
             }
             completionHandler()
         }
@@ -160,6 +211,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
 @MainActor
 final class PanelCloser: NSObject, NSWindowDelegate {
     static let shared = PanelCloser()
+    var onClose: (() -> Void)?
+    var closingInCode = false
+    func windowWillClose(_ notification: Notification) { if !closingInCode { onClose?() } }
+}
+
+/// Closing the Mac pairing panel with its close button is a Deny; closing it because pairing ended is not.
+@MainActor
+final class PeerPanelCloser: NSObject, NSWindowDelegate {
+    static let shared = PeerPanelCloser()
     var onClose: (() -> Void)?
     var closingInCode = false
     func windowWillClose(_ notification: Notification) { if !closingInCode { onClose?() } }

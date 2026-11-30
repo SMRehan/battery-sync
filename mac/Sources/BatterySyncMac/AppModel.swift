@@ -30,8 +30,10 @@ final class AppModel: ObservableObject {
     /// The Mac's devices with fresher phone values filled in, and the devices only the phone knows.
     @Published var shown: [ShownDevice] = []
     @Published var phoneOnly: [ShownDevice] = []
-    /// Other Macs paired to the same phone, relayed by it.
+    /// Other Macs paired to the same phone, relayed by it (those with no direct link of their own).
     @Published var otherMacs: [ShownDevice] = []
+    /// Macs linked directly (docs/design/mac-to-mac-link.md): their battery and the devices they read. Display only.
+    @Published var peerSections: [PeerSection] = []
     @Published var lowAlerts = false
     @Published var lowAlertLevel = 20
 
@@ -44,7 +46,7 @@ final class AppModel: ObservableObject {
     let macName = MacInfo.computerName()
     private let state: AppState
     private let history: HistoryLog
-    private let keys = KeychainKeyStore()
+    private let keys = PeerLinkModel.standardPhoneKeyStore()
     private let snapshots: SnapshotService
     private let phones: PhoneStore
     private let alerts = LowAlerts()
@@ -58,6 +60,8 @@ final class AppModel: ObservableObject {
     private(set) var deviceExtras: MacDeviceExtras?
     /// The desktop / Notification Center widgets' snapshot (App Group) and their reloads.
     let widgets = WidgetPublisher()
+    /// The Mac-to-Mac link: listener, exchanges, pairing window and the peers' last frames.
+    let peers: PeerLinkModel
 
     /// `live: false` builds a model with no Bluetooth, timers or recording (the `--render-preview` boards).
     init(live: Bool = true) {
@@ -65,6 +69,8 @@ final class AppModel: ObservableObject {
         history = HistoryLog(directory: live ? AppState.defaultDirectory() : nil)
         phones = PhoneStore(directory: live ? AppState.defaultDirectory() : nil)
         snapshots = SnapshotService(identity: MacInfo.identity(state: state), state: state)
+        peers = PeerLinkModel(live: live, snapshots: snapshots, identity: MacInfo.identity(state: state), bundled: Bundle.main.bundleIdentifier == Self.bundleId)
+        peers.onChange = { [weak self] in self?.remerge() }
         link.pairedPhones = keys.allPhoneIds().count
         link.lastSyncMs = state.lastSyncMs
         lowAlerts = state.lowAlerts
@@ -81,6 +87,7 @@ final class AppModel: ObservableObject {
             s.onStatus = { [weak self] status in Task { @MainActor in self?.apply(status: status) } }
             s.onPhoneSnapshot = { [weak self] _ in Task { @MainActor in self?.phoneChanged() } }
             s.onHistoryAck = { [weak self] _ in Task { @MainActor in self?.refreshHistoryStats() } }
+            if let svc = peers.service { s.peerBle = svc.makeBleResponder() }
             server = s
             s.start()
         } else {
@@ -91,6 +98,9 @@ final class AppModel: ObservableObject {
             Task { @MainActor in self?.deviceChangeNotified() }
         }
         watcher?.start()
+        NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
+            Task { @MainActor in self?.peers.didWake() }
+        }
         deviceExtras = MacDeviceExtras { [weak self] in self?.refreshDevices() }
 
         refreshBattery()
@@ -129,6 +139,7 @@ final class AppModel: ObservableObject {
             if stored || health { refreshHistoryStats() }
         }
         server?.snapshotChanged()
+        peers.contentChanged()
         publishWidgets()
     }
 
@@ -151,6 +162,7 @@ final class AppModel: ObservableObject {
         if history.recordDevices(merged, atMs: Self.nowMs()) > 0 { refreshHistoryStats() }
         deviceExtras?.devicesUpdated(merged)
         server?.snapshotChanged()
+        peers.contentChanged()
     }
 
     /// Hands the widgets this Mac's battery, the merged device lists and the phone (WidgetPublisher reloads them when due).
@@ -158,7 +170,8 @@ final class AppModel: ObservableObject {
     func publishWidgets() {
         guard devicesLoaded else { return }  // the first battery read comes before the first device read; wait for both
         // Low = the alert level when alerts are on, else the window's 15 % (same as its colours).
-        widgets.publish(battery: battery, shown: shown, phoneOnly: phoneOnly, otherMacs: otherMacs, phone: phone,
+        widgets.publish(battery: battery, shown: shown, phoneOnly: phoneOnly,
+                        otherMacs: otherMacs + peerSections.flatMap { ($0.battery.map { [$0] } ?? []) + $0.devices.map(\.shown) }, phone: phone,
                         phoneReceivedAtMs: phoneReceivedAtMs, phonePaired: link.pairedPhones > 0, macName: macName,
                         lowLevel: lowAlerts ? lowAlertLevel : WidgetPriority.defaultLowLevel, nowMs: Self.nowMs())
     }
@@ -181,10 +194,14 @@ final class AppModel: ObservableObject {
 
     /// Rebuilds the shown lists and checks low levels.
     func remerge() {
-        let r = PhoneMerge.merge(mac: devices, phone: phones.document, receivedAtMs: phones.receivedAtMs, ownMacId: state.macId)
-        shown = r.merged
+        // Peer rows are display-only: history, the phone's snapshot and the alerts below use this Mac's own readings and the phone's
+        // rows, never `peerSections` (PeerMerge.swift). A directly linked Mac replaces the phone's relay of it when at least as fresh.
+        let r = PeerMerge.build(own: devices, phone: phones.document, phoneReceivedAtMs: phones.receivedAtMs, ownMacId: state.macId,
+                                peers: peers.snapshots, nowMs: Self.nowMs())
+        shown = r.shown
         phoneOnly = r.phoneOnly
         otherMacs = r.otherMacs
+        peerSections = r.sections
         checkLow()
         publishWidgets()
     }

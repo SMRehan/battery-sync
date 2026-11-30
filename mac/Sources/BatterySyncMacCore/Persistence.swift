@@ -13,7 +13,11 @@ public final class AppState: @unchecked Sendable {
     private let lock = NSLock()
     private var stored: Stored
 
+    /// `--data-dir <path>`: a separate data folder for a second instance on the same Mac (the Mac-to-Mac loopback test). Set before use.
+    public static var directoryOverride: URL?
+
     public static func defaultDirectory() -> URL {
+        if let o = directoryOverride { return o }
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         return base.appendingPathComponent("battery-sync for Mac", isDirectory: true)
     }

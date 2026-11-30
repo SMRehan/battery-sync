@@ -164,3 +164,14 @@ Values: the existing freshest-wins rule (companion note 4c), own > direct peer >
 | m9 | sticky BLE after one success | order resets on wake and network change (2) |
 | m10 | macId form | lowercase UUID string; 16 raw bytes on the wire (6) |
 | m11 | connect storms | lower id initiates; 0–10 s jitter (2) |
+
+## 14. Build notes (v0.1.9 implementation)
+
+Clarifications made while building; none changes the approved behaviour.
+
+- Message `len` counts the type byte and the payload (so the 64 KiB limit is on the whole message). Names in the pairing transcript are length-prefixed (1 byte) so no two name pairs give the same bytes.
+- Bonjour advertises one TXT key `p=1` only while "Add another Mac" is open, so a pairing Mac can list the others that are pairing; it carries no identity.
+- A NOT_PAIRED answer on a Bonjour instance only means "some other Mac" and never sets the peer's hint; over Tailscale (a name-specific route) it does.
+- Only the lower-id Mac starts exchanges, so a change on the higher-id Mac reaches the other at its next call (at most 5 minutes).
+- Bluetooth frames are fitted so the whole DATA message (5 bytes of framing plus the sealed frame) is at most 512 bytes. The central role lives in the same Bluetooth permission as the peripheral.
+- `--data-dir <path>` gives a second instance its own folder and its own (suffixed) Keychain services, so it never reads the real keys. `--peer-loopback-demo` runs two in-process instances over loopback with a fixed test key.
