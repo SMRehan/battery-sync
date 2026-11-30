@@ -1,5 +1,7 @@
 package com.rehansyed.batterysync.mac
 
+import com.rehansyed.batterysync.shared.MacHistory
+import com.rehansyed.batterysync.shared.MacHistoryRecord
 import com.rehansyed.batterysync.shared.MacProtocol
 import com.rehansyed.batterysync.shared.MacSnapshot
 import kotlinx.coroutines.CancellationException
@@ -84,6 +86,13 @@ interface MacLinkStore {
     fun acceptSeq(seq: Long): Boolean
     fun savePairing(key: ByteArray, macName: String, macId: String?)
     fun updateIdentity(macId: String?, macName: String?)
+
+    /** The Mac's id from its snapshots; null until the first one. */
+    fun macId(): String?
+
+    /** The newest Mac history time the phone has stored without a gap before it (section 4b); 0 before the first page. */
+    fun historyCursor(): Long
+    fun setHistoryCursor(ms: Long)
 }
 
 /** Where a verified snapshot goes (the repository). */
@@ -91,8 +100,24 @@ fun interface MacSnapshotSink {
     suspend fun record(snapshot: MacSnapshot, sentAtMs: Long)
 }
 
-/** What one connection achieved. [recorded] counts snapshots applied; [failure] is null when it ended as planned. */
-data class MacSyncResult(val recorded: Int, val lastSeq: Long, val failure: MacLinkFailure?) {
+/** Where a verified history page goes (the repository): the records of Mac [macId], oldest first. Throws when they could not be stored. */
+fun interface MacHistorySink {
+    suspend fun record(macId: String?, records: List<MacHistoryRecord>)
+}
+
+/** A phone snapshot frame ready to write (section 4c); [onSent] records it once the Mac took it. */
+class PhoneFrame(val bytes: ByteArray, val onSent: () -> Unit)
+
+/** What the phone tells the Mac about itself and its devices; [frame] returns null when nothing is due (at most once a minute). */
+fun interface PhoneSnapshotSource {
+    suspend fun frame(key: ByteArray): PhoneFrame?
+}
+
+/**
+ * What one connection achieved. [recorded] counts snapshots applied; [failure] is null when it ended as planned.
+ * [historyRecords] counts history records fetched and stored; a history failure never fails the sync, it only stops the fetch.
+ */
+data class MacSyncResult(val recorded: Int, val lastSeq: Long, val failure: MacLinkFailure?, val historyRecords: Int = 0) {
     val ok: Boolean get() = failure == null && recorded > 0
 }
 
@@ -111,11 +136,10 @@ data class MacLinkTiming(
     val helloReplyMs: Long = 15_000,
     val userDecisionMs: Long = 120_000,
     val macConfirmMs: Long = 60_000,
+    /** How long one connection may spend fetching history pages; the rest comes on the next connection. */
+    val historyBudgetMs: Long = 8_000,
 )
 
-// TODO(history): HISTORY characteristic client not written. Per the Mac app: write `after(8 ms) | max(2)`, read one value = plain gzip
-// of a JSON array [{t, level, charging, external, tempC?, voltageMv?, currentMa?}] oldest first, no HMAC (so only after AUTH on the same
-// link); it would be stored as readings of `mac:<id>` with source MAC, de-duplicated by timestamp. Needs a DAO bulk insert, so left out.
 private const val MAX_ATT_VALUE = 512
 private const val NOTIFY_TYPE: Byte = 0x02
 
@@ -125,8 +149,20 @@ class MacLinkSession(
     private val store: MacLinkStore,
     private val sink: MacSnapshotSink,
     private val timing: MacLinkTiming = MacLinkTiming(),
+    private val history: MacHistorySink? = null,
+    private val clockMs: () -> Long = System::currentTimeMillis,
+    private val phoneSnapshot: PhoneSnapshotSource? = null,
 ) {
     private var recorded = 0
+    private var historyRecords = 0
+    private var phoneSnapshotsSent = 0
+    private var deadlineMs: Long? = null
+
+    /** How many phone snapshots this session wrote. */
+    val phoneSent: Int get() = phoneSnapshotsSent
+
+    /** What this session achieved so far, ended by [failure]: for a caller whose own timeout cut it short. */
+    fun partial(failure: MacLinkFailure): MacSyncResult = MacSyncResult(recorded, store.lastSeq(), failure, historyRecords)
 
     // ---- sync (section 3 step 6, section 4) ----
 
@@ -134,8 +170,9 @@ class MacLinkSession(
      * connect, read CHALLENGE, write AUTH, read SNAPSHOT, verify, accept the seq, record. With [hold] the link then stays up:
      * SNAPSHOT notify (`0x02 | seq`) triggers a re-read until the coroutine is cancelled or the link drops.
      */
-    suspend fun sync(preferredAddress: String?, hold: Boolean = false): MacSyncResult {
+    suspend fun sync(preferredAddress: String?, hold: Boolean = false, deadlineMs: Long? = null): MacSyncResult {
         val key = store.key() ?: return MacSyncResult(0, store.lastSeq(), MacLinkFailure.NOT_PAIRED)
+        this.deadlineMs = deadlineMs
         return guarded {
             transport.connect(preferredAddress)
             transport.requestMtu(MTU)
@@ -147,6 +184,8 @@ class MacLinkSession(
         authenticate(key)
         // On a held link a stale first read is fine: the next notify brings a new one. One-shot syncs report it.
         val first = readSnapshot(key)
+        fetchHistory(key)
+        sendPhoneSnapshot(key)
         if (first == ReadOutcome.STALE && !hold) throw MacLinkException(MacLinkFailure.STALE_SEQ)
         if (!hold) return
         transport.subscribe(MacProtocol.SNAPSHOT_UUID)
@@ -156,6 +195,7 @@ class MacLinkSession(
             val seq = notifySeq(n.value) ?: continue
             if (!MacProtocol.isFresh(seq, store.lastSeq())) continue
             readSnapshot(key)
+            sendPhoneSnapshot(key)
         }
     }
 
@@ -185,6 +225,59 @@ class MacLinkSession(
         sink.record(snapshot, frame.sentAtMs)
         recorded++
         return ReadOutcome.RECORDED
+    }
+
+    // ---- history (section 4b) ----
+
+    /**
+     * Fetches the Mac's history after the stored cursor in pages until none are left or [MacLinkTiming.historyBudgetMs] is spent,
+     * storing each page before the cursor moves past it, then acknowledges the cursor. Never throws (but for cancellation): a Mac
+     * build without the format, a bad page or a dropped link just ends the fetch, and the next connection resumes from the cursor.
+     */
+    private suspend fun fetchHistory(key: ByteArray) {
+        val sinkHistory = history ?: return
+        // Its own budget, and never into the last 2 s of the caller's (so a timeout there cannot cut a recorded snapshot's result).
+        val deadline = minOf(clockMs() + timing.historyBudgetMs, (deadlineMs ?: Long.MAX_VALUE) - HISTORY_MARGIN_MS)
+        var cursor = store.historyCursor()
+        try {
+            while (clockMs() < deadline) {
+                transport.write(MacProtocol.HISTORY_UUID, MacHistory.requestBytes(cursor))
+                val page = when (val r = MacHistory.decodePage(key, transport.read(MacProtocol.HISTORY_UUID), cursor)) {
+                    is MacHistory.PageResult.Ok -> r.page
+                    is MacHistory.PageResult.Rejected -> break
+                }
+                val records = page.records() ?: break
+                if (records.isNotEmpty()) sinkHistory.record(store.macId(), records)
+                historyRecords += records.size
+                val next = MacHistory.nextCursor(cursor, page)
+                val progressed = next > cursor
+                cursor = next
+                store.setHistoryCursor(cursor)
+                if (!page.more || !progressed) break
+            }
+            if (cursor > 0) transport.write(MacProtocol.HISTORY_UUID, MacHistory.ackBytes(cursor))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // An older Mac build answers the request with an error; a drop ends it here and the snapshot part decides the result.
+        }
+    }
+
+    // ---- the phone's own snapshot (section 4c) ----
+
+    /** Writes the phone's snapshot when one is due. Never throws (but for cancellation): an older Mac build has no PHONE_SNAPSHOT. */
+    private suspend fun sendPhoneSnapshot(key: ByteArray) {
+        val source = phoneSnapshot ?: return
+        try {
+            val f = source.frame(key) ?: return
+            transport.write(MacProtocol.PHONE_SNAPSHOT_UUID, f.bytes)
+            f.onSent()
+            phoneSnapshotsSent++
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // Not sent; the next sync tries again.
+        }
     }
 
     // ---- pairing (section 3 steps 1 to 5) ----
@@ -272,7 +365,7 @@ class MacLinkSession(
         } finally {
             transport.close()
         }
-        return MacSyncResult(recorded, store.lastSeq(), failure)
+        return MacSyncResult(recorded, store.lastSeq(), failure, historyRecords)
     }
 
     private fun notifySeq(v: ByteArray): Long? {
@@ -284,6 +377,7 @@ class MacLinkSession(
 
     companion object {
         const val MTU = 247
+        const val HISTORY_MARGIN_MS = 2_000L
     }
 }
 

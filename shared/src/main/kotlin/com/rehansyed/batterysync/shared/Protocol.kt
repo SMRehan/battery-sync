@@ -293,6 +293,17 @@ data class BatteryState(
     val rateEstimated: Boolean = true,
     /** Epoch ms of the newest reading behind [drainPctPerHour]; the estimate goes stale [RateEstimator.STALE_MS] after it. */
     val rateAtMs: Long? = null,
+    /**
+     * Mac only ([MacMerge.macState]): the battery's charge cycles, design and full charge capacity in mAh and the condition macOS
+     * reports ("Normal", "Service Recommended"), as the Mac read them from IOKit. Null when unknown; older builds ignore the keys.
+     */
+    val cycleCount: Int? = null,
+    val designCapacityMah: Int? = null,
+    val fullCapacityMah: Int? = null,
+    val batteryCondition: String? = null,
+    /** Mac only: the connected adapter's rating in W and what the whole Mac draws in W; null when unknown or on battery. */
+    val adapterWatts: Int? = null,
+    val systemPowerW: Float? = null,
 ) {
     val isCharging: Boolean get() = chargeState == ChargeState.CHARGING || chargeState == ChargeState.FULL
 }

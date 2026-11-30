@@ -5,7 +5,12 @@ import com.rehansyed.batterysync.data.DeviceEntity
 import com.rehansyed.batterysync.data.ReadingEntity
 import com.rehansyed.batterysync.data.Source
 import com.rehansyed.batterysync.shared.BatteryState
+import com.rehansyed.batterysync.shared.ChargeState
 import com.rehansyed.batterysync.shared.MacDevice
+import com.rehansyed.batterysync.shared.MacHealth
+import com.rehansyed.batterysync.shared.MacHealthPoint
+import com.rehansyed.batterysync.shared.MacHistory
+import com.rehansyed.batterysync.shared.MacHistoryRecord
 import com.rehansyed.batterysync.shared.MacMerge
 import com.rehansyed.batterysync.shared.MacSnapshot
 import com.rehansyed.batterysync.shared.Protocol
@@ -14,6 +19,9 @@ import kotlinx.serialization.encodeToString
 
 /** What one snapshot changed, for logs and tests. */
 data class MacRecordResult(val macStored: Boolean, val merged: Int, val added: Int, val markedAway: Int)
+
+/** What one history page added: rows for the Mac itself and for its devices, and its daily health points (kept outside Room). */
+data class MacHistoryResult(val macRows: Int, val deviceRows: Int, val health: List<MacHealthPoint>)
 
 /**
  * Applies a verified Mac snapshot to the device list and history (docs/mac-companion.md section 5): the Mac itself as `mac:<id>`,
@@ -74,6 +82,65 @@ class MacStore(private val dao: BatteryDao) {
             }
         }
         return MacRecordResult(macStored, merged, added, away)
+    }
+
+    /**
+     * Stores one page of the Mac's history (docs/mac-companion.md section 4b) under the records' own times, source [Source.MAC]:
+     * - the Mac's battery as rows of `mac:<macId>`, skipping a record that repeats a row already there (the same reading stored from a
+     *   snapshot a moment later, [MacHistory.sameReading]);
+     * - a device's levels on its row (matched like a snapshot device; a device with no row is skipped, nothing is added to the list):
+     *   on a device only the Mac sees, every record not already there; on one the phone keeps itself, only where the phone has no
+     *   reading of its own nearby ([MacHistory.fillsGap]), so the Mac fills gaps and never doubles the phone's line;
+     * - health records are returned as points for the daily series.
+     * The Mac's rows need its device row (made by the first snapshot); without [macId] they are skipped.
+     */
+    suspend fun recordHistory(macId: String?, records: List<MacHistoryRecord>, nowMs: Long): MacHistoryResult {
+        val valid = MacHistory.valid(records, nowMs)
+        if (valid.isEmpty()) return MacHistoryResult(0, 0, emptyList())
+        val rows = ArrayList<ReadingEntity>()
+
+        val macRecs = valid.filter { it.k == MacHistory.KIND_MAC }
+        val macId2 = macId?.takeIf { it.isNotBlank() }?.let(MacMerge::macDeviceId)
+        if (macId2 != null && macRecs.isNotEmpty() && dao.device(macId2) != null) {
+            val near = dao.readingsBetween(macId2, macRecs.first().t - MacHistory.SAME_READING_MS, macRecs.last().t + MacHistory.SAME_READING_MS)
+            for (r in macRecs) {
+                val level = r.level ?: continue
+                val cs = MacHistory.chargeStateName(r)
+                if (near.any { MacHistory.sameReading(r.t, level, cs, it.timestampMs, it.level, it.chargeState) }) continue
+                rows += ReadingEntity(
+                    deviceId = macId2, timestampMs = r.t, level = level, chargeState = cs, temperatureC = r.tempC,
+                    currentMa = r.currentMa, voltageMv = r.voltageMv, source = Source.MAC.name,
+                )
+            }
+        }
+        val macRows = rows.size
+
+        val devRecs = valid.filter { it.k == MacHistory.KIND_DEVICE }
+        if (devRecs.isNotEmpty()) {
+            val known = dao.devices().mapNotNull(::decode)
+            val groups = LinkedHashMap<String, Pair<BatteryState, MutableList<MacHistoryRecord>>>()
+            for (r in devRecs) {
+                val d = MacHistory.asDevice(r)
+                val row = MacMerge.match(d, known) ?: hiddenRow(d) ?: known.firstOrNull { it.fromMac && it.deviceId == MacMerge.accessoryId(d) } ?: continue
+                groups.getOrPut(row.deviceId) { row to ArrayList() }.second += r
+            }
+            for ((id, pair) in groups) {
+                val (row, recs) = pair
+                val near = dao.readingsBetween(id, recs.first().t - MacHistory.GAP_MS, recs.last().t + MacHistory.GAP_MS)
+                val own = near.filter { it.source != Source.MAC.name }.map { it.timestampMs }
+                for (r in recs) {
+                    val level = MacHistory.levelOf(r) ?: continue
+                    if (near.any { MacHistory.sameReading(r.t, level, ChargeState.UNKNOWN.name, it.timestampMs, it.level, it.chargeState) }) continue
+                    if (!row.fromMac && !MacHistory.fillsGap(r.t, own)) continue
+                    rows += ReadingEntity(
+                        deviceId = id, timestampMs = r.t, level = level, chargeState = ChargeState.UNKNOWN.name, source = Source.MAC.name,
+                        leftLevel = r.left?.coerceIn(0, 100), rightLevel = r.right?.coerceIn(0, 100), caseLevel = r.case?.coerceIn(0, 100),
+                    )
+                }
+            }
+        }
+        if (rows.isNotEmpty()) dao.insertReadings(rows)
+        return MacHistoryResult(macRows, rows.size - macRows, valid.mapNotNull(MacHealth::pointOf))
     }
 
     /** A row the user hid is not in the visible list but must still absorb the Mac's reading instead of being added a second time. */

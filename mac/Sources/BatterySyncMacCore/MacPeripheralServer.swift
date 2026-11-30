@@ -42,8 +42,9 @@ public final class MacPeripheralServer: NSObject, CBPeripheralManagerDelegate, @
     private let keyStore: PhoneKeyStore
     private let machine: PairingMachine
     private let snapshots: SnapshotService
-    private let history: HistoryStore
+    private let history: HistoryLog
     private let state: AppState
+    private let phones: PhoneStore?
 
     private var manager: CBPeripheralManager?
     private var pairChar: CBMutableCharacteristic!
@@ -51,6 +52,7 @@ public final class MacPeripheralServer: NSObject, CBPeripheralManagerDelegate, @
     private var authChar: CBMutableCharacteristic!
     private var snapshotChar: CBMutableCharacteristic!
     private var historyChar: CBMutableCharacteristic!
+    private var phoneChar: CBMutableCharacteristic!
     private var centrals: [UUID: CentralState] = [:]
     private var pairCentral: UUID?
     private var pairSubscribed: Set<UUID> = []
@@ -61,8 +63,14 @@ public final class MacPeripheralServer: NSObject, CBPeripheralManagerDelegate, @
     /// Called on an arbitrary queue whenever the status changes.
     public var onStatus: (@Sendable (LinkStatus) -> Void)?
 
-    public init(keyStore: PhoneKeyStore, snapshots: SnapshotService, history: HistoryStore, state: AppState) {
-        self.keyStore = keyStore; self.snapshots = snapshots; self.history = history; self.state = state
+    /// Called on an arbitrary queue with each phone snapshot accepted (section 4c).
+    public var onPhoneSnapshot: (@Sendable (PhoneSnapshotDocument) -> Void)?
+
+    /// Called on an arbitrary queue when a phone acknowledged history up to the given time.
+    public var onHistoryAck: (@Sendable (Int64) -> Void)?
+
+    public init(keyStore: PhoneKeyStore, snapshots: SnapshotService, history: HistoryLog, state: AppState, phones: PhoneStore? = nil) {
+        self.keyStore = keyStore; self.snapshots = snapshots; self.history = history; self.state = state; self.phones = phones
         machine = PairingMachine(keyStore: keyStore)
         super.init()
     }
@@ -101,6 +109,8 @@ public final class MacPeripheralServer: NSObject, CBPeripheralManagerDelegate, @
     public func forgetPhones() {
         queue.async {
             self.keyStore.removeAll()
+            self.state.resetPhone()
+            self.phones?.forget()
             for id in self.centrals.keys { self.centrals[id]?.key = nil; self.centrals[id]?.authedAt = nil; self.centrals[id]?.phoneId = nil }
             self.publishStatus()
         }
@@ -142,8 +152,9 @@ public final class MacPeripheralServer: NSObject, CBPeripheralManagerDelegate, @
         authChar = ch(MacProtocol.authUUIDString, [.write], [.writeable])
         snapshotChar = ch(MacProtocol.snapshotUUIDString, [.read, .notify], [.readable])
         historyChar = ch(MacProtocol.historyUUIDString, [.write, .read], [.writeable, .readable])
+        phoneChar = ch(MacProtocol.phoneSnapshotUUIDString, [.write], [.writeable])
         let service = CBMutableService(type: CBUUID(string: MacProtocol.serviceUUIDString), primary: true)
-        service.characteristics = [pairChar, challengeChar, authChar, snapshotChar, historyChar]
+        service.characteristics = [pairChar, challengeChar, authChar, snapshotChar, historyChar, phoneChar]
         p.add(service)
         serviceAdded = true
     }
@@ -210,11 +221,11 @@ public final class MacPeripheralServer: NSObject, CBPeripheralManagerDelegate, @
             answer(frame)
             publishStatus()
         } else if uuid == historyChar.uuid {
-            guard isAuthed(c) else { peripheral.respond(to: request, withResult: .insufficientAuthorization); return }
+            guard isAuthed(c), let key = c.key else { peripheral.respond(to: request, withResult: .insufficientAuthorization); return }
             if request.offset == 0 {
                 let req = c.historyRequest ?? (after: 0, max: MacProtocol.maxHistoryRecords)
-                guard let chunk = try? history.chunk(after: req.after, max: req.max) else { peripheral.respond(to: request, withResult: .unlikelyError); return }
-                c.readHistory = chunk
+                guard let page = try? history.page(after: req.after, max: req.max, key: key) else { peripheral.respond(to: request, withResult: .unlikelyError); return }
+                c.readHistory = page
             }
             guard let chunk = c.readHistory else { peripheral.respond(to: request, withResult: .invalidOffset); return }
             answer(chunk)
@@ -226,7 +237,9 @@ public final class MacPeripheralServer: NSObject, CBPeripheralManagerDelegate, @
     public func peripheralManager(_ peripheral: CBPeripheralManager, didReceiveWrite requests: [CBATTRequest]) {
         guard let first = requests.first else { return }
         var result: CBATTError.Code = .success
-        for request in requests {
+        // A phone snapshot can exceed the MTU: its parts (a long write) arrive together and are put back together first.
+        let phoneParts = requests.filter { $0.characteristic.uuid == phoneChar.uuid }
+        for request in requests where request.characteristic.uuid != phoneChar.uuid {
             let id = request.central.identifier
             var c = centrals[id] ?? CentralState(central: request.central)
             c.central = request.central; c.lastSeen = Date()
@@ -249,14 +262,30 @@ public final class MacPeripheralServer: NSObject, CBPeripheralManagerDelegate, @
                 c.challenge = nil  // one attempt per challenge
             } else if uuid == historyChar.uuid {
                 guard isAuthed(c) else { result = .insufficientAuthorization; centrals[id] = c; continue }
-                if let req = HistoryStore.parseRequest(value) { c.historyRequest = req; c.readHistory = nil } else { result = .invalidAttributeValueLength }
+                switch MacProtocol.parseHistoryWrite(value) {
+                case .request(let after, let max)?: c.historyRequest = (after, max); c.readHistory = nil
+                case .ack(let through)?: state.recordHistoryAck(through); onHistoryAck?(through)
+                case nil: result = .invalidAttributeValueLength
+                }
             } else {
                 result = .attributeNotFound
             }
             centrals[id] = c
         }
+        if !phoneParts.isEmpty, result == .success { result = handlePhoneSnapshot(phoneParts) }
         peripheral.respond(to: first, withResult: result)
         publishStatus()
+    }
+
+    /// Section 4c: only from a phone that passed AUTH on this connection, signed with its key, with a seq newer than the last one.
+    private func handlePhoneSnapshot(_ parts: [CBATTRequest]) -> CBATTError.Code {
+        let id = parts[0].central.identifier
+        guard var c = centrals[id], isAuthed(c), let key = c.key, let phoneId = c.phoneId else { return .insufficientAuthorization }
+        c.lastSeen = Date(); centrals[id] = c
+        guard let value = MacProtocol.assembleLongWrite(parts.map { ($0.offset, $0.value ?? Data()) }) else { return .invalidAttributeValueLength }
+        guard let frame = MacProtocol.parsePhoneFrame(value, key: key) else { return .unlikelyError }
+        if let doc = phones?.accept(frame, phoneId: phoneId, nowMs: Int64(Date().timeIntervalSince1970 * 1000)) { onPhoneSnapshot?(doc) }
+        return .success
     }
 
     // MARK: Internals

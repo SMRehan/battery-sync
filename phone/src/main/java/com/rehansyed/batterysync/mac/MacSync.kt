@@ -17,6 +17,8 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
+import com.rehansyed.batterysync.shared.PhoneSnapshot
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -31,6 +33,9 @@ class PairingStoreAdapter(private val store: MacPairingStore) : MacLinkStore {
     override fun acceptSeq(seq: Long): Boolean = store.acceptSeq(seq)
     override fun savePairing(key: ByteArray, macName: String, macId: String?) = store.save(key, macName, macId)
     override fun updateIdentity(macId: String?, macName: String?) = store.updateIdentity(macId, macName)
+    override fun macId(): String? = store.get()?.macId
+    override fun historyCursor(): Long = store.historyCursor()
+    override fun setHistoryCursor(ms: Long) = store.setHistoryCursor(ms)
 }
 
 /** What the Settings row shows: whether a Mac is paired, its name, when the last snapshot was recorded and why the last try failed (if it did). */
@@ -48,6 +53,22 @@ class MacSync private constructor(private val app: Context) {
     private val gate = Mutex()
     private val store = PairingStoreAdapter(pairingStore)
     private val sink = MacSnapshotSink { snapshot, sentAtMs -> Repository.get(app).recordMacSnapshot(snapshot, sentAtMs, System.currentTimeMillis()) }
+    private val historySink = MacHistorySink { macId, records -> Repository.get(app).recordMacHistory(macId, records, System.currentTimeMillis()) }
+
+    /** The phone and its devices for the Mac's status window (section 4c): due at most once a minute, or when unchanged every 15 min. */
+    private val phoneSource = PhoneSnapshotSource { key ->
+        val now = System.currentTimeMillis()
+        // One Mac today: other Macs' rows are relayed once the phone knows which Mac supplied a row (macOf, N-Mac work).
+        val doc = PhoneSnapshot.build(Repository.get(app).devices.first(), now, recipientMacId = pairingStore.get()?.macId)
+        val fp = PhoneSnapshot.fingerprint(doc)
+        if (doc.phone == null || !PhoneSnapshot.shouldSend(prefs.getLong(KEY_PHONE_SENT, 0L), prefs.getString(KEY_PHONE_FP, null), fp, now)) return@PhoneSnapshotSource null
+        val frame = PhoneSnapshot.frame(key, pairingStore.nextPhoneSeq(now), now, doc).first
+        PhoneFrame(frame) { prefs.edit().putLong(KEY_PHONE_SENT, now).putString(KEY_PHONE_FP, fp).apply() }
+    }
+
+    /** One session; held links may spend longer on history (the app is open and the link stays up anyway). */
+    private fun session(transport: BleMacTransport, historyBudgetMs: Long = MacLinkTiming().historyBudgetMs) =
+        MacLinkSession(transport, store, sink, MacLinkTiming(historyBudgetMs = historyBudgetMs), historySink, phoneSnapshot = phoneSource)
 
     private val _status = MutableStateFlow(readStatus())
     val status: StateFlow<MacStatus> get() = _status
@@ -80,7 +101,7 @@ class MacSync private constructor(private val app: Context) {
         else if (r.failure != null) e.putString(KEY_FAILURE, r.failure.name)
         e.apply()
         refresh()
-        Log.d(TAG, "sync recorded=${r.recorded} failure=${r.failure}")
+        Log.d(TAG, "sync recorded=${r.recorded} history=${r.historyRecords} failure=${r.failure}")
     }
 
     private fun newTransport(scanTimeoutMs: Long, opTimeoutMs: Long, mode: Int = ScanSettings.SCAN_MODE_BALANCED): BleMacTransport =
@@ -97,8 +118,9 @@ class MacSync private constructor(private val app: Context) {
         if (!gate.tryLock()) return MacSyncResult(0, pairingStore.lastSeq(), MacLinkFailure.BUSY)
         try {
             val transport = newTransport(scanTimeoutMs = minOf(8_000, budgetMs / 2), opTimeoutMs = 6_000)
-            val session = MacLinkSession(transport, store, sink)
-            val r = withTimeoutOrNull(budgetMs) { session.sync(preferredAddress()) } ?: MacSyncResult(0, pairingStore.lastSeq(), MacLinkFailure.TIMEOUT)
+            // History gets at most 8 s and stops 2 s before the budget ends; a timeout still reports a snapshot it recorded.
+            val session = session(transport)
+            val r = withTimeoutOrNull(budgetMs) { session.sync(preferredAddress(), deadlineMs = now + budgetMs) } ?: session.partial(MacLinkFailure.TIMEOUT)
             note(r, transport)
             return r
         } finally {
@@ -119,7 +141,7 @@ class MacSync private constructor(private val app: Context) {
         holdJob = scope.launch {
             gate.withLock {
                 holdMacLink(
-                    newSession = { MacLinkSession(newTransport(scanTimeoutMs = 15_000, opTimeoutMs = 8_000), store, sink) },
+                    newSession = { session(newTransport(scanTimeoutMs = 15_000, opTimeoutMs = 8_000), historyBudgetMs = 60_000) },
                     preferredAddress = ::preferredAddress,
                     onResult = { note(it, lastTransport) },
                 )
@@ -149,7 +171,7 @@ class MacSync private constructor(private val app: Context) {
                 try {
                     gate.withLock {
                         val transport = newTransport(scanTimeoutMs = 25_000, opTimeoutMs = 10_000, mode = ScanSettings.SCAN_MODE_LOW_LATENCY)
-                        val end = MacLinkSession(transport, store, sink).pair({ _state.value = it }) { decision.await() }
+                        val end = session(transport).pair({ _state.value = it }) { decision.await() }
                         if (end is MacPairState.Paired) {
                             val synced = pairingStore.lastSeq() > 0
                             prefs.edit().apply {
@@ -195,6 +217,8 @@ class MacSync private constructor(private val app: Context) {
         private const val KEY_LAST_SYNC = "lastSyncMs"
         private const val KEY_FAILURE = "failure"
         private const val KEY_ADDRESS = "address"
+        private const val KEY_PHONE_SENT = "phoneSentMs"
+        private const val KEY_PHONE_FP = "phoneFingerprint"
 
         @Volatile @android.annotation.SuppressLint("StaticFieldLeak") // holds the application context only
         private var instance: MacSync? = null

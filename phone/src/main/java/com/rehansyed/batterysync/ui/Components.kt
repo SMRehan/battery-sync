@@ -179,7 +179,7 @@ fun withModel(s: BatteryState, line: String): String =
 fun DevicePill(state: BatteryState, nowMs: Long, onClick: () -> Unit) {
     val family = DisplayRules.family(state, nowMs)
     val roles = LocalBatteryColors.current.roles(family)
-    val line = withModel(state, withRate(state, nowMs, statusLine(state, nowMs)))
+    val line = withModel(state, withRate(state, nowMs, listOfNotNull(statusLine(state, nowMs), macRowFacts(state)).joinToString(" · ")))
     FillBox(
         state.level, roles, DeviceRowShape,
         Modifier.fillMaxWidth().heightIn(min = 68.dp).clickable(onClick = onClick)

@@ -38,6 +38,9 @@ object MacProtocol {
     const val SNAPSHOT_UUID = "7A1C0000-BA77-4E01-8B5E-0A5C0D1A0005"
     const val HISTORY_UUID = "7A1C0000-BA77-4E01-8B5E-0A5C0D1A0006"
 
+    /** The phone writes its own snapshot here ([PhoneSnapshot], section 4c). */
+    const val PHONE_SNAPSHOT_UUID = "7A1C0000-BA77-4E01-8B5E-0A5C0D1A0007"
+
     const val PUB_LEN = 65
     const val NONCE_LEN = 16
     const val ID_LEN = 16
@@ -383,6 +386,15 @@ data class MacBattery(
     val voltageMv: Int? = null,
     val currentMa: Int? = null,
     val condition: String? = null,
+    /** Current right now (InstantAmperage, mA, + into the battery); [currentMa] is the averaged Amperage. */
+    val instantCurrentMa: Int? = null,
+    /** Battery power in W, + while charging, − on battery. */
+    val powerW: Float? = null,
+    /** The adapter's rating in W and its generic name ("67W USB-C Power Adapter"); absent on battery. */
+    val adapterW: Int? = null,
+    val adapterName: String? = null,
+    /** What the whole Mac draws in W, when macOS reports it. */
+    val systemW: Float? = null,
 )
 
 @Serializable

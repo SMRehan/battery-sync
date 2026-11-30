@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
-# Builds "battery-sync for Mac.app" (release) into mac/build/ and signs it.
+# Builds "battery-sync for Mac.app" (release) into mac/build/ and signs it. The app has no menu bar item and no Dock icon
+# (LSUIElement); it runs in the background, started at login by the agent below. Copy it to /Applications before the first launch:
+# the login item points at the copy that registered it.
 # Signing uses the local certificate so Bluetooth and Keychain grants survive rebuilds
 # (an ad-hoc signature changes with every build). See ~/.claude/CLAUDE.md "Signing local macOS apps".
 set -euo pipefail
@@ -16,7 +18,7 @@ swift build -c release
 BIN_DIR="$(swift build -c release --show-bin-path)"
 
 rm -rf "$OUT"
-mkdir -p "$OUT/Contents/MacOS" "$OUT/Contents/Resources"
+mkdir -p "$OUT/Contents/MacOS" "$OUT/Contents/Resources" "$OUT/Contents/Library/LaunchAgents"
 cp "$BIN_DIR/$EXECUTABLE" "$OUT/Contents/MacOS/$EXECUTABLE"
 cp Resources/archivo_variable.ttf Resources/Archivo-OFL.txt "$OUT/Contents/Resources/"
 
@@ -43,6 +45,26 @@ cat > "$OUT/Contents/Info.plist" <<PLIST
 </dict>
 </plist>
 PLIST
+
+# The login item (SMAppService.agent): starts the app at login with --background (no window), restarts it after a crash but
+# not after Quit (a clean exit), and only in the logged-in GUI session.
+cat > "$OUT/Contents/Library/LaunchAgents/${BUNDLE_ID}.agent.plist" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>${BUNDLE_ID}.agent</string>
+  <key>BundleProgram</key><string>Contents/MacOS/${EXECUTABLE}</string>
+  <key>ProgramArguments</key><array><string>${EXECUTABLE}</string><string>--background</string></array>
+  <key>AssociatedBundleIdentifiers</key><array><string>${BUNDLE_ID}</string></array>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><dict><key>SuccessfulExit</key><false/></dict>
+  <key>LimitLoadToSessionType</key><string>Aqua</string>
+  <key>ProcessType</key><string>Interactive</string>
+</dict>
+</plist>
+PLIST
+plutil -lint "$OUT/Contents/Info.plist" "$OUT/Contents/Library/LaunchAgents/${BUNDLE_ID}.agent.plist" >/dev/null
 
 if security find-certificate -c "$CERT" >/dev/null 2>&1; then
   codesign --force --sign "$CERT" --identifier "$BUNDLE_ID" "$OUT"

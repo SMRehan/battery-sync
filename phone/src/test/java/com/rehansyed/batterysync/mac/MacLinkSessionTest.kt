@@ -64,6 +64,11 @@ internal class FakeStore(var key: ByteArray? = null, var last: Long = 0) : MacLi
     override fun acceptSeq(seq: Long): Boolean = if (MacProtocol.isFresh(seq, last)) { last = seq; true } else false
     override fun savePairing(key: ByteArray, macName: String, macId: String?) { this.key = key; savedName = macName; last = 0 }
     override fun updateIdentity(macId: String?, macName: String?) { identity = macId to macName }
+    var mac: String? = "mac-1"
+    var cursor = 0L
+    override fun macId() = mac
+    override fun historyCursor() = cursor
+    override fun setHistoryCursor(ms: Long) { cursor = maxOf(cursor, ms) }
 }
 
 class MacLinkSessionTest {

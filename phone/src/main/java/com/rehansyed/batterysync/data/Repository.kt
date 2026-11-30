@@ -1,6 +1,7 @@
 package com.rehansyed.batterysync.data
 
 import android.content.Context
+import com.rehansyed.batterysync.mac.MacHistoryResult
 import com.rehansyed.batterysync.mac.MacRecordResult
 import com.rehansyed.batterysync.mac.MacStore
 import com.rehansyed.batterysync.shared.BatteryState
@@ -15,6 +16,8 @@ import com.rehansyed.batterysync.shared.ChargeSessionMeasurement
 import com.rehansyed.batterysync.shared.HealthMethod
 import com.rehansyed.batterysync.shared.HomeAssistant
 import com.rehansyed.batterysync.shared.MacDevice
+import com.rehansyed.batterysync.shared.MacHealth
+import com.rehansyed.batterysync.shared.MacHistoryRecord
 import com.rehansyed.batterysync.shared.MacMerge
 import com.rehansyed.batterysync.shared.LevelPoint
 import com.rehansyed.batterysync.shared.Protocol
@@ -33,6 +36,7 @@ import kotlinx.serialization.encodeToString
 /** Single entry point for storing and reading battery data. */
 class Repository private constructor(context: Context) {
     private val dao = BatteryDatabase.get(context).dao()
+    private val macHealth = MacHealthStore.get(context)
 
     /** Every visible device's latest state. */
     val devices: Flow<List<BatteryState>> = dao.observeDevices().map { list ->
@@ -178,7 +182,22 @@ class Repository private constructor(context: Context) {
         snapshot: MacSnapshot,
         sentAtMs: Long = System.currentTimeMillis(),
         nowMs: Long = System.currentTimeMillis(),
-    ): MacRecordResult = MacStore(dao).record(snapshot, sentAtMs, nowMs)
+    ): MacRecordResult {
+        val r = MacStore(dao).record(snapshot, sentAtMs, nowMs)
+        // The Mac's cycles and health as of today, for its daily series (its history adds the days the phone was away).
+        snapshot.mac?.let { MacMerge.macState(it, sentAtMs, nowMs) }?.let { s -> MacHealth.pointOf(s)?.let { macHealth.add(s.deviceId, listOf(it)) } }
+        return r
+    }
+
+    /**
+     * Stores one page of the Mac's own history ([MacStore.recordHistory]): rows under their original times and the daily health
+     * points. Throws when Room fails, so the caller keeps its cursor and fetches the page again next time.
+     */
+    suspend fun recordMacHistory(macId: String?, records: List<MacHistoryRecord>, nowMs: Long = System.currentTimeMillis()): MacHistoryResult {
+        val r = MacStore(dao).recordHistory(macId, records, nowMs)
+        if (macId != null) macHealth.add(MacMerge.macDeviceId(macId), r.health)
+        return r
+    }
 
     /**
      * Stores one Home Assistant sensor's poll: its current state on the device row [id] and its history [rows] under
