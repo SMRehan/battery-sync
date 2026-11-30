@@ -160,10 +160,12 @@ class NotificationTextTest {
         assertEquals(6, full.maxSlots)
         assertEquals(StatsFacts.FOUR, full.stats)
         assertEquals(full, NotifLayout.forFontScale(0.85f))
-        assertEquals(full, NotifLayout.forFontScale(1.05f))
-        // Between 1.07 and 1.15 three two-line rows no longer fit 256dp, so the stat line drops early.
+        assertEquals(full, NotifLayout.forFontScale(1.02f))
+        // The strip is the tall one (51 dp) under 1.15. Between about 1.02 and 1.15 three two-line rows no longer fit 256dp with it,
+        // so the stat line drops early, before the strip shrinks.
         val between = NotifLayout.forFontScale(1.14f)
-        assertTrue(!between.cellStat && between.strip && between.stats == StatsFacts.FOUR && between.textLines == 2)
+        assertTrue(!between.cellStat && between.strip && between.tallStrip && between.stats == StatsFacts.FOUR && between.textLines == 2)
+        assertTrue(!NotifLayout.forFontScale(1.05f).cellStat && NotifLayout.forFontScale(1.05f).tallStrip)
 
         // 1.15 to 1.3: the stat line and the screen time drop; cells are one line; strip and marks stay; still two columns.
         val mid = NotifLayout.forFontScale(1.15f)

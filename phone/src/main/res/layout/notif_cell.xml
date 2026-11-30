@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Device cell (two lines): a card filled to the device's level (track as the background, the family fill clipped by setImageLevel over it,
      stripes while charging). Line 1: state icon 16 | name 13sp medium | level 13sp bold; line 2: the one-line stat, 12sp, inset 22dp (icon 16 + gap 6)
-     under the name. Radius 12 comes from the track drawable, padding 10/4. Min height 38dp. Weight 1 so a row of one or two cells shares its width. -->
+     under the name. Radius 12 comes from the track drawable, padding 10/3 (the 256dp budget with the 51dp strip). Min height 38dp. Weight 1 so a row of one or two cells shares its width. -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/notif_cell"
     android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
@@ -12,7 +12,7 @@
         android:importantForAccessibility="no" android:scaleType="fitXY" android:src="@drawable/notif_fill_acc" />
     <LinearLayout
         android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_gravity="center_vertical"
-        android:orientation="vertical" android:paddingHorizontal="10dp" android:paddingVertical="4dp">
+        android:orientation="vertical" android:paddingHorizontal="10dp" android:paddingVertical="3dp">
         <LinearLayout
             android:layout_width="match_parent" android:layout_height="wrap_content"
             android:gravity="center_vertical" android:orientation="horizontal">

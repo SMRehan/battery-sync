@@ -177,8 +177,9 @@ class NotificationCellsTest {
 
     @Test fun watchStats() {
         val charging = set(dev("watch", 60, DeviceKind.WATCH, charge = ChargeState.CHARGING, minutes = 75, ma = 200, cap = 300.0, temp = 29f)).cells.single()
-        assertEquals("charging · full 19:55", charging.stat)
-        assertEquals("charging · +1.1% per min · full 19:55 · 29 °C", charging.statWide)
+        // The real current first ("rate first in the line"); the sign says charging, so the half-width line keeps its room for the full time.
+        assertEquals("+200 mA · full 19:55", charging.stat)
+        assertEquals("+200 mA · charging · full 19:55 · 29 °C", charging.statWide)
         assertEquals(charging.statWide, charging.statFor(1))
         assertEquals(charging.stat, charging.statFor(2))
         assertTrue(charging.charging && charging.stripes)
@@ -186,11 +187,100 @@ class NotificationCellsTest {
         val soon = set(dev("watch", 90, DeviceKind.WATCH, charge = ChargeState.CHARGING, minutes = 20)).cells.single()
         assertEquals("charging · full in 20 min", soon.stat)
         assertEquals("charging · full in 20 min", soon.statWide)
+        // Another unit setting: watts, or % per hour of the watch's own measured capacity.
+        val w = NotificationCells.build(listOf(dev("watch", 60, DeviceKind.WATCH, charge = ChargeState.CHARGING, minutes = 75, ma = 400, cap = 300.0).copy(voltageMv = 4000)), now, clock, units = DisplayUnits(current = CurrentUnit.WATT)).cells.single()
+        assertEquals("+1.6 W · full 19:55", w.stat)
+        val pct = NotificationCells.build(listOf(dev("watch", 60, DeviceKind.WATCH, charge = ChargeState.CHARGING, minutes = 75, ma = 150, cap = 300.0)), now, clock, units = DisplayUnits(current = CurrentUnit.PERCENT_PER_HOUR)).cells.single()
+        assertEquals("+50 %/h · full 19:55", pct.stat)
         assertEquals("charging", set(dev("watch", 60, DeviceKind.WATCH, charge = ChargeState.CHARGING)).cells.single().stat)
         val full = set(dev("watch", 100, DeviceKind.WATCH, charge = ChargeState.FULL, temp = 29f)).cells.single()
         assertEquals("full · on charger", full.stat)
         assertEquals("full · on charger · 29 °C", full.statWide)
         assertFalse(full.stripes)
+        // A discharging watch: its measured drain, then the time left.
+        val draining = set(dev("watch", 50, DeviceKind.WATCH, ma = -150, minutes = 300)).cells.single()
+        assertEquals("−150 mA · ~5 h left", draining.stat)
+    }
+
+    // ---- rates in the cells ----
+
+    private fun cellOf(state: BatteryState, units: DisplayUnits = DisplayUnits(), signals: DevicePriority.Signals = DevicePriority.Signals.NONE, vararg others: BatteryState): NotifCell =
+        NotificationCells.build(listOf(state) + others, now, clock, units = units, signals = signals).cells.first { it.deviceId == state.deviceId }
+
+    @Test fun budsPutTheEstimateBeforeTheParts() {
+        val c = cellOf(dev("buds", 58, DeviceKind.EARBUDS, l = 64, r = 58, c = 41).copy(drainPctPerHour = -4.0, rateAtMs = now, rateEstimated = true))
+        assertEquals("≈ −4 %/h · L 64% · case 41%", c.stat)
+        assertEquals(c.stat, c.statWide)
+        assertEquals("buds, 58%, about minus 4 percent per hour, L 64%, case 41%", c.description)
+        // No estimate yet (under two readings): the parts alone.
+        assertEquals("L 64% · case 41%", cellOf(dev("buds", 58, DeviceKind.EARBUDS, l = 64, r = 58, c = 41)).stat)
+    }
+
+    @Test fun aControllerDrainingFasterThanUsualSaysFastAfterTheRate() {
+        val pad = dev("pad", 60, DeviceKind.CONTROLLER, minutes = 105).copy(drainPctPerHour = -15.0, rateAtMs = now, rateEstimated = true)
+        // No baseline of its own: the default fast rate (above 12 %/h) applies.
+        val fast = cellOf(pad)
+        assertEquals("≈ −15 %/h · fast · ~1 h 45 min left", fast.stat)
+        assertEquals(DevicePriority.Rank.DRAINING_FAST, fast.rank)
+        // A baseline of 12 %/h makes 15 %/h ordinary: the rate stays, "fast" goes.
+        val usual = cellOf(pad, signals = DevicePriority.Signals(baselinePctPerHour = mapOf("pad" to 12.0)))
+        assertEquals("≈ −15 %/h · ~1 h 45 min left", usual.stat)
+        // A slow drain: no "fast".
+        assertEquals("≈ −9 %/h · ~1 h 45 min left", cellOf(pad.copy(drainPctPerHour = -9.0)).stat)
+        // A rate that is too old to trust is not shown.
+        assertEquals("~1 h 45 min left", cellOf(pad.copy(rateAtMs = now - 3 * hour)).stat)
+        assertEquals("Wireless, 60%, about minus 15 percent per hour, fast, about 1 h 45 min left", cellOf(pad.copy(name = "Wireless")).description)
+    }
+
+    @Test fun aChargingKeyboardKeepsItsRateAndSaysCharging() {
+        val kb = dev("kb", 64, DeviceKind.OTHER, charge = ChargeState.CHARGING).copy(drainPctPerHour = 18.0, rateAtMs = now, rateEstimated = true)
+        assertEquals("≈ +18 %/h · charging", cellOf(kb).stat)
+    }
+
+    @Test fun theMacSaysItsBatteryRateInWattsAndItsDevicesSayViaTheMac() {
+        val mac = dev("mac:abc", 76, DeviceKind.LAPTOP, name = "MacBook Pro", minutes = 370, ma = -700).copy(voltageMv = 12_000, fromMac = true)
+        // −700 mA at 12 V is 8.4 W, in watts whatever the units setting says.
+        val m = cellOf(mac, DisplayUnits(current = CurrentUnit.MA))
+        assertEquals("−8.4 W · ~6 h 10 min", m.stat)
+        assertEquals("−8.4 W · on battery · ~6 h 10 min left", m.statWide)
+        assertEquals("MacBook Pro, 76%, minus 8.4 W, on battery, about 6 h 10 min left", m.description)
+        // Charging from the adapter: +38 W, the full time.
+        val chg = cellOf(mac.copy(chargeState = ChargeState.CHARGING, currentMa = 3_167, minutesToTarget = 75))
+        assertEquals("+38.0 W · full 19:55", chg.stat)
+        assertEquals("+38.0 W · charging · full 19:55", chg.statWide)
+        // Plugged in and full: the plug text.
+        assertEquals("full · on charger", cellOf(mac.copy(level = 100, chargeState = ChargeState.FULL, currentMa = 0)).stat)
+        // A device only the Mac sees: its rate, then "via MacBook Pro"; the Mac's own name comes from its row.
+        val mx = dev("aa:bb", 38, DeviceKind.OTHER, name = "MX Master 3S", minutes = 7200).copy(fromMac = true, drainPctPerHour = -15.0, rateAtMs = now, rateEstimated = true)
+        val c = cellOf(mx, others = arrayOf(mac))
+        assertEquals("≈ −15 %/h · fast · via MacBook Pro", c.stat)
+        assertEquals("≈ −15 %/h · fast · via MacBook Pro · ~5 d 0 h left", c.statWide)
+        val k6 = dev("cc:dd", 64, DeviceKind.OTHER, charge = ChargeState.CHARGING, name = "Keychron K6").copy(fromMac = true, drainPctPerHour = 18.0, rateAtMs = now, rateEstimated = true)
+        assertEquals("≈ +18 %/h · via MacBook Pro", cellOf(k6, others = arrayOf(mac)).stat)
+        assertEquals("≈ +18 %/h · charging · via MacBook Pro", cellOf(k6, others = arrayOf(mac)).statWide)
+        // Without a rate the state word stays in front of the source.
+        assertEquals("charging · via MacBook Pro", cellOf(k6.copy(drainPctPerHour = null), others = arrayOf(mac)).stat)
+        // A device the phone reaches itself has no source text.
+        assertFalse(cellOf(dev("ee:ff", 50, DeviceKind.OTHER, minutes = 60)).stat.contains("via"))
+    }
+
+    @Test fun aNotConnectedDeviceShowsOnlyItsAge() {
+        val gone = dev("pad", 47, DeviceKind.CONTROLLER, connected = false, ageMs = 2 * hour).copy(drainPctPerHour = -9.0, rateAtMs = now - 2 * hour)
+        assertEquals("2 h ago", cellOf(gone).stat)
+    }
+
+    @Test fun aFullDeviceOnItsChargerDrawsThePlugAndSaysUnplugFirst() {
+        val full = dev("watch", 100, DeviceKind.WATCH, charge = ChargeState.FULL)
+        val c = cellOf(full)
+        assertTrue(c.charging && c.full && !c.stripes)
+        // The cell's badge is the plug, never the bolt, and a stale or low rule does not replace it.
+        assertEquals(StateBadge.FULL, StateBadges.of(c.charging, c.full, c.low))
+        assertEquals("full · on charger", c.stat)
+        // In its first 30 minutes on the charger (the smart priority's nudge) the line asks to unplug it.
+        val nudged = cellOf(full, signals = DevicePriority.Signals(fullSinceMs = mapOf("watch" to now - 10 * min)))
+        assertEquals("full · unplug", nudged.stat)
+        assertEquals("full · unplug · 29 °C", cellOf(full.copy(temperatureC = 29f), signals = DevicePriority.Signals(fullSinceMs = mapOf("watch" to now - 10 * min))).statWide)
+        assertEquals("full · unplug", cellOf(dev("pen", 100, DeviceKind.STYLUS, charge = ChargeState.FULL), signals = DevicePriority.Signals(fullSinceMs = mapOf("pen" to now - 10 * min))).stat)
     }
 
     @Test fun budsStatListsTheOtherPartsAndTheRowLevelIsTheLowerBud() {
@@ -254,22 +344,57 @@ class NotificationCellsTest {
     }
 
     @Test fun theBudgetAtOneHundredPercentMatchesTheBoard() {
-        // head 52 + strip 40 + marks 18.1 + cells 6 + 3 x 42 + 2 x 3 = 248.1; the board measured 249 (a 256 budget).
+        // head 52 + strip 51 + marks 18.1 + cells 6 + 3 x 40 + 2 x 3 = 253.1 (the board measured 249 with a 40 dp strip and 42 dp cells).
         val h = NotifBudget.expandedDp(1.0f, 6)
-        assertEquals(248.1, h, 0.5)
+        assertEquals(253.1, h, 0.5)
+        assertTrue(h <= NotifBudget.LIMIT_DP)
         assertEquals(h, NotifBudget.expandedDp(1.0f, 3), 0.001)
         assertEquals(52.0, NotifBudget.headDp(1.0f), 0.001)
-        assertEquals(42.0, NotifBudget.cellDp(1.0f, stat = true), 0.1)
+        assertEquals(40.0, NotifBudget.cellDp(1.0f, stat = true), 0.1)
         // Two columns cut the rows: 4 slots are 2 rows, 5 and 6 are 3.
         assertTrue(NotifBudget.expandedDp(1.0f, 4) < NotifBudget.expandedDp(1.0f, 5))
     }
 
+    @Test fun theStripIsTallUnder115AndFortyDpFromThere() {
+        // The plot is 24 dp (a 51 dp strip less 4 above and 23 for the two strips): nearly twice the old 13 dp.
+        assertEquals(51.0, NotifBudget.STRIP_DP, 0.0)
+        assertEquals(40.0, NotifBudget.STRIP_COMPACT_DP, 0.0)
+        for (scale in listOf(0.85f, 1.0f, 1.05f, 1.1f, 1.14f)) {
+            assertEquals("scale $scale", 51.0, NotifBudget.stripDp(scale), 0.0)
+            assertTrue(NotifLayout.forFontScale(scale).tallStrip)
+            assertEquals(51.0, NotifLayout.forFontScale(scale).stripDp, 0.0)
+        }
+        // From 1.15 on the strip must not grow while the text does.
+        for (scale in listOf(1.15f, 1.3f, 1.5f, 1.69f)) {
+            assertEquals("scale $scale", 40.0, NotifBudget.stripDp(scale), 0.0)
+            assertFalse(NotifLayout.forFontScale(scale).tallStrip)
+            assertEquals(40.0, NotifLayout.forFontScale(scale).stripDp, 0.0)
+        }
+        // The stat line drops before the strip shrinks: past about 1.02 three rows of two-line cells no longer fit with 51 dp, so the
+        // cells go one line and the strip stays 51 dp.
+        assertTrue(NotifLayout.forFontScale(1.0f).cellStat)
+        for (scale in listOf(1.05f, 1.1f, 1.14f)) {
+            val l = NotifLayout.forFontScale(scale)
+            assertFalse("scale $scale", l.cellStat)
+            assertTrue(l.strip && l.tallStrip)
+        }
+    }
+
+    @Test fun worstCaseThreeRowsOfTwoLineCellsFitsAtEveryScaleUnder115() {
+        for (scale in listOf(0.85f, 0.9f, 1.0f, 1.02f)) {
+            val l = NotifLayout.forFontScale(scale)
+            assertTrue("scale $scale", l.cellStat && l.tallStrip)
+            val h = NotifBudget.headDp(scale) + l.stripDp + NotifBudget.marksDp(scale) + NotifBudget.cellsDp(scale, stat = true, rows = 3)
+            assertTrue("scale $scale: $h dp", h <= NotifBudget.LIMIT_DP)
+        }
+    }
+
     @Test fun fewerPartsAtLargerTextKeepTheViewInside() {
         // 130%: one-line cells and the strip; 200%: no strip or marks, one column of three.
-        assertEquals(228.0, NotifBudget.expandedDp(1.3f, 6), 1.5)
-        assertEquals(228.0, NotifBudget.expandedDp(2.0f, 3), 1.5)
+        assertEquals(224.2, NotifBudget.expandedDp(1.3f, 6), 1.5)
+        assertEquals(224.2, NotifBudget.expandedDp(2.0f, 3), 4.0)
         // Without the steps the view would not fit: 200% text with the strip and three two-line cells.
-        val without = NotifBudget.headDp(2.0f) + NotifBudget.STRIP_DP + NotifBudget.marksDp(2.0f) + NotifBudget.cellsDp(2.0f, stat = true, rows = 3)
+        val without = NotifBudget.headDp(2.0f) + NotifBudget.STRIP_COMPACT_DP + NotifBudget.marksDp(2.0f) + NotifBudget.cellsDp(2.0f, stat = true, rows = 3)
         assertTrue(without > NotifBudget.LIMIT_DP)
     }
 
@@ -281,7 +406,7 @@ class NotificationCellsTest {
             assertTrue("scale $scale: ${layout.maxSlots} slots", layout.maxSlots in 3..NotificationCells.MAX_SLOTS)
             assertTrue(NotifBudget.expandedDp(scale, layout.maxSlots) <= NotifBudget.LIMIT_DP)
             if (layout.maxSlots < NotificationCells.MAX_SLOTS) {
-                val next = NotifBudget.headDp(scale) + (if (layout.strip) NotifBudget.STRIP_DP + NotifBudget.marksDp(scale) else 0.0) +
+                val next = NotifBudget.headDp(scale) + (if (layout.strip) layout.stripDp + NotifBudget.marksDp(scale) else 0.0) +
                     NotifBudget.cellsDp(scale, stat = false, rows = layout.maxSlots + 1)
                 assertTrue("scale $scale: one more row fits", next > NotifBudget.LIMIT_DP)
             }

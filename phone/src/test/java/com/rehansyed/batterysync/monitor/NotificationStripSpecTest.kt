@@ -72,4 +72,18 @@ class NotificationStripSpecTest {
         // The strip's room under the plot stays.
         assertTrue(spec.layout.bottomDp > NotificationStrip.layout(false).bottomDp - 1f)
     }
+
+    @Test fun theTallStripGivesThePlotAbout24dpAndTheCompactOneAbout13() {
+        // Under 1.15 text: 51 dp less 4 above and 23 for the "Charge" and "Screen" strips.
+        assertEquals(51f, NotificationStrip.HEIGHT_DP, 0f)
+        assertEquals(24f, NotificationStrip.plotDp(NotificationStrip.HEIGHT_DP, screenStrip = true), 0f)
+        // From 1.15 on it stays 40 dp, the plot as it was.
+        assertEquals(40f, NotificationStrip.COMPACT_HEIGHT_DP, 0f)
+        assertEquals(13f, NotificationStrip.plotDp(NotificationStrip.COMPACT_HEIGHT_DP, screenStrip = true), 0f)
+        // The two heights are the budget's.
+        assertEquals(com.rehansyed.batterysync.shared.NotifBudget.STRIP_DP, NotificationStrip.HEIGHT_DP.toDouble(), 0.0)
+        assertEquals(com.rehansyed.batterysync.shared.NotifBudget.STRIP_COMPACT_DP, NotificationStrip.COMPACT_HEIGHT_DP.toDouble(), 0.0)
+        // Without a screen strip the plot takes the room of the missing one, and is never under the compact plot.
+        assertTrue(NotificationStrip.plotDp(NotificationStrip.HEIGHT_DP, screenStrip = false) > 24f)
+    }
 }

@@ -460,14 +460,22 @@ object Notifications {
         head(context, rv, m)
         val phone = m.phone
         if (phone != null && m.layout.strip) {
+            // Two image views, 51dp and 40dp (a RemoteViews height change needs Android 12): the layout picks one by font scale.
+            val tall = m.layout.tallStrip
+            val strip = if (tall) R.id.notif_strip else R.id.notif_strip_compact
+            rv.setViewVisibility(if (tall) R.id.notif_strip_compact else R.id.notif_strip, View.GONE)
             rv.setImageViewBitmap(
-                R.id.notif_strip,
-                NotificationStrip.render(context, history, m.nowMs, phone.level, m.minutesToTarget, m.targetLevel, alarmMarker = m.charging && m.alarmLevel != null),
+                strip,
+                NotificationStrip.render(
+                    context, history, m.nowMs, phone.level, m.minutesToTarget, m.targetLevel, alarmMarker = m.charging && m.alarmLevel != null,
+                    heightDp = if (tall) NotificationStrip.HEIGHT_DP else NotificationStrip.COMPACT_HEIGHT_DP,
+                ),
             )
             rv.setTextViewText(R.id.notif_mark_start, m.markStart)
             rv.setTextViewText(R.id.notif_mark_end, m.markEnd)
         } else {
             rv.setViewVisibility(R.id.notif_strip, View.GONE)
+            rv.setViewVisibility(R.id.notif_strip_compact, View.GONE)
             rv.setViewVisibility(R.id.notif_marks, View.GONE)
         }
         if (m.cells.isEmpty) {

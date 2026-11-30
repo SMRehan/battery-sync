@@ -1,6 +1,5 @@
 package com.rehansyed.batterysync.shared
 
-import java.util.Locale
 import kotlin.math.ceil
 import kotlin.math.max
 
@@ -114,34 +113,73 @@ object NotificationCells {
     ): CellSet {
         val cells = mutableListOf<NotifCell>()
         val noLevel = mutableListOf<String>()
+        val macName = ConnectionSource.macNameOf(others)
         for (s in NotificationRows.listed(others, nowMs)) {
-            val cell = cellOf(s, nowMs, clock, units, extras[s.deviceId], signals)
+            val cell = cellOf(s, nowMs, clock, units, extras[s.deviceId], signals, macName)
             if (cell != null) cells += cell else noLevel += s.name
         }
         return CellSet(prioritise(cells), noLevel.sorted())
     }
 
     /** A device with no valid level has no cell. */
-    private fun cellOf(s: BatteryState, now: Long, clock: (Long) -> String, units: DisplayUnits, extra: CellExtra?, signals: DevicePriority.Signals): NotifCell? {
+    private fun cellOf(
+        s: BatteryState, now: Long, clock: (Long) -> String, units: DisplayUnits, extra: CellExtra?, signals: DevicePriority.Signals, macName: String?,
+    ): NotifCell? {
         val row = NotificationRows.deviceRow(s, now)
         val level = row.level.takeIf { it in 0..100 } ?: return null
         val left = leftMinutes(s, row, now, extra)
-        val stat = statFor(s, row, left, now, clock, units, wide = false)
-        val wide = statFor(s, row, left, now, clock, units, wide = true)
+        val fast = !row.stale && DevicePriority.isFastDrain(s, now, signals.baselinePctPerHour[s.deviceId])
+        val justFull = DevicePriority.justReachedFull(row.full, signals.fullSinceMs[s.deviceId], now)
+        val ctx = StatContext(
+            now = now, clock = clock, units = units, rate = rateOf(s, row, units, now), fast = fast, unplug = justFull,
+            mac = isMac(s), via = viaOf(s, macName),
+        )
+        val stat = statFor(s, row, left, ctx, wide = false)
+        val wide = statFor(s, row, left, ctx, wide = true)
         val spoken = listOf(s.name, "$level%", wide).filter { it.isNotEmpty() }.joinToString(", ")
-            .replace("~", "about ").replace(" · ", ", ")
+            .replace("~", "about ").replace("≈ ", "about ").replace("−", "minus ").replace(" %/h", " percent per hour").replace(" · ", ", ")
         val rank = DevicePriority.rankOf(
             DevicePriority.Candidate(
                 deviceId = s.deviceId, name = s.name, level = level,
                 low = !row.stale && row.family == DisplayRules.Family.LOW, charging = row.charging && !row.full, stale = row.stale,
-                justFull = DevicePriority.justReachedFull(row.full, signals.fullSinceMs[s.deviceId], now),
-                fastDrain = !row.stale && DevicePriority.isFastDrain(s, now, signals.baselinePctPerHour[s.deviceId]),
+                justFull = justFull, fastDrain = fast,
             ),
         )
         return NotifCell(
             s.deviceId, s.name, s.kind, level, row.family, row.charging, row.stale, row.full, row.showsStripes,
             DisplayRules.readingMs(s), stat, wide, spoken, rank,
         )
+    }
+
+    /** What [statFor] needs besides the device: the clock, the signed rate text, whether the drain is fast, the source label. */
+    private class StatContext(
+        val now: Long, val clock: (Long) -> String, val units: DisplayUnits,
+        /** The signed rate ("+410 mA", "≈ −4 %/h", "−8.4 W"), null when unknown, zero or stale. */
+        val rate: String?,
+        /** Draining faster than usual: "fast" follows the rate. */
+        val fast: Boolean,
+        /** Full on its charger for less than [DevicePriority.FULL_NUDGE_MS]: "full · unplug". */
+        val unplug: Boolean,
+        /** The Mac itself. */
+        val mac: Boolean,
+        /** "via MacBook Pro" for a device the Mac reports; null otherwise (and for the Mac itself). */
+        val via: String?,
+    )
+
+    private fun isMac(s: BatteryState): Boolean = s.deviceId.startsWith(MacMerge.MAC_PREFIX)
+
+    /** "via MacBook Pro" when the Mac companion supplies this device; null for every other source and for the Mac itself. */
+    private fun viaOf(s: BatteryState, macName: String?): String? =
+        if (isMac(s)) null else (sourceOf(s, macName) as? ConnectionSource.ViaMac)?.label
+
+    /**
+     * The signed rate for a live device ([RateText]): the measured current in the units setting (the Mac's always in W),
+     * else the estimate from level changes ("≈ −4 %/h"). Null for a device not connected.
+     */
+    private fun rateOf(s: BatteryState, row: NotifRow, units: DisplayUnits, now: Long): String? {
+        if (row.stale) return null
+        val u = if (isMac(s)) units.copy(current = CurrentUnit.WATT) else units
+        return RateText.of(s, u, now)
     }
 
     /** Minutes left on a discharging device and whether the estimate is still learning; null when unknown. */
@@ -155,40 +193,46 @@ object NotificationCells {
     }
 
     /**
-     * Line 2 of a cell. Not connected: its age ("2 h ago"). Earbuds: the other parts ("L 64% · case 41%").
-     * The watch: "charging · full 19:55", wide "charging · +1.1% per min · full 19:55 · 29 °C"; on its charger and
-     * full "full · on charger" (wide adds the temperature). Others: "full · on charger", "charging", "full", else
-     * the time left "~1 h 45 min left" (with "low · " first when low), or "low".
+     * Line 2 of a cell, the signed rate first ("rate first in the line": the stat is one ellipsized line, so what changes comes
+     * first), then "fast" when the drain is above the device's usual, then the state. Not connected: its age ("2 h ago"), no rate.
+     * Earbuds: "≈ −4 %/h · L 64% · case 41%". The watch: short "+410 mA · full 19:55", wide "+410 mA · charging · full 19:55 · 29 °C";
+     * on its charger and full "full · on charger" ("full · unplug" for the first 30 minutes). The Mac: short "−8.4 W · ~6 h 10 min", wide
+     * "−8.4 W · on battery · ~6 h 10 min left". A device the Mac reports: "≈ −9 %/h · via MacBook Pro" (wide adds the state and the time left).
+     * Others: "full · on charger", "charging", "full", else the time left "~1 h 45 min left" (with "low · " first when low), or "low".
      */
-    private fun statFor(
-        s: BatteryState, row: NotifRow, left: Pair<Int, Boolean>?, now: Long, clock: (Long) -> String, units: DisplayUnits, wide: Boolean,
-    ): String {
+    private fun statFor(s: BatteryState, row: NotifRow, left: Pair<Int, Boolean>?, c: StatContext, wide: Boolean): String {
         if (row.stale) return NotificationText.ago(row.line)
-        if (s.kind == DeviceKind.EARBUDS) BudsText.status(s)?.let { return it }
-        val leftText = left?.let { (m, approx) -> (if (approx) "~" else "") + NotificationText.minutesText(m) + " left" }
-        if (s.kind == DeviceKind.WATCH) {
-            val temp = if (wide) s.temperatureC?.let { UnitFormat.formatTempWhole(it, units.temp) } else null
-            val parts = when {
-                row.full -> listOf("full · on charger", temp)
-                row.charging -> listOf("charging", if (wide) rate(s) else null, fullAt(s, now, clock), temp)
-                else -> listOf(leftText, temp)
+        // The rate, and "fast" after it; then whatever the state adds.
+        fun line(vararg tail: String?): String =
+            (listOfNotNull(c.rate, "fast".takeIf { c.rate != null && c.fast }) + tail).filterNotNull().filter { it.isNotEmpty() }.joinToString(" · ")
+        val fullText = if (c.unplug) "full · unplug" else "full · on charger"
+        val leftShort = left?.let { (m, approx) -> (if (approx) "~" else "") + NotificationText.minutesText(m) }
+        val leftText = leftShort?.let { "$it left" }
+        val temp = if (wide) s.temperatureC?.let { UnitFormat.formatTempWhole(it, c.units.temp) } else null
+        if (s.kind == DeviceKind.EARBUDS) BudsText.status(s)?.let { return line(it) }
+        if (s.kind == DeviceKind.WATCH || c.mac) {
+            return when {
+                row.full -> line(fullText, temp)
+                // With a rate the sign already says "charging"; the short line saves the room for the full time.
+                row.charging -> if (wide) line("charging", fullAt(s, c.now, c.clock), temp) else line("charging".takeIf { c.rate == null }, fullAt(s, c.now, c.clock))
+                c.mac && s.adapterWatts != null -> line("plugged in", temp)
+                c.mac -> if (wide) line("on battery", leftText, temp) else line(leftShort ?: "on battery")
+                else -> line(leftText, temp)
             }
-            return parts.filterNotNull().filter { it.isNotEmpty() }.joinToString(" · ")
         }
-        return when {
-            row.full -> "full · on charger"
+        val state = when {
+            row.full -> fullText
             row.charging -> "charging"
             row.level == 100 -> "full"
-            row.family == DisplayRules.Family.LOW -> if (leftText != null) "low · $leftText" else "low"
-            else -> leftText.orEmpty()
+            row.family == DisplayRules.Family.LOW -> "low"
+            else -> null
         }
-    }
-
-    /** "+1.1% per min": the watch's charge current over its measured capacity; null without both. */
-    private fun rate(s: BatteryState): String? {
-        val ma = s.currentMa?.takeIf { it > 0 } ?: return null
-        val cap = s.capacityMah?.takeIf { it > 0 } ?: return null
-        return "+%.1f%% per min".format(Locale.US, ma / cap * 100.0 / 60.0)
+        val low = row.family == DisplayRules.Family.LOW && !row.charging && !row.full
+        if (c.via != null) {
+            // The source is the cell's identity: "via MacBook Pro" stays; the rate says charging or draining, so the state word goes (except low).
+            return if (wide) line(state, c.via, leftText) else line(state.takeIf { c.rate == null || low }, c.via)
+        }
+        return if (low) line("low", leftText) else line(state ?: leftText)
     }
 
     /** "full 19:55" or "full in 40 min", from the watch's minutes to full moved on to now; null with no estimate. */
@@ -242,9 +286,13 @@ object NotificationCells {
  * assumed; Android 14's non-linear scaling of larger text only makes it smaller. Line heights are the
  * boards' unitless multipliers (14sp 1.43, 13sp 1.38, 12sp 1.34, 17sp and 11sp 1.3).
  *
- * At 100% with three rows of two-line cells: head 52 + strip 40 + marks (2 + 16.1) + cells (6 above the first
- * row + 3 rows x 42.0 + 2 gaps x 3) = 52 + 40 + 18.1 + 138 = 248.1 dp; the board measured 249. At 130% the cells are
- * one line: 59.4 + 40 + 22.9 + 6 + 3 x 31.3 + 6 = 228 dp. At 200% there is no strip: 84.8 + 6 + 3 x 43.9 + 6 = 228 dp.
+ * The strip is [STRIP_DP] (51, a plot of about 24 dp: 51 minus 4 above and 23 for the two strips) under 1.15 text and
+ * [STRIP_COMPACT_DP] (40, a plot of about 13 dp) from 1.15 on. At 100% with three rows of two-line cells (padding 3 above and
+ * below the text, so a cell is 40 dp): head 52 + strip 51 + marks (2 + 16.1) + cells (6 above the first row + 3 rows x 40.0 +
+ * 2 gaps x 3) = 52 + 51 + 18.1 + 132 = 253.1 dp. With the old 4 dp cell padding it would be 259 dp, so the padding gave the
+ * 11 dp the taller strip needed. At 130% the cells are one line and the strip is 40: 59.4 + 40 + 22.9 + 6 + 3 x 31.3 + 6 = 228 dp.
+ * At 200% there is no strip: 84.8 + 6 + 3 x 43.9 + 6 = 228 dp. Between 1.02 and 1.15 the stat line drops first and the strip keeps
+ * its 51 dp.
  */
 object NotifBudget {
     /** What the expanded view must stay inside, dp. */
@@ -253,8 +301,14 @@ object NotifBudget {
     /** The head row's minimum height, dp. */
     const val HEAD_MIN_DP = 52.0
 
-    /** The strip's bitmap height ([NotificationStrip.HEIGHT_DP] in the phone module), dp. */
-    const val STRIP_DP = 40.0
+    /** The strip's height under 1.15 text ([NotificationStrip.HEIGHT_DP] in the phone module), dp: a plot of about 24 dp. */
+    const val STRIP_DP = 51.0
+
+    /** The strip's height from 1.15 text on ([NotificationStrip.COMPACT_HEIGHT_DP]), dp: a plot of about 13 dp. */
+    const val STRIP_COMPACT_DP = 40.0
+
+    /** The strip at [fontScale]: the tall one while the text is under [NotifLayout.FONT_130], else the compact one. */
+    fun stripDp(fontScale: Float): Double = if (fontScale < NotifLayout.FONT_130) STRIP_DP else STRIP_COMPACT_DP
 
     /** Gap above the first cell row (3 container + 3 row), dp. */
     const val CELLS_TOP_DP = 6.0
@@ -263,7 +317,7 @@ object NotifBudget {
     const val GAP_DP = 3.0
 
     /** Vertical padding of a cell, top plus bottom, dp. */
-    const val CELL_PADDING_DP = 8.0
+    const val CELL_PADDING_DP = 6.0
 
     /** Cell minimum height with its second line, and without it, dp. */
     const val CELL_MIN_DP = 38.0
@@ -298,14 +352,14 @@ object NotifBudget {
      * stat line under 1.15 (up to about 1.07) and the strip from 1.15 on (up to about 1.55).
      */
     fun fits(fontScale: Float, stat: Boolean): Boolean =
-        headDp(fontScale) + STRIP_DP + marksDp(fontScale) + cellsDp(fontScale, stat, rows = 3) <= LIMIT_DP
+        headDp(fontScale) + stripDp(fontScale) + marksDp(fontScale) + cellsDp(fontScale, stat, rows = 3) <= LIMIT_DP
 
     /**
      * Most cell rows of one column that fit [LIMIT_DP] at [fontScale] (with the strip and marks when [strip]), at least 3
      * (the minimum layout) and at most [NotificationCells.MAX_SLOTS]: what the one-column layout (1.3 up to 1.7) uses as its slots.
      */
     fun maxRows(fontScale: Float, stat: Boolean, strip: Boolean): Int {
-        val chart = if (strip) STRIP_DP + marksDp(fontScale) else 0.0
+        val chart = if (strip) stripDp(fontScale) + marksDp(fontScale) else 0.0
         val free = LIMIT_DP - headDp(fontScale) - chart
         var rows = 3
         while (rows < NotificationCells.MAX_SLOTS && cellsDp(fontScale, stat, rows + 1) <= free) rows++
@@ -317,7 +371,7 @@ object NotifBudget {
         val layout = NotifLayout.forFontScale(fontScale)
         val columns = if (layout.twoColumns && slots >= NotificationCells.TWO_COLUMNS_FROM) 2 else 1
         val rows = ceil(slots.coerceAtMost(layout.maxSlots) / columns.toDouble()).toInt()
-        val chart = if (layout.strip) STRIP_DP + marksDp(fontScale) else 0.0
+        val chart = if (layout.strip) layout.stripDp + marksDp(fontScale) else 0.0
         return headDp(fontScale) + chart + cellsDp(fontScale, layout.cellStat, rows)
     }
 }

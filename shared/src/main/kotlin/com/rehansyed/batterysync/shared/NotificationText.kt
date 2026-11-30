@@ -56,7 +56,12 @@ data class NotifLayout(
     val twoColumns: Boolean,
     /** The marks row starts at its short start and short end. */
     val marksFromShort: Boolean,
+    /** The strip is the tall one (51 dp, a plot of about 24 dp): under 1.15 text; from there on it is 40 dp ([NotifBudget.stripDp]). */
+    val tallStrip: Boolean = false,
 ) {
+    /** The strip's height in the expanded view, dp. */
+    val stripDp: Double get() = if (tallStrip) NotifBudget.STRIP_DP else NotifBudget.STRIP_COMPACT_DP
+
     /** Widest the head block may be, dp: 96, or 136 at 200% text. */
     val blockMaxDp: Int get() = if (collapsedCompact) 136 else 96
 
@@ -77,9 +82,9 @@ data class NotifLayout(
                 NotifLayout(false, 1, strip, StatsFacts.THREE, false, false, NotifBudget.maxRows(fontScale, stat = false, strip = strip), false, true)
             }
             fontScale >= FONT_130 -> NotifLayout(false, 1, NotifBudget.fits(fontScale, stat = false), StatsFacts.THREE, false, false, NotificationCells.MAX_SLOTS, true, true)
-            // Under 1.15 the stat line stays while three rows of two-line cells fit the budget (up to about 1.07); a scale
+            // Under 1.15 the stat line stays while three rows of two-line cells fit the budget (up to about 1.02); a scale
             // in between that does not fit drops it early, so the view never leaves 256dp.
-            else -> NotifLayout(false, 2, true, StatsFacts.FOUR, false, NotifBudget.fits(fontScale, stat = true), NotificationCells.MAX_SLOTS, true, false)
+            else -> NotifLayout(false, 2, true, StatsFacts.FOUR, false, NotifBudget.fits(fontScale, stat = true), NotificationCells.MAX_SLOTS, true, false, tallStrip = true)
         }
     }
 }
