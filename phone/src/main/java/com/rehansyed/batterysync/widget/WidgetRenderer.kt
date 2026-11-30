@@ -169,9 +169,6 @@ internal object WidgetRenderer {
     /** The percentage on the 4x1 and 2x1 cells, sp: the size it is drawn at, shrinking with a narrow cell. */
     private const val STACK_PCT_SP = 16f
 
-    /** How far the 4x1 / 2x1 text column starts below the top when the corner chip shows, dp (the chip is 16dp, 3dp in). */
-    private const val STACK_CHIP_CLEARANCE_DP = 10f
-
     /**
      * The most text-bitmap bytes one update carries (each distinct bitmap once: RemoteViews share one bitmap cache across a
      * responsive set). An update crosses Binder, whose buffer is 1 MB for the whole process; past this the rest of the text
@@ -340,8 +337,8 @@ internal object WidgetRenderer {
                 drawText(rv, R.id.wp_chg, line, WidgetTextStyle.CURRENT, WidgetTextImages.spToPx(ctx, WidgetChargeLine.TEXT_SP), content)
             }
             if (bigText) rv.setViewVisibility(R.id.wp_icon_frame, View.GONE)
-            // The chip sits over the top-end corner; the text column starts under it so the two never touch.
-            if (cornerGlyph(rv, row, if (bigText) -1f else null)) rv.setViewPadding(R.id.wp_text_col, 0, px(STACK_CHIP_CLEARANCE_DP), 0, 0)
+            // The chip sits over the top-end corner; the layout's top clearance (every cell, so a row lines up) keeps it off the text.
+            cornerGlyph(rv, row, if (bigText) -1f else null)
             return rv
         }
 

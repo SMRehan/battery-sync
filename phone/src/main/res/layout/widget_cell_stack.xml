@@ -26,6 +26,7 @@
         android:importantForAccessibility="noHideDescendants"
         android:orientation="vertical"
         android:paddingStart="7dp"
+        android:paddingTop="@dimen/widget_stack_chip_clearance"
         android:paddingEnd="5dp">
 
         <!-- Icon and percentage. -->

@@ -3,4 +3,7 @@
     <!-- Outer radius = the system widget radius on Android 12+, 28dp before. Cells are 14dp (Round 4), inset 8dp from the edge, 4dp apart. -->
     <dimen name="widget_radius">28dp</dimen>
     <dimen name="widget_inner_radius">14dp</dimen>
+    <!-- The 4x1 / 2x1 cell's top padding: the content sits a little low so the 16dp corner chip (3dp in) never touches the
+         percentage. Every cell has it, chip or not, so the percentages in one row line up. -->
+    <dimen name="widget_stack_chip_clearance">8dp</dimen>
 </resources>
