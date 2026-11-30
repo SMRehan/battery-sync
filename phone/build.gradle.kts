@@ -60,6 +60,11 @@ android {
         buildConfig = true
     }
 
+    testOptions {
+        // Robolectric inflates the real layouts and resources for the RemoteViews tests.
+        unitTests.isIncludeAndroidResources = true
+    }
+
     lint {
         // BATTERY_STATS / DUMP are declared on purpose: the optional privileged source grants them
         // with `pm grant` (development protection level). Normal installs never hold them.
@@ -96,6 +101,7 @@ dependencies {
     // Home Assistant source: REST and the WebSocket registry lists, only to the user's own Home Assistant.
     implementation(libs.okhttp)
     testImplementation(libs.junit)
+    testImplementation(libs.robolectric)
     testImplementation(libs.okhttp.mockwebserver)
     testImplementation(libs.coroutines.test)
 }

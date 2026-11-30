@@ -498,6 +498,8 @@ object Notifications {
     private fun addCellGrid(context: Context, rv: RemoteViews, plan: CellPlan, layout: NotifLayout) {
         val items: List<RemoteViews> = plan.cells.map { cellView(context, it, plan.columns, layout) } +
             listOfNotNull(plan.more?.let { moreCellView(context, it, layout) })
+        // A re-applied update must not append a second set of rows to the container it already filled.
+        rv.removeAllViews(R.id.notif_cells)
         for (rowItems in items.chunked(plan.columns)) {
             val row = RemoteViews(context.packageName, R.layout.notif_cell_row)
             rowItems.forEachIndexed { i, cell ->
