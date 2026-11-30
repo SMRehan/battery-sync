@@ -44,9 +44,44 @@ public enum WidgetPriority {
             .map(\.0)
     }
 
-    /// The single most urgent device (Control Center), falling back to this Mac when nothing else reports.
+    /// The single most urgent device for the Control Center control, falling back to this Mac when nothing else reports.
+    /// Here low outranks "full · unplug" (design: one slot, the one that needs you first).
     public static func mostUrgent(_ snapshot: WidgetSnapshot, nowMs: Int64) -> WidgetItem? {
-        ordered(snapshot.items, nowMs: nowMs, lowLevel: snapshot.lowLevel).first
+        let list = ordered(snapshot.items, nowMs: nowMs, lowLevel: snapshot.lowLevel)
+        return list.first { !$0.isThisMac && tier($0, nowMs: nowMs, lowLevel: snapshot.lowLevel) == .low } ?? list.first
+    }
+
+    /// The second line of a cell: why it is there ("Full · unplug", "Low · ~1 h 45 min", "≈−9 %/h · fast", "≈+18 %/h"), or the
+    /// rate, or nil. "not connected" for a device that is reporting but not linked.
+    public static func reason(_ item: WidgetItem, nowMs: Int64, lowLevel: Int = defaultLowLevel) -> String? {
+        let t = tier(item, nowMs: nowMs, lowLevel: lowLevel)
+        let trend = item.pctPerHour.map { WidgetRate(value: $0, unit: .percentPerHour).text }
+        switch t {
+        case .justFull: return "Full · unplug"
+        case .notConnected: return "not connected"
+        case .low:
+            if let r = item.pctPerHour, r < 0 { return "Low · ~" + duration(minutes: Int(Double(item.level) / -r * 60)) }
+            return "Low"
+        case .drainingFast: return (trend ?? "") + " · fast"
+        case .charging: return trend ?? item.rate.map(\.text) ?? "Charging"
+        case .connected:
+            if item.full { return "Full · on charger" }
+            return trend ?? item.rate.flatMap { $0.value != 0 ? $0.text : nil }
+        }
+    }
+
+    /// "12 min", "4 h 16 min", "2 h" (the design's duration style).
+    public static func duration(minutes: Int) -> String {
+        let m = max(0, minutes)
+        if m < 60 { return "\(m) min" }
+        return m % 60 == 0 ? "\(m / 60) h" : "\(m / 60) h \(m % 60) min"
+    }
+
+    /// "3 min ago", "2 h ago"; nil under 2 minutes (DESIGN.md: every reading older than 2 min carries its age).
+    public static func age(_ item: WidgetItem, nowMs: Int64) -> String? {
+        let m = Int((nowMs - item.readingAtMs) / 60_000)
+        guard m >= 2 else { return nil }
+        return m < 60 ? "\(m) min ago" : "\(m / 60) h ago"
     }
 
     /// The next time the order can change on its own (a just-full window ending, a reading going stale), for the timeline.

@@ -42,21 +42,10 @@ struct UrgentValueProvider: ControlValueProvider {
         guard let item = WidgetPriority.mostUrgent(snap, nowMs: nowMs) else {
             return UrgentValue(title: "battery-sync", subtitle: "Nothing reporting", glyph: "battery.50percent")
         }
-        let state: String
-        switch WidgetBadge.of(item, lowLevel: snap.lowLevel) {
-        case .plug: state = "Full · unplug"
-        case .charging: state = "Charging"
-        case .low: state = "Low"
-        case .none: state = item.rate.map(\.text) ?? item.source.label
-        }
-        let glyph: String
-        switch WidgetBadge.of(item, lowLevel: snap.lowLevel) {
-        case .plug: glyph = "powerplug.portrait.fill"
-        case .charging: glyph = "bolt.fill"
-        case .low: glyph = "exclamationmark.circle.fill"
-        case .none: glyph = item.glyph
-        }
-        return UrgentValue(title: "\(item.name) \(item.level)%", subtitle: state, glyph: glyph)
+        // Title "name · %", subtitle = the reason (and the path in words), glyph = the device; macOS draws the control's chrome.
+        let reason = WidgetPriority.reason(item, nowMs: nowMs, lowLevel: snap.lowLevel)
+        let subtitle = [reason, item.source.label].compactMap { $0 }.joined(separator: " · ")
+        return UrgentValue(title: "\(item.name) · \(item.level)%", subtitle: subtitle, glyph: item.glyph)
     }
 }
 

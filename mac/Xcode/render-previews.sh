@@ -7,5 +7,5 @@ OUT="${1:?usage: render-previews.sh <out-dir>}"
 BIN="build/widget-previews"
 mkdir -p build
 swiftc -O -target "$(uname -m)-apple-macos14.0" -o "$BIN" \
-  Sources/BatterySyncWidgetData/*.swift Widget/DevicesWidgetView.swift Xcode/WidgetPreviews/main.swift
+  Sources/BatterySyncWidgetData/*.swift Widget/DevicesWidgetView.swift Widget/PathGlyphs.swift Xcode/WidgetPreviews/main.swift
 "$BIN" "$OUT"

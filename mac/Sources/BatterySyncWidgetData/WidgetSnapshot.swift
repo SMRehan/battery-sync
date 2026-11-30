@@ -31,32 +31,31 @@ public enum WidgetSource: String, Codable, Sendable, CaseIterable {
         }
     }
 
-    /// The hop glyph (SF Symbol): this Mac or the phone.
-    public var glyph: String { viaPhone ? "smartphone" : "laptopcomputer" }
+    /// The path glyph of the design's legend (HANDOVER "Data path glyphs"): the battery-sync app on the device itself (sync),
+    /// Bluetooth direct to this Mac (also HID batteries), via the phone, via another Mac, Home Assistant.
+    public enum PathGlyph: String, Sendable { case sync, bluetooth, phone, laptop, home }
 
-    /// The short tag beside the hop glyph in the widget cells; empty when the glyph says it all.
-    public var tag: String {
+    public var pathGlyph: PathGlyph {
         switch self {
-        case .macBattery, .phone: return ""
-        case .macBluetooth, .phoneBluetooth: return "BT"
-        case .macHID: return "HID"
-        case .watchApp: return "APP"
-        case .homeAssistant: return "HA"
-        case .otherMac: return "MAC"
+        case .macBattery: return .sync
+        case .macBluetooth, .macHID: return .bluetooth
+        case .phone, .phoneBluetooth, .watchApp: return .phone
+        case .homeAssistant: return .home
+        case .otherMac: return .laptop
         }
     }
 
     /// Words for accessibility and the large widget.
     public var label: String {
         switch self {
-        case .macBattery: return "This Mac"
-        case .macBluetooth: return "This Mac · Bluetooth"
-        case .macHID: return "This Mac · HID"
-        case .phone: return "From the phone"
-        case .phoneBluetooth: return "Via phone · Bluetooth"
-        case .watchApp: return "Via phone · watch app"
-        case .homeAssistant: return "Via phone · Home Assistant"
-        case .otherMac: return "Via phone · other Mac"
+        case .macBattery: return "battery-sync on this Mac"
+        case .macBluetooth: return "Bluetooth, direct"
+        case .macHID: return "Bluetooth, direct (HID)"
+        case .phone: return "via the phone"
+        case .phoneBluetooth: return "via the phone (its Bluetooth)"
+        case .watchApp: return "via the phone (watch app)"
+        case .homeAssistant: return "via the phone (Home Assistant)"
+        case .otherMac: return "via the other Mac"
         }
     }
 
@@ -103,14 +102,19 @@ public struct WidgetRate: Codable, Equatable, Sendable {
     public var unit: Unit
     public init(value: Double, unit: Unit) { self.value = value; self.unit = unit }
 
-    /// `+12.4 W`, `−850 mA`, `≈ −9 %/h` (true minus sign, no sign for zero).
+    /// `+12 W`, `−7.8 W`, `+850 mA`, `≈−9 %/h`, `≈−0.6 %/day` below 0.5 %/h (true minus sign, no sign for zero).
     public var text: String {
         let sign = value > 0 ? "+" : (value < 0 ? "\u{2212}" : "")
         let mag = abs(value)
         switch unit {
         case .watts: return sign + (mag >= 10 ? String(format: "%.0f", mag) : String(format: "%.1f", mag)) + " W"
         case .milliamps: return sign + String(format: "%.0f", mag) + " mA"
-        case .percentPerHour: return "\u{2248} " + sign + String(format: "%.0f", mag.rounded()) + " %/h"
+        case .percentPerHour:
+            if mag < 0.5 {
+                let day = mag * 24
+                return "\u{2248}" + sign + (day < 10 ? String(format: "%.1f", day) : String(format: "%.0f", day)) + " %/day"
+            }
+            return "\u{2248}" + sign + String(format: "%.0f", mag.rounded()) + " %/h"
         }
     }
 }

@@ -69,7 +69,25 @@ import Testing
         #expect(WidgetRate(value: -7.84, unit: .watts).text == "\u{2212}7.8 W")
         #expect(WidgetRate(value: 12.4, unit: .watts).text == "+12 W")
         #expect(WidgetRate(value: 850, unit: .milliamps).text == "+850 mA")
-        #expect(WidgetRate(value: -9.4, unit: .percentPerHour).text == "\u{2248} \u{2212}9 %/h")
+        #expect(WidgetRate(value: -9.4, unit: .percentPerHour).text == "\u{2248}\u{2212}9 %/h")
+        #expect(WidgetRate(value: -0.025, unit: .percentPerHour).text == "\u{2248}\u{2212}0.6 %/day")
+    }
+
+    @Test func reasons() {
+        #expect(WidgetPriority.reason(item("f", level: 100, full: true, fullAgo: min), nowMs: now) == "Full · unplug")
+        #expect(WidgetPriority.reason(item("l", level: 7, trend: -4), nowMs: now) == "Low · ~1 h 45 min")
+        #expect(WidgetPriority.reason(item("l", level: 7), nowMs: now) == "Low")
+        #expect(WidgetPriority.reason(item("d", level: 60, trend: -9), nowMs: now) == "\u{2248}\u{2212}9 %/h · fast")
+        #expect(WidgetPriority.reason(item("c", level: 60, charging: true, trend: 18), nowMs: now) == "\u{2248}+18 %/h")
+        #expect(WidgetPriority.reason(item("o", level: 60), nowMs: now) == nil)
+        #expect(WidgetPriority.duration(minutes: 256) == "4 h 16 min")
+    }
+
+    @Test func controlPrefersLowOverFull() {
+        let snap = WidgetSnapshot(writtenAtMs: now, macName: "Mac", phonePaired: true,
+                                  items: [item("full", level: 100, full: true, fullAgo: min), item("low", level: 9)])
+        #expect(WidgetPriority.mostUrgent(snap, nowMs: now)?.id == "low")
+        #expect(WidgetPriority.ordered(snap.items, nowMs: now).first?.id == "full")
     }
 
     @Test func trackerNeedsTenMinutesAndResetsOnPlug() {
