@@ -142,4 +142,20 @@ class MacHistorySyncTest {
         val r = MacLinkSession(t2, FakeStore(key), { _, _ -> }, phoneSnapshot = { PhoneFrame(byteArrayOf(4)) { sent++ } }).sync(null)
         assertTrue(r.ok); assertEquals(0, sent)
     }
+
+    @Test fun `a multi-part snapshot is written in order, and a Mac that rejects the continuations still counts part one as sent`() = runBlocking {
+        var sent = 0
+        val parts = listOf(byteArrayOf(0x04, 1), byteArrayOf(0x05, 2), byteArrayOf(0x05, 3))
+        val t = mac()
+        val s = MacLinkSession(t, FakeStore(key), { _, _ -> }, MacLinkTiming(), historySink, phoneSnapshot = { PhoneFrame(parts[0], parts.drop(1)) { sent++ } })
+        assertTrue(s.sync(null).ok)
+        val written = t.writes.filter { it.first == MacProtocol.PHONE_SNAPSHOT_UUID }.map { it.second }
+        assertEquals(3, written.size); parts.forEachIndexed { i, p -> assertArrayEquals(p, written[i]) }
+        assertEquals(1, sent)
+        // An older Mac build answers the continuation with an error: the sync still succeeds and part one was recorded.
+        var sent2 = 0
+        val t2 = mac().also { tr -> val base = tr.onWrite; tr.onWrite = { u, v -> if (u == MacProtocol.PHONE_SNAPSHOT_UUID && v[0] == 0x05.toByte()) throw MacLinkException(MacLinkFailure.GATT_ERROR); base(u, v) } }
+        val r = MacLinkSession(t2, FakeStore(key), { _, _ -> }, phoneSnapshot = { PhoneFrame(parts[0], parts.drop(1)) { sent2++ } }).sync(null)
+        assertTrue(r.ok); assertEquals(1, sent2)
+    }
 }

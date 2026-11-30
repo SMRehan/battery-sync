@@ -58,7 +58,10 @@ object MacMerge {
 
     /** The id a device only the Mac sees is stored under: the normalised address, else `macdev:<name>|<KIND>`. */
     fun accessoryId(d: MacDevice): String =
-        normalizeAddress(d.addr) ?: (NO_ADDRESS_PREFIX + nameKey(d.name) + "|" + kindOf(d).name)
+        normalizeAddress(d.addr) ?: noAddressKey(d.name, kindOf(d))
+
+    /** `macdev:<name trimmed, lower case>|<KIND>`: the key of a device with no Bluetooth address, the same on the phone and on the Mac. */
+    fun noAddressKey(name: String?, kind: DeviceKind): String = NO_ADDRESS_PREFIX + nameKey(name) + "|" + kind.name
 
     /** Rows the Mac may merge into: Bluetooth accessories, not the phone, the watch, the watch's own devices or the Mac. */
     fun isMergeCandidate(s: BatteryState): Boolean =
@@ -115,6 +118,7 @@ object MacMerge {
             lastCaseLevel = case, caseSeenMs = if (case != null) macAtMs else null,
             valueSources = sources, fromMac = true,
             viaMacId = mac?.id, viaMacName = mac?.name, viaMacDesktop = mac?.desktop?.takeIf { it },
+            vendorId = d.vid, productId = d.pid,
         )
     }
 

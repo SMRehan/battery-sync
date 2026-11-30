@@ -105,8 +105,13 @@ fun interface MacHistorySink {
     suspend fun record(macId: String?, records: List<MacHistoryRecord>)
 }
 
-/** A phone snapshot frame ready to write (section 4c); [onSent] records it once the Mac took it. */
-class PhoneFrame(val bytes: ByteArray, val onSent: () -> Unit)
+/**
+ * A phone snapshot ready to write (section 4c): [bytes] is part 0 (a normal frame) and [more] the continuation frames, in order.
+ * [onSent] records it once the Mac took part 0.
+ */
+class PhoneFrame(val bytes: ByteArray, val more: List<ByteArray>, val onSent: () -> Unit) {
+    constructor(bytes: ByteArray, onSent: () -> Unit) : this(bytes, emptyList(), onSent)
+}
 
 /** What the phone tells the Mac about itself and its devices; [frame] returns null when nothing is due (at most once a minute). */
 fun interface PhoneSnapshotSource {
@@ -271,8 +276,11 @@ class MacLinkSession(
         try {
             val f = source.frame(key) ?: return
             transport.write(MacProtocol.PHONE_SNAPSHOT_UUID, f.bytes)
+            // Part 0 is a complete snapshot for any Mac build. A failed continuation (an older build rejects them, or a drop) leaves the
+            // Mac with the part it has, and the next change or the 15 min repeat sends all of it again under a new snapshot id.
             f.onSent()
             phoneSnapshotsSent++
+            for (part in f.more) transport.write(MacProtocol.PHONE_SNAPSHOT_UUID, part)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

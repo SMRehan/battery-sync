@@ -45,10 +45,15 @@ public struct PhoneDevice: Codable, Equatable, Sendable {
     /// With src mac: the other Mac's id and name (a LAPTOP device is that Mac itself).
     public var macId: String?
     public var via: String?
+    /// Vendor and product ID where the phone knows them (a device a Mac reported with them); absent is fine.
+    public var vid: Int?
+    public var pid: Int?
 
     public init(id: String, addr: String? = nil, name: String? = nil, kind: String? = nil, level: Int? = nil, state: String? = nil,
                 left: Int? = nil, right: Int? = nil, caseLevel: Int? = nil, leftCharging: Bool? = nil, rightCharging: Bool? = nil,
-                caseCharging: Bool? = nil, connected: Bool? = nil, readingAtMs: Int64? = nil, src: String? = nil, macId: String? = nil, via: String? = nil) {
+                caseCharging: Bool? = nil, connected: Bool? = nil, readingAtMs: Int64? = nil, src: String? = nil, macId: String? = nil, via: String? = nil,
+                vid: Int? = nil, pid: Int? = nil) {
+        self.vid = vid; self.pid = pid
         self.id = id; self.addr = addr; self.name = name; self.kind = kind; self.level = level; self.state = state
         self.left = left; self.right = right; self.caseLevel = caseLevel; self.leftCharging = leftCharging
         self.rightCharging = rightCharging; self.caseCharging = caseCharging; self.connected = connected; self.readingAtMs = readingAtMs; self.src = src
@@ -61,22 +66,45 @@ public struct PhoneDevice: Codable, Equatable, Sendable {
     enum CodingKeys: String, CodingKey {
         case id, addr, name, kind, level, state, left, right
         case caseLevel = "case"
-        case leftCharging, rightCharging, caseCharging, connected, readingAtMs, src, macId, via
+        case leftCharging, rightCharging, caseCharging, connected, readingAtMs, src, macId, via, vid, pid
     }
+
+    /// `macdev:<name trimmed, lower case>|<KIND>` for a device with no Bluetooth address: the phone's id for a device only a Mac sees
+    /// (`MacMerge.accessoryId`), else built from the name and kind the same way. Nil for a device with an address.
+    public var macdevKey: String? {
+        if id.hasPrefix(noAddressPrefix) { return id }
+        guard normalizeAddress(addr) == nil, normalizeAddress(id) == nil else { return nil }
+        return noAddressKey(name: name ?? "", kind: kind ?? DeviceKind.other.rawValue)
+    }
+}
+
+public let noAddressPrefix = "macdev:"
+
+/// The key of a device with no Bluetooth address, the same on the phone (`MacMerge.noAddressKey`) and on the Mac.
+public func noAddressKey(name: String, kind: String) -> String {
+    noAddressPrefix + name.trimmingCharacters(in: .whitespaces).lowercased() + "|" + kind
+}
+
+public extension BtDevice {
+    /// The `macdev:` key of a device the Mac reads without an address (the accessory list); nil when it has an address.
+    var macdevKey: String? { normalizeAddress(addr) == nil ? noAddressKey(name: name, kind: kind.rawValue) : nil }
 }
 
 public struct PhoneSnapshotDocument: Codable, Equatable, Sendable {
     public var v: Int?
     public var phone: PhoneInfo?
     public var devices: [PhoneDevice]
+    /// Part 0 only: how many frames the snapshot has (the rest are `0x05` continuations). Absent: this frame is everything.
+    public var parts: Int?
 
-    public init(phone: PhoneInfo?, devices: [PhoneDevice]) { v = 1; self.phone = phone; self.devices = devices }
+    public init(phone: PhoneInfo?, devices: [PhoneDevice], parts: Int? = nil) { v = 1; self.phone = phone; self.devices = devices; self.parts = parts }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         v = try c.decodeIfPresent(Int.self, forKey: .v)
         phone = try c.decodeIfPresent(PhoneInfo.self, forKey: .phone)
         devices = try c.decodeIfPresent([PhoneDevice].self, forKey: .devices) ?? []
+        parts = try c.decodeIfPresent(Int.self, forKey: .parts)
     }
 }
 
@@ -106,6 +134,46 @@ public extension MacProtocol {
         let mac = f.subdata(in: (headerLength + len)..<f.count)
         guard equal(mac, hmac(key: key, Data("phone-snap-v1".utf8), header, body)) else { return nil }
         return ParsedFrame(seq: f.bigEndianValue(at: 1, width: 8), sentAtMs: f.bigEndianValue(at: 9, width: 8), body: body)
+    }
+
+    static let phonePartType: UInt8 = 0x05
+    /// `0x05 | seq(8) | sentAtMs(8) | bodyLen(4) | index(1) | count(1)`.
+    static let phonePartHeaderLength = headerLength + 2
+    /// The most frames one snapshot may have.
+    static let maxPhoneParts = 8
+
+    /// A verified continuation: part `index` of `count` of the snapshot `seq` (the seq of its part 0).
+    struct PhonePart: Equatable {
+        public let seq: UInt64
+        public let sentAtMs: UInt64
+        public let index: Int
+        public let count: Int
+        public let body: Data
+    }
+
+    /// `0x05 | seq | sentAtMs | bodyLen | index | count | body | HMAC(key, "phone-snap-part-v1" | header(23) | body)`.
+    static func phonePart(key: Data, seq: UInt64, sentAtMs: UInt64, index: Int, count: Int, body: Data) -> Data {
+        var header = Data([phonePartType])
+        header.append(.bigEndian(seq, width: 8))
+        header.append(.bigEndian(sentAtMs, width: 8))
+        header.append(.bigEndian(UInt64(body.count), width: 4))
+        header.append(contentsOf: [UInt8(index), UInt8(count)])
+        return header + body + hmac(key: key, Data("phone-snap-part-v1".utf8), header, body)
+    }
+
+    /// Verifies and splits a continuation frame; nil on any malformation, an impossible index or count, or a bad HMAC.
+    static func parsePhonePart(_ frame: Data, key: Data) -> PhonePart? {
+        let f = Data(frame)
+        guard f.count >= phonePartHeaderLength + hmacLength, f[0] == phonePartType else { return nil }
+        let len = Int(f.bigEndianValue(at: 17, width: 4))
+        guard f.count == phonePartHeaderLength + len + hmacLength else { return nil }
+        let index = Int(f[21]), count = Int(f[22])
+        guard (2...maxPhoneParts).contains(count), (1..<count).contains(index) else { return nil }
+        let header = f.subdata(in: 0..<phonePartHeaderLength)
+        let body = f.subdata(in: phonePartHeaderLength..<(phonePartHeaderLength + len))
+        let tag = f.subdata(in: (phonePartHeaderLength + len)..<f.count)
+        guard equal(tag, hmac(key: key, Data("phone-snap-part-v1".utf8), header, body)) else { return nil }
+        return PhonePart(seq: f.bigEndianValue(at: 1, width: 8), sentAtMs: f.bigEndianValue(at: 9, width: 8), index: index, count: count, body: body)
     }
 
     /// A phone frame's body as a document (gzip or plain JSON).
@@ -154,32 +222,110 @@ public final class PhoneStore: @unchecked Sendable {
     public var document: PhoneSnapshotDocument? { lock.withLock { stored.doc } }
     public var receivedAtMs: Int64? { lock.withLock { stored.receivedAtMs } }
 
-    /// Accepts a verified frame from `phoneId` when its seq is greater than the last accepted one; stores it and logs it.
-    /// Returns the document, or nil for a replay or an unreadable body.
+    /// A snapshot that arrived in part, waiting for the rest (never saved: a restart or the timeout drops it).
+    struct Pending {
+        var count: Int
+        var head: PhoneSnapshotDocument?
+        var parts: [Int: [PhoneDevice]] = [:]
+        var firstAtMs: Int64
+        var complete: Bool { head != nil && parts.count == count - 1 }
+    }
+
+    /// A partial snapshot is discarded this long after its first part arrived.
+    public static let partTimeoutMs: Int64 = 30_000
+    /// At most this many incomplete snapshots are held per phone (the newest).
+    static let maxPending = 4
+    private var pending: [String: [UInt64: Pending]] = [:]
+
+    /// Accepts a verified frame (part 0, or a whole snapshot) from `phoneId` when its seq is greater than the last accepted one.
+    /// A snapshot with continuations (`parts` > 1) is applied only when every part has arrived. Returns the document once it is
+    /// applied (stored and logged), or nil for a replay, an unreadable body or a snapshot still waiting for its parts.
     @discardableResult
     public func accept(_ frame: MacProtocol.ParsedFrame, phoneId: Data, nowMs: Int64) -> PhoneSnapshotDocument? {
-        let id = phoneId.hex
         guard let doc = MacProtocol.phoneDocument(body: frame.body) else { return nil }
-        let ok: Bool = lock.withLock {
-            guard frame.seq > (stored.seqs[id] ?? 0) else { return false }
-            stored.seqs[id] = frame.seq
-            stored.doc = doc
-            stored.receivedAtMs = nowMs
-            save()
-            return true
+        let id = phoneId.hex
+        let applied: PhoneSnapshotDocument? = lock.withLock {
+            purge(id, nowMs: nowMs)
+            guard frame.seq > (stored.seqs[id] ?? 0) else { return nil }
+            guard let n = doc.parts, n > 1 else { return apply(doc, seq: frame.seq, id: id, nowMs: nowMs) }
+            guard n <= MacProtocol.maxPhoneParts else { return nil }
+            var p = pending[id]?[frame.seq] ?? Pending(count: n, head: nil, firstAtMs: nowMs)
+            guard p.count == n, p.head == nil else { return nil }          // another count, or part 0 again
+            p.head = doc
+            return hold(p, seq: frame.seq, id: id, nowMs: nowMs)
         }
-        guard ok else { return nil }
+        if let applied { log(applied, nowMs: nowMs) }
+        return applied
+    }
+
+    /// Accepts a verified continuation frame of the snapshot `part.seq`; the same rules as `accept`. A part of a snapshot already
+    /// applied (a replay), a part that arrived twice, or one whose count differs from the others is ignored.
+    @discardableResult
+    public func accept(part: MacProtocol.PhonePart, phoneId: Data, nowMs: Int64) -> PhoneSnapshotDocument? {
+        guard let doc = MacProtocol.phoneDocument(body: part.body) else { return nil }
+        let id = phoneId.hex
+        let applied: PhoneSnapshotDocument? = lock.withLock {
+            purge(id, nowMs: nowMs)
+            guard part.seq > (stored.seqs[id] ?? 0) else { return nil }
+            var p = pending[id]?[part.seq] ?? Pending(count: part.count, head: nil, firstAtMs: nowMs)
+            guard p.count == part.count, p.parts[part.index] == nil else { return nil }
+            p.parts[part.index] = doc.devices
+            return hold(p, seq: part.seq, id: id, nowMs: nowMs)
+        }
+        if let applied { log(applied, nowMs: nowMs) }
+        return applied
+    }
+
+    /// How many incomplete snapshots wait for parts (tests, `--status`).
+    public func pendingCount(phoneId: Data) -> Int { lock.withLock { pending[phoneId.hex]?.count ?? 0 } }
+
+    // Called with the lock held.
+    private func hold(_ p: Pending, seq: UInt64, id: String, nowMs: Int64) -> PhoneSnapshotDocument? {
+        guard p.complete, let head = p.head else {
+            var all = pending[id] ?? [:]
+            all[seq] = p
+            while all.count > Self.maxPending, let oldest = all.keys.min() { all[oldest] = nil }
+            pending[id] = all
+            return nil
+        }
+        var merged = head
+        merged.parts = nil
+        var seen = Set<String>()
+        merged.devices = (head.devices + (1..<p.count).flatMap { p.parts[$0] ?? [] }).sorted { ($0.readingAtMs ?? 0) > ($1.readingAtMs ?? 0) }
+            .filter { seen.insert($0.id).inserted }          // one row per device id: the freshest reading
+        return apply(merged, seq: seq, id: id, nowMs: nowMs)
+    }
+
+    // Called with the lock held.
+    private func apply(_ doc: PhoneSnapshotDocument, seq: UInt64, id: String, nowMs: Int64) -> PhoneSnapshotDocument {
+        var doc = doc
+        doc.parts = nil
+        stored.seqs[id] = seq
+        stored.doc = doc
+        stored.receivedAtMs = nowMs
+        pending[id] = pending[id]?.filter { $0.key > seq }
+        save()
+        return doc
+    }
+
+    // Called with the lock held.
+    private func purge(_ id: String, nowMs: Int64) {
+        guard var all = pending[id] else { return }
+        all = all.filter { nowMs - $0.value.firstAtMs <= Self.partTimeoutMs }
+        pending[id] = all.isEmpty ? nil : all
+    }
+
+    private func log(_ doc: PhoneSnapshotDocument, nowMs: Int64) {
         if let p = doc.phone, let level = p.level {
             history.recordBattery(kind: HistoryEntry.kindPhone, level: level, charging: p.state == "CHARGING", external: p.state.map { $0 != "DISCHARGING" && $0 != "UNKNOWN" },
                                   tempC: p.tempC, atMs: nowMs)
         }
         history.recordDevices(doc.devices.compactMap(\.asBtDevice), atMs: nowMs)
-        return doc
     }
 
     /// Forget phone: its data and seqs go; the log stays (it is the Mac's record of the past, like its own).
     public func forget() {
-        lock.withLock { stored = Stored(doc: nil, receivedAtMs: nil, seqs: [:]); save() }
+        lock.withLock { stored = Stored(doc: nil, receivedAtMs: nil, seqs: [:]); pending = [:]; save() }
     }
 
     private func save() {
@@ -237,15 +383,14 @@ public enum PhoneMerge {
         var used = Set<Int>()
         var merged: [ShownDevice] = []
         for d in mac {
-            if let i = phoneDevices.indices.first(where: { !used.contains($0) && matches(d, phoneDevices[$0]) }) {
+            if let i = bestMatch(d, in: phoneDevices, excluding: used) {
                 used.insert(i)
                 merged.append(combine(d, phoneDevices[i], receivedAtMs: receivedAtMs))
             } else {
                 merged.append(ShownDevice(device: d, state: nil, readingAtMs: d.readingAtMs, fromPhone: [], phoneSource: nil, connected: true))
             }
         }
-        let only = phoneDevices.indices.filter { !used.contains($0) }.compactMap { i -> ShownDevice? in
-            let p = phoneDevices[i]
+        let only = dedupe(phoneDevices.indices.filter { !used.contains($0) }.map { phoneDevices[$0] }).compactMap { p -> ShownDevice? in
             guard let d = p.asBtDevice else { return nil }
             let at = clamp(p.readingAtMs, receivedAtMs)
             var dev = d; dev.readingAtMs = at
@@ -260,11 +405,72 @@ public enum PhoneMerge {
         return min(at ?? r, r)
     }
 
-    /// By normalised address; by name and kind only when the phone has no address for it.
-    static func matches(_ d: BtDevice, _ p: PhoneDevice) -> Bool {
-        if let a = normalizeAddress(p.addr) { return normalizeAddress(d.addr) == a }
-        guard let name = p.name?.trimmingCharacters(in: .whitespaces).lowercased(), !name.isEmpty else { return false }
-        return d.name.trimmingCharacters(in: .whitespaces).lowercased() == name && (p.kind == nil || p.kind == d.kind.rawValue)
+    /// How well the Mac's device `d` and the phone's `p` match, 0 for not at all. Strongest first:
+    /// 4 the same normalised address; 3 the same `macdev:<name>|<KIND>` key (an address-less device both sides know, such as an accessory
+    /// power source); 2 the same vendor and product ID and the same name; 1 the same name and kind when either side has no address.
+    /// Two different addresses, or two different vendor/product IDs, never match.
+    static func score(_ d: BtDevice, _ p: PhoneDevice) -> Int {
+        let da = normalizeAddress(d.addr), pa = normalizeAddress(p.addr) ?? normalizeAddress(p.id)
+        if let da, let pa { return da == pa ? 4 : 0 }
+        if let v = d.vendorId, let w = p.vid, v != w { return 0 }
+        if let v = d.productId, let w = p.pid, v != w { return 0 }
+        let sameName = !name(d.name).isEmpty && name(d.name) == name(p.name)
+        if let key = d.macdevKey, let other = p.macdevKey, key == other || (sameMacdevName(key, other) && (d.kind == .other || p.kind == DeviceKind.other.rawValue)) { return 3 }
+        guard sameName else { return 0 }
+        if d.vendorId != nil, p.vid != nil, d.productId != nil, p.pid != nil { return 2 }
+        // Name and kind: only when one side has no address to join by.
+        return p.kind == nil || p.kind == d.kind.rawValue ? 1 : 0
+    }
+
+    private static func name(_ n: String?) -> String { (n ?? "").trimmingCharacters(in: .whitespaces).lowercased() }
+
+    /// The name part of two `macdev:` keys is the same (the kind may differ: the phone guesses it from the name, the Mac maps a category).
+    private static func sameMacdevName(_ a: String, _ b: String) -> Bool {
+        func n(_ k: String) -> Substring { k.dropFirst(noAddressPrefix.count).split(separator: "|", omittingEmptySubsequences: false).first ?? "" }
+        return n(a) == n(b) && !n(a).isEmpty
+    }
+
+    static func matches(_ d: BtDevice, _ p: PhoneDevice) -> Bool { score(d, p) > 0 }
+
+    /// The unused phone device that matches `d` best (the first among equals).
+    static func bestMatch(_ d: BtDevice, in phone: [PhoneDevice], excluding used: Set<Int>) -> Int? {
+        var best: (index: Int, score: Int)?
+        for i in phone.indices where !used.contains(i) {
+            let sc = score(d, phone[i])
+            if sc > (best?.score ?? 0) { best = (i, sc) }
+        }
+        return best?.index
+    }
+
+    /// The same device listed twice by the phone (an address row and an address-less row from another source, or the same address
+    /// relayed by two Macs): one row, the freshest reading, with the other row's missing values filled in. Rows with different
+    /// addresses are different devices.
+    static func dedupe(_ list: [PhoneDevice]) -> [PhoneDevice] {
+        var out: [PhoneDevice] = []
+        for p in list {
+            if let i = out.firstIndex(where: { same($0, p) }) {
+                let (fresh, old) = (p.readingAtMs ?? 0) > (out[i].readingAtMs ?? 0) ? (p, out[i]) : (out[i], p)
+                var m = fresh
+                m.addr = m.addr ?? old.addr; m.vid = m.vid ?? old.vid; m.pid = m.pid ?? old.pid
+                m.left = m.left ?? old.left; m.right = m.right ?? old.right; m.caseLevel = m.caseLevel ?? old.caseLevel
+                out[i] = m
+            } else {
+                out.append(p)
+            }
+        }
+        return out
+    }
+
+    private static func same(_ a: PhoneDevice, _ b: PhoneDevice) -> Bool {
+        if a.id == b.id { return true }
+        let x = normalizeAddress(a.addr) ?? normalizeAddress(a.id), y = normalizeAddress(b.addr) ?? normalizeAddress(b.id)
+        if let x, let y { return x == y }
+        // Different sources (watch, Home Assistant, a Mac) never fold into each other by name alone.
+        if let v = a.vid, let w = b.vid, v != w { return false }
+        if let v = a.pid, let w = b.pid, v != w { return false }
+        guard !name(a.name).isEmpty, name(a.name) == name(b.name), !a.isMac, !b.isMac else { return false }
+        let accessory = { (p: PhoneDevice) in p.src == nil || p.src == "phone" || p.src == "mac" }
+        return accessory(a) && accessory(b) && (a.kind == b.kind || a.kind == nil || b.kind == nil)
     }
 
     static func combine(_ d: BtDevice, _ p: PhoneDevice, receivedAtMs: Int64?) -> ShownDevice {
