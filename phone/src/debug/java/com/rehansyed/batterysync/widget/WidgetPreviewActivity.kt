@@ -13,6 +13,8 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import com.rehansyed.batterysync.shared.BatteryState
 import com.rehansyed.batterysync.shared.ChargeState
+import com.rehansyed.batterysync.shared.CurrentUnit
+import com.rehansyed.batterysync.shared.DisplayUnits
 import com.rehansyed.batterysync.shared.DeviceKind
 import com.rehansyed.batterysync.shared.EarbudsMode
 import com.rehansyed.batterysync.shared.PhonePolicy
@@ -26,7 +28,10 @@ import java.util.Locale
  * placing them on a launcher.
  *
  *   adb shell am start -n com.rehansyed.batterysync/.widget.WidgetPreviewActivity \
- *       --es kinds one,small,pair,row,hero,wide --ez night true --ef font 1.0 --es data demo|worst|one|real --ez rtl true --es earbuds combined|split --es phone room|always|never
+ *       --es kinds one,small,pair,row,row4,row5,hero,wide --ez night true --ef font 1.0 --es data demo|charging|worst|one|real --ez rtl true \
+ *       --es earbuds combined|split --es phone room|always|never --es units ma|w
+ *
+ * `row4` / `row5` draw the 4x1 at four and five slots; `charging` has the phone and the watch charging with a real current.
  */
 class WidgetPreviewActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -59,6 +64,7 @@ class WidgetPreviewActivity : Activity() {
         val now = System.currentTimeMillis()
         val states = if (data == "real") runBlocking { WidgetUpdater.loadStates(ctx, now) } else sample(data, now)
         val settings = WidgetSettings(EarbudsMode.parse(intent.getStringExtra("earbuds")), PhonePolicy.parse(intent.getStringExtra("phone")))
+        val units = DisplayUnits(current = if (intent.getStringExtra("units") == "w") CurrentUnit.WATT else CurrentUnit.MA)
 
         val back = if (Build.VERSION.SDK_INT >= 31) ctx.getColor(if (night) android.R.color.system_accent1_800 else android.R.color.system_accent1_200)
         else if (night) Color.parseColor("#263500") else Color.parseColor("#C3C9AE")
@@ -74,13 +80,14 @@ class WidgetPreviewActivity : Activity() {
         val sizes = mapOf(
             "one" to (88 to 88), "small" to (184 to 84), "pair" to (184 to 88), "row" to (384 to 84),
             "grid" to (184 to 184), "hero" to (384 to 184), "tall" to (184 to 280), "wide" to (384 to 184),
+            "row4" to (WidgetSlots.rowWidthDp(4) to 84), "row5" to (WidgetSlots.rowWidthDp(5) to 84),
         )
         for (name in kinds) {
-            val kind = WidgetKind.valueOf(name.uppercase())
+            val kind = WidgetKind.valueOf(name.removeSuffix("4").removeSuffix("5").uppercase())
             val (w, h) = sizes.getValue(name)
             column.addView(TextView(ctx).apply { text = "$name  ${w}x$h dp"; setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f); setTextColor(if (night) Color.WHITE else Color.BLACK) })
             val frame = FrameLayout(ctx)
-            val rv = WidgetRenderer.render(ctx, kind, states, settings = settings, widthDp = w, now = now, forceRowPills = WidgetSlots.rowSlotsFor(w))
+            val rv = WidgetRenderer.render(ctx, kind, states, settings = settings, widthDp = w, now = now, forceRowPills = WidgetSlots.rowSlotsFor(w), units = units)
             // Android 12+ responsive views: pick the entry for this size, as the launcher would.
             frame.addView(rv.apply(ctx, frame))
             column.addView(frame, LinearLayout.LayoutParams(px(w), px(h)).apply { bottomMargin = px(8) })
@@ -90,11 +97,19 @@ class WidgetPreviewActivity : Activity() {
 
     private fun sample(kind: String, now: Long): List<BatteryState> {
         fun s(id: String, name: String, k: DeviceKind, level: Int, charge: ChargeState = ChargeState.DISCHARGING, connected: Boolean = true,
-              ageMin: Long = 0, left: Int? = null, right: Int? = null, case: Int? = null, pred: String? = null) =
+              ageMin: Long = 0, left: Int? = null, right: Int? = null, case: Int? = null, pred: String? = null, ma: Int? = null) =
             BatteryState(deviceId = id, name = name, kind = k, level = level, chargeState = charge, connected = connected,
-                timestampMs = now - ageMin * 60_000, leftLevel = left, rightLevel = right, caseLevel = case, nextPrediction = pred)
+                timestampMs = now - ageMin * 60_000, leftLevel = left, rightLevel = right, caseLevel = case, nextPrediction = pred,
+                currentMa = ma, voltageMv = ma?.let { 4_000 })
         return when (kind) {
             "one" -> listOf(s("phone", "Pixel 8", DeviceKind.PHONE, 58, pred = "15% at 23:40"))
+            "charging" -> listOf(
+                s("phone", "Pixel 8", DeviceKind.PHONE, 62, ChargeState.CHARGING, ma = 1234),
+                s("watch", "Pixel Watch 2", DeviceKind.WATCH, 71, ChargeState.CHARGING, ma = 410),
+                s("buds", "Pixel Buds Pro 2", DeviceKind.EARBUDS, 58, left = 64, right = 58, case = 41),
+                s("pad", "Controller", DeviceKind.CONTROLLER, 22, ChargeState.CHARGING),
+                s("hp", "Headphones", DeviceKind.HEADPHONES, 80),
+            )
             "worst" -> listOf(
                 s("phone", "Pixel 8 Pro of the extremely long name", DeviceKind.PHONE, 3, ChargeState.DISCHARGING, pred = "1% at 23:40"),
                 s("watch", "Pixel Watch 2", DeviceKind.WATCH, 12, connected = false, ageMin = 4320),

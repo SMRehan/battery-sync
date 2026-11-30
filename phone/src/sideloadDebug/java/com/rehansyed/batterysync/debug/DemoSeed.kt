@@ -295,6 +295,8 @@ object DemoSeed {
             level = level, chargeState = if (full) ChargeState.FULL else ChargeState.CHARGING,
             temperatureC = 31.5f, healthPct = 94f, minutesToTarget = if (full) null else 29, connected = true, timestampMs = now,
             appVersionCode = code, appVersionName = name, capacityMah = 291.0, capacitySamples = 5,
+            // A charging watch reports its real current (the widget's charging line shows it); none when full.
+            currentMa = if (full) null else 410, voltageMv = if (full) null else 4_100,
         )
         // Draining about 5 % an hour, then on the charger: 40 minutes up to 72 %, or up to 100 % ten minutes ago.
         val chargeFrom = if (full) now - 70 * MIN else now - 40 * MIN
