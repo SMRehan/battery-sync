@@ -283,8 +283,15 @@ public final class MacPeripheralServer: NSObject, CBPeripheralManagerDelegate, @
         guard var c = centrals[id], isAuthed(c), let key = c.key, let phoneId = c.phoneId else { return .insufficientAuthorization }
         c.lastSeen = Date(); centrals[id] = c
         guard let value = MacProtocol.assembleLongWrite(parts.map { ($0.offset, $0.value ?? Data()) }) else { return .invalidAttributeValueLength }
+        let nowMs = Int64(Date().timeIntervalSince1970 * 1000)
+        if value.first == MacProtocol.phonePartType {
+            // A continuation of a multi-part snapshot (section 4c): applied together with part 0 once every part is in.
+            guard let part = MacProtocol.parsePhonePart(value, key: key) else { return .unlikelyError }
+            if let doc = phones?.accept(part: part, phoneId: phoneId, nowMs: nowMs) { onPhoneSnapshot?(doc) }
+            return .success
+        }
         guard let frame = MacProtocol.parsePhoneFrame(value, key: key) else { return .unlikelyError }
-        if let doc = phones?.accept(frame, phoneId: phoneId, nowMs: Int64(Date().timeIntervalSince1970 * 1000)) { onPhoneSnapshot?(doc) }
+        if let doc = phones?.accept(frame, phoneId: phoneId, nowMs: nowMs) { onPhoneSnapshot?(doc) }
         return .success
     }
 
