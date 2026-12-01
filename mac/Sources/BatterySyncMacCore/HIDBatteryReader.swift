@@ -318,6 +318,7 @@ public struct HIDBatteryStatus: Equatable, Sendable {
         public var minorType: String?
         public var level: Int?
         public var readingAtMs: Int64?
+        public var addr: String? = nil
     }
     public var access: HIDAccess
     public var devices: [Device]
@@ -327,6 +328,21 @@ public struct HIDBatteryStatus: Equatable, Sendable {
     /// A connected device has a battery field the app cannot read until Input Monitoring is allowed.
     public var needsPermission: Bool { access != .granted && !devices.isEmpty }
     public var waitingNames: [String] { needsPermission ? devices.map(\.name) : [] }
+
+    /// Without the devices whose battery another source already reads (a helper that publishes it to macOS, the system's own
+    /// lists): the Input Monitoring card is only for devices nothing else covers. Matched by address, else by name; never by
+    /// vendor and product ID (some keyboards report Apple's).
+    public func excluding(coveredBy others: [BtDevice]) -> HIDBatteryStatus {
+        let covered = others.filter { $0.src != "hid" && $0.level != nil }
+        func norm(_ s: String) -> String { s.trimmingCharacters(in: .whitespaces).lowercased() }
+        let kept = devices.filter { d in
+            !covered.contains { o in
+                if let a = normalizeAddress(d.addr), let b = normalizeAddress(o.addr) { return a == b }
+                return norm(o.name) == norm(d.name)
+            }
+        }
+        return HIDBatteryStatus(access: access, devices: kept)
+    }
 }
 
 // MARK: - Live reader (IOKit)
@@ -421,7 +437,7 @@ public final class HIDBatteryMonitor: @unchecked Sendable {
     public func status() -> HIDBatteryStatus {
         lock.withLock {
             HIDBatteryStatus(access: HIDAccess.current(), devices: published.map {
-                .init(name: $0.candidate.name, minorType: $0.candidate.minorType, level: $0.level, readingAtMs: $0.readingAtMs)
+                .init(name: $0.candidate.name, minorType: $0.candidate.minorType, level: $0.level, readingAtMs: $0.readingAtMs, addr: $0.candidate.info.address)
             })
         }
     }

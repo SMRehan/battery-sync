@@ -1,12 +1,15 @@
 import AppKit
+import os
 import BatterySyncMacCore
 import BatterySyncWidgetData
 import ServiceManagement
 import SwiftUI
 
-/// Whether the app starts at login (SMAppService agent, see LoginItem).
+/// Whether the app starts at login (a plain launch agent, see LoginItem).
 enum LoginState: Equatable {
-    case on, off, needsApproval, unavailable(String)
+    case on, off, unavailable(String)
+    /// The switch is on but the app would not start at login (launchd cannot start the job, or it starts another copy).
+    case broken(String)
 }
 
 @MainActor
@@ -20,6 +23,17 @@ final class AppModel: ObservableObject {
                                      phoneConnected: false, lastSyncMs: nil, pairing: .idle)
     @Published var login: LoginState = .off
     @Published var loginError: String?
+    /// Whether this build may read its pairing keys (KeyAccess.swift); nil until the first check.
+    @Published var keyAccess: KeyAccessReport?
+    /// "Snooze for a day" on the warning: the menu bar item and notification are hidden until then (state.json).
+    @Published var keySnoozedUntil: Date?
+    /// What to show for the warning (menu bar item, notification), after every check; set by the app delegate.
+    var onKeyWarning: ((KeyWarningPolicy.Decision) -> Void)?
+    /// Whether the warning notification is still in Notification Centre; set by the app delegate.
+    var keyNotificationShown: () async -> Bool = { false }
+    private var keyPolicy = KeyWarningPolicy()
+    private var keyRecheck: Timer?
+    private var lastKeyCheck = Date.distantPast
     @Published var historyCount = 0
     @Published var historyOldestMs: Int64?
     @Published var historyAckMs: Int64?
@@ -74,6 +88,8 @@ final class AppModel: ObservableObject {
         link.pairedPhones = keys.allPhoneIds().count
         link.lastSyncMs = state.lastSyncMs
         lowAlerts = state.lowAlerts
+        keyPolicy = KeyWarningPolicy(snoozedUntil: state.keyWarningSnoozedUntil)
+        keySnoozedUntil = keyPolicy.snoozedUntil
         lowAlertLevel = state.lowAlertLevel
         phone = phones.document?.phone
         phoneReceivedAtMs = phones.receivedAtMs
@@ -102,6 +118,9 @@ final class AppModel: ObservableObject {
             Task { @MainActor in self?.peers.didWake() }
         }
         deviceExtras = MacDeviceExtras { [weak self] in self?.refreshDevices() }
+        // A key read that failed because this build is not allowed yet (the phone's AUTH, a peer's handshake): check and warn.
+        KeyReadReporter.setHandler { [weak self] _ in Task { @MainActor in self?.keyReadBlocked() } }
+        checkKeyAccess()
 
         refreshBattery()
         refreshDevices()
@@ -250,20 +269,86 @@ final class AppModel: ObservableObject {
         refreshHistoryStats()
     }
 
+    // MARK: Pairing key access (KeyAccess.swift)
+
+    /// Reads every pairing key off the main thread. Without UI nothing is shown; with UI (the window's button) macOS shows its
+    /// Allow prompt, and a second read without UI then tells whether Always Allow was chosen (Allow alone lasts one read).
+    func checkKeyAccess(allowUI: Bool = false) {
+        guard Bundle.main.bundleIdentifier == Self.bundleId else { return }  // the keys belong to the signed app
+        lastKeyCheck = Date()
+        let services = PeerLinkModel.keyServices()
+        Task.detached(priority: .utility) { [weak self] in
+            let reader = SystemKeychainReader()
+            if allowUI { _ = KeyAccessCheck.run(reader: reader, phoneService: services.phone, peerService: services.peers, allowUI: true) }
+            let report = KeyAccessCheck.run(reader: reader, phoneService: services.phone, peerService: services.peers, allowUI: false)
+            await self?.applyKeyAccess(report)
+        }
+    }
+
+    private func applyKeyAccess(_ report: KeyAccessReport) {
+        keyAccess = report
+        evaluateKeyWarning()
+        // While blocked, look again every minute so the warning goes as soon as Always Allow was chosen in the system prompt.
+        if report.needsAllow {
+            if keyRecheck == nil {
+                keyRecheck = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in Task { @MainActor in self?.checkKeyAccess() } }
+            }
+        } else {
+            keyRecheck?.invalidate(); keyRecheck = nil
+        }
+    }
+
+    /// Runs the warning policy on the last check: menu bar item, notification, snooze end.
+    func evaluateKeyWarning(now: Date = Date()) {
+        guard let report = keyAccess else { return }
+        Task { @MainActor in
+            let shown = await keyNotificationShown()
+            apply(keyDecision: keyPolicy.update(needsAllow: report.needsAllow, notificationShown: shown, now: now))
+        }
+    }
+
+    /// "Snooze for a day" (menu bar item or notification).
+    func snoozeKeyWarning(now: Date = Date()) {
+        apply(keyDecision: keyPolicy.snooze(now: now))
+    }
+
+    private func apply(keyDecision d: KeyWarningPolicy.Decision) {
+        if d.snoozeChanged {
+            keySnoozedUntil = keyPolicy.snoozedUntil
+            state.setKeyWarningSnoozedUntil(keyPolicy.snoozedUntil)
+        }
+        onKeyWarning?(d)
+    }
+
+    private func keyReadBlocked() {
+        guard Date().timeIntervalSince(lastKeyCheck) > 5 else { return }  // one AUTH attempt can read several times
+        checkKeyAccess()
+    }
+
     // MARK: Login item
 
-    func refreshLogin() { login = LoginItem.state }
+    func refreshLogin() { login = LoginItem.state() }
 
-    /// First launch only: start at login from now on (later the user's choice, here or in System Settings, stands).
-    func registerLoginItemOnce() {
-        guard !state.loginItemSet, Bundle.main.bundleIdentifier == Self.bundleId else { return }
-        setLogin(true)
-        if login == .on || login == .needsApproval { state.markLoginItemSet() }
+    /// At launch, once: the SMAppService agent of 0.1.7 to 0.1.10 goes (launchd refuses new builds through it) and, when it was on,
+    /// or on the very first launch, the plain launch agent takes its place.
+    func migrateLoginItem() {
+        guard LoginItem.bundled else { return }
+        let m = LoginAgent.migration(oldRegistered: LoginItem.oldRegistered, plistExists: FileManager.default.fileExists(atPath: LoginAgent.plistURL().path),
+                                     firstLaunch: !state.loginItemSet)
+        let log = Logger(subsystem: Self.bundleId, category: "login")
+        if m.unregisterOld {
+            do { try LoginItem.oldService.unregister(); log.notice("old SMAppService login agent unregistered") }
+            catch { log.error("old login agent unregister failed: \(error.localizedDescription, privacy: .public)") }
+        }
+        if SMAppService.mainApp.status == .enabled { try? SMAppService.mainApp.unregister() }  // 0.1.6
+        if m.install { setLogin(true); log.notice("plain login agent installed") }
+        state.markLoginItemSet()
+        refreshLogin()
     }
 
     func setLogin(_ on: Bool) {
         do {
-            try LoginItem.set(on)
+            if on { try LoginItem.enable() } else { try LoginItem.disable() }
             loginError = nil
         } catch {
             loginError = "Could not change Open at login: \(error.localizedDescription)"
@@ -272,31 +357,63 @@ final class AppModel: ObservableObject {
     }
 }
 
-/// The login item: a launch agent inside the bundle (`Contents/Library/LaunchAgents`, written by build.sh) that starts the app with
-/// `--background` at login, so it runs without opening its window, and restarts it if it crashes (not after Quit).
+/// The login item: ~/Library/LaunchAgents/com.rehansyed.batterysync.mac.login.plist (LoginAgent), loaded into the user's GUI
+/// domain with launchctl. Its state is read from launchd itself, so "on" means launchd can start this very app.
 enum LoginItem {
-    static let plistName = "com.rehansyed.batterysync.mac.agent.plist"
-    static var service: SMAppService { SMAppService.agent(plistName: plistName) }
+    struct Failure: LocalizedError { let errorDescription: String? }
 
-    static var state: LoginState {
-        guard Bundle.main.bundleIdentifier == AppModel.bundleId else { return .unavailable("Only the app bundle can start at login") }
-        switch service.status {
-        case .enabled: return .on
-        case .requiresApproval: return .needsApproval
-        case .notRegistered: return .off
-        case .notFound:
-            // An agent that was never registered reports notFound too; only a bundle without the plist is a real problem.
-            let plist = Bundle.main.bundleURL.appendingPathComponent("Contents/Library/LaunchAgents/\(plistName)")
-            return FileManager.default.fileExists(atPath: plist.path) ? .off : .unavailable("The login agent is missing from the app bundle (build with mac/build.sh)")
-        @unknown default: return .off
+    static var bundled: Bool { Bundle.main.bundleIdentifier == AppModel.bundleId }
+    static var executable: String? { Bundle.main.executableURL?.resolvingSymlinksInPath().path }
+    static var domain: String { "gui/\(getuid())" }
+    static var oldService: SMAppService { SMAppService.agent(plistName: LoginAgent.oldAgentPlistName) }
+    static var oldRegistered: Bool { oldService.status == .enabled || oldService.status == .requiresApproval }
+
+    @discardableResult
+    static func launchctl(_ args: [String]) -> (status: Int32, output: String) {
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/bin/launchctl")
+        p.arguments = args
+        let pipe = Pipe()
+        p.standardOutput = pipe; p.standardError = pipe
+        do { try p.run() } catch { return (-1, error.localizedDescription) }
+        let data = pipe.fileHandleForReading.readDataToEndOfFile()
+        p.waitUntilExit()
+        return (p.terminationStatus, String(decoding: data, as: UTF8.self))
+    }
+
+    static func jobState() -> LoginAgent.JobState {
+        LoginAgent.parse(launchctlPrint: launchctl(["print", "\(domain)/\(LoginAgent.label)"]).output)
+    }
+
+    static func state() -> LoginState {
+        guard bundled, let exe = executable else { return .unavailable("Only the app bundle can start at login") }
+        let data = try? Data(contentsOf: LoginAgent.plistURL())
+        switch LoginAgent.status(plistExecutable: LoginAgent.executable(inPlist: data), currentExecutable: exe, job: jobState()) {
+        case .on: return .on
+        case .off: return .off
+        case .broken(let why): return .broken(why)
         }
     }
 
-    static func openSettings() { SMAppService.openSystemSettingsLoginItems() }
+    /// Writes the plist for this copy of the app and loads it (again). Loading runs it once (RunAtLoad); with the app already
+    /// running that copy finds the instance lock taken and exits cleanly.
+    static func enable() throws {
+        guard bundled, let exe = executable else { throw Failure(errorDescription: "only the app bundle can start at login") }
+        let url = LoginAgent.plistURL()
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try LoginAgent.plistData(executable: exe, bundleId: AppModel.bundleId).write(to: url, options: .atomic)
+        // Never boot out the job this process runs in: launchd would stop the app.
+        if !LoginAgent.isOwnJob(), jobState() != .notLoaded { launchctl(["bootout", "\(domain)/\(LoginAgent.label)"]) }
+        if jobState() == .notLoaded {
+            let r = launchctl(["bootstrap", domain, url.path])
+            if r.status != 0, jobState() == .notLoaded { throw Failure(errorDescription: "launchctl bootstrap failed: \(r.output.trimmingCharacters(in: .whitespacesAndNewlines))") }
+        }
+    }
 
-    static func set(_ on: Bool) throws {
-        if on { try service.register() } else { try service.unregister() }
-        // The 0.1.6 build registered the app itself; one way to start is enough.
-        if SMAppService.mainApp.status == .enabled { try? SMAppService.mainApp.unregister() }
+    /// Unloads the job (unless this process is it) and removes the plist, so nothing starts the app at login.
+    static func disable() throws {
+        if !LoginAgent.isOwnJob() { launchctl(["bootout", "\(domain)/\(LoginAgent.label)"]) }
+        let url = LoginAgent.plistURL()
+        if FileManager.default.fileExists(atPath: url.path) { try FileManager.default.removeItem(at: url) }
     }
 }

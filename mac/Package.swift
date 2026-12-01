@@ -19,6 +19,7 @@ let package = Package(
                 .linkedFramework("IOBluetooth"),
                 .linkedFramework("CoreBluetooth"),
                 .linkedFramework("Security"),
+                .linkedFramework("LocalAuthentication"),
             ]
         ),
         // What the widgets read (snapshot format, priority, store). Foundation only: the widget extension (mac/Widget, built with

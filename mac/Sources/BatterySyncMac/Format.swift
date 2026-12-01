@@ -46,4 +46,12 @@ enum Format {
         f.dateFormat = "d MMM yyyy HH:mm"
         return f.string(from: Date(timeIntervalSince1970: Double(ms) / 1000))
     }
+
+    /// "14:05" today, "Tue 14:05" on another day, on the 24-hour clock.
+    static func clock(_ d: Date, now: Date = Date()) -> String {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_GB")
+        f.dateFormat = Calendar.current.isDate(d, inSameDayAs: now) ? "HH:mm" : "EEE HH:mm"
+        return f.string(from: d)
+    }
 }

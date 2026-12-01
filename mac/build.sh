@@ -68,8 +68,9 @@ cat > "$OUT/Contents/Info.plist" <<PLIST
 </plist>
 PLIST
 
-# The login item (SMAppService.agent): starts the app at login with --background (no window), restarts it after a crash but
-# not after Quit (a clean exit), and only in the logged-in GUI session.
+# The SMAppService agent of 0.1.7 to 0.1.10. No longer used to start the app (the app writes a plain
+# ~/Library/LaunchAgents/com.rehansyed.batterysync.mac.login.plist instead, see LoginAgent.swift): it stays in the bundle only so
+# the app can unregister an old registration once (SMAppService needs the plist to find it).
 cat > "$OUT/Contents/Library/LaunchAgents/${BUNDLE_ID}.agent.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
