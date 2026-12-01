@@ -137,8 +137,8 @@ object DeviceLinks {
             val ids = x.vendorId != null && x.productId != null && y.vendorId != null && y.productId != null
             if (ids && (x.vendorId != y.vendorId || x.productId != y.productId)) continue
             val reason = when {
-                ids -> "Same name and the same vendor and product ID."
-                hasNoAddress(x) || hasNoAddress(y) -> "Same name, and one of them has no Bluetooth address."
+                ids -> "Both report the same vendor and product ID."
+                hasNoAddress(x) || hasNoAddress(y) -> "One of them has no Bluetooth address."
                 else -> continue
             }
             val s = Suggestion(x.deviceId, y.deviceId, x.name, reason)

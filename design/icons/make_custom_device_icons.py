@@ -109,8 +109,8 @@ class P:
 
 def doorbell() -> str:
     p = P().frame(240, 80, 720, 880, 120)          # the plate
-    p.circle(480, 580, 110)                         # the button
-    p.circle(480, 290, 45)                          # the speaker / camera dot above it
+    p.circle(480, 590, 125)                         # the button: a solid disc (the speaker has a ring there)
+    p.pill(380, 250, 580, 320)                      # the microphone slot above it (the speaker has a dot)
     return p.data()
 
 

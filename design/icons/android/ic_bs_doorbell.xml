@@ -3,6 +3,6 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp"
     android:viewportWidth="960" android:viewportHeight="960" android:tint="?android:attr/colorControlNormal">
     <group android:translateY="960">
-        <path android:fillColor="@android:color/white" android:pathData="M360 -880L600 -880A120 120 0 0 1 720 -760L720 -200A120 120 0 0 1 600 -80L360 -80A120 120 0 0 1 240 -200L240 -760A120 120 0 0 1 360 -880ZM360 -800A40 40 0 0 0 320 -760L320 -200A40 40 0 0 0 360 -160L600 -160A40 40 0 0 0 640 -200L640 -760A40 40 0 0 0 600 -800ZM370 -380A110 110 0 0 1 590 -380A110 110 0 0 1 370 -380ZM435 -670A45 45 0 0 1 525 -670A45 45 0 0 1 435 -670Z"/>
+        <path android:fillColor="@android:color/white" android:pathData="M360 -880L600 -880A120 120 0 0 1 720 -760L720 -200A120 120 0 0 1 600 -80L360 -80A120 120 0 0 1 240 -200L240 -760A120 120 0 0 1 360 -880ZM360 -800A40 40 0 0 0 320 -760L320 -200A40 40 0 0 0 360 -160L600 -160A40 40 0 0 0 640 -200L640 -760A40 40 0 0 0 600 -800ZM355 -370A125 125 0 0 1 605 -370A125 125 0 0 1 355 -370ZM415 -710L545 -710A35 35 0 0 1 580 -675L580 -675A35 35 0 0 1 545 -640L415 -640A35 35 0 0 1 380 -675L380 -675A35 35 0 0 1 415 -710Z"/>
     </group>
 </vector>
