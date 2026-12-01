@@ -20,6 +20,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     nonisolated static let denyAction = "DENY"
     static let pairNotificationId = "pairing"
     nonisolated static let peerNotificationId = "peer-pairing"
+    static let keyNotificationId = "key-access"
+    private var keyAlerts = KeyAccessAlertPolicy()
 
     init(background: Bool, instance: InstanceLock) {
         self.background = background
@@ -35,6 +37,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
             self?.notify(title: "\(item.name) is at \(item.level)%", body: "Charge it soon.", actions: false)
         }
         model.peers.onPairingEvent = { [weak self] e in self?.peerPairing(e) }
+        model.onKeyAccess = { [weak self] report in self?.keyAccessChanged(report) }
         model.registerLoginItemOnce()
         setUpNotifications()
         DistributedNotificationCenter.default().addObserver(forName: InstanceLock.showStatusNotification, object: nil, queue: .main) { [weak self] _ in
@@ -173,6 +176,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         let deny = UNNotificationAction(identifier: Self.denyAction, title: "Deny", options: [.destructive])
         center.setNotificationCategories([UNNotificationCategory(identifier: Self.pairCategory, actions: [allow, deny], intentIdentifiers: [])])
         center.requestAuthorization(options: [.alert, .sound]) { _, _ in }
+    }
+
+    /// Once when a build cannot read its pairing keys, again after 6 h if still so, gone once they read.
+    private func keyAccessChanged(_ report: KeyAccessReport) {
+        switch keyAlerts.update(needsAllow: report.needsAllow, now: Date()) {
+        case .notify: notify(title: KeyAccessText.title, body: KeyAccessText.body, actions: false, identifier: Self.keyNotificationId)
+        case .clear: UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: [Self.keyNotificationId])
+        case .none: break
+        }
     }
 
     private func notify(title: String, body: String, actions: Bool, identifier: String? = nil) {

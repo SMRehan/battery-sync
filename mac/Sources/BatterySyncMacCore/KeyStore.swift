@@ -25,7 +25,7 @@ public final class MemoryKeyStore: PhoneKeyStore, @unchecked Sendable {
 
 /// Generic-password items, one per phone id (account = hex of the id), this app's own items only.
 public final class KeychainKeyStore: PhoneKeyStore, @unchecked Sendable {
-    private let service: String
+    public let service: String
     public init(service: String = "com.rehansyed.batterysync.mac.pairing") { self.service = service }
 
     private func base(_ phoneId: Data) -> [String: Any] {
@@ -46,7 +46,8 @@ public final class KeychainKeyStore: PhoneKeyStore, @unchecked Sendable {
         q[kSecReturnData as String] = true
         q[kSecMatchLimit as String] = kSecMatchLimitOne
         var out: CFTypeRef?
-        guard SecItemCopyMatching(q as CFDictionary, &out) == errSecSuccess else { return nil }
+        let status = SecItemCopyMatching(q as CFDictionary, &out)
+        guard status == errSecSuccess else { KeyReadReporter.report(status); return nil }  // a build not yet allowed: see KeyAccess.swift
         return out as? Data
     }
 

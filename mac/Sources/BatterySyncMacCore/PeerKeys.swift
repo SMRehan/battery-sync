@@ -54,7 +54,7 @@ public final class MemoryPeerKeyStore: PeerKeyStore, @unchecked Sendable {
 public final class KeychainPeerKeyStore: PeerKeyStore, @unchecked Sendable {
     public static let defaultService = "com.rehansyed.batterysync.mac.peers"
     public static let role = "peer"
-    private let service: String
+    public let service: String
     public init(service: String = KeychainPeerKeyStore.defaultService) { self.service = service }
 
     private func base(_ macId: String) -> [String: Any] {
@@ -78,7 +78,9 @@ public final class KeychainPeerKeyStore: PeerKeyStore, @unchecked Sendable {
         q[kSecReturnAttributes as String] = true
         q[kSecMatchLimit as String] = kSecMatchLimitOne
         var out: CFTypeRef?
-        guard SecItemCopyMatching(q as CFDictionary, &out) == errSecSuccess, let item = out as? [String: Any],
+        let status = SecItemCopyMatching(q as CFDictionary, &out)
+        if status != errSecSuccess { KeyReadReporter.report(status) }  // a build not yet allowed: see KeyAccess.swift
+        guard status == errSecSuccess, let item = out as? [String: Any],
               item[kSecAttrDescription as String] as? String == Self.role, let key = item[kSecValueData as String] as? Data else { return nil }
         return PeerKeyRecord(macId: macId.lowercased(), name: item[kSecAttrComment as String] as? String ?? "Mac", key: key)
     }

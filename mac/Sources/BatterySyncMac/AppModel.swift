@@ -20,6 +20,12 @@ final class AppModel: ObservableObject {
                                      phoneConnected: false, lastSyncMs: nil, pairing: .idle)
     @Published var login: LoginState = .off
     @Published var loginError: String?
+    /// Whether this build may read its pairing keys (KeyAccess.swift); nil until the first check.
+    @Published var keyAccess: KeyAccessReport?
+    /// Called on every key access check result.
+    var onKeyAccess: ((KeyAccessReport) -> Void)?
+    private var keyRecheck: Timer?
+    private var lastKeyCheck = Date.distantPast
     @Published var historyCount = 0
     @Published var historyOldestMs: Int64?
     @Published var historyAckMs: Int64?
@@ -102,6 +108,9 @@ final class AppModel: ObservableObject {
             Task { @MainActor in self?.peers.didWake() }
         }
         deviceExtras = MacDeviceExtras { [weak self] in self?.refreshDevices() }
+        // A key read that failed because this build is not allowed yet (the phone's AUTH, a peer's handshake): check and warn.
+        KeyReadReporter.setHandler { [weak self] _ in Task { @MainActor in self?.keyReadBlocked() } }
+        checkKeyAccess()
 
         refreshBattery()
         refreshDevices()
@@ -248,6 +257,40 @@ final class AppModel: ObservableObject {
         phoneChanged()
         link.lastSyncMs = nil
         refreshHistoryStats()
+    }
+
+    // MARK: Pairing key access (KeyAccess.swift)
+
+    /// Reads every pairing key off the main thread. Without UI nothing is shown; with UI (the window's button) macOS shows its
+    /// Allow prompt, and a second read without UI then tells whether Always Allow was chosen (Allow alone lasts one read).
+    func checkKeyAccess(allowUI: Bool = false) {
+        guard Bundle.main.bundleIdentifier == Self.bundleId else { return }  // the keys belong to the signed app
+        lastKeyCheck = Date()
+        let services = PeerLinkModel.keyServices()
+        Task.detached(priority: .utility) { [weak self] in
+            let reader = SystemKeychainReader()
+            if allowUI { _ = KeyAccessCheck.run(reader: reader, phoneService: services.phone, peerService: services.peers, allowUI: true) }
+            let report = KeyAccessCheck.run(reader: reader, phoneService: services.phone, peerService: services.peers, allowUI: false)
+            await self?.applyKeyAccess(report)
+        }
+    }
+
+    private func applyKeyAccess(_ report: KeyAccessReport) {
+        keyAccess = report
+        onKeyAccess?(report)
+        // While blocked, look again every minute so the warning goes as soon as Always Allow was chosen in the system prompt.
+        if report.needsAllow {
+            if keyRecheck == nil {
+                keyRecheck = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in Task { @MainActor in self?.checkKeyAccess() } }
+            }
+        } else {
+            keyRecheck?.invalidate(); keyRecheck = nil
+        }
+    }
+
+    private func keyReadBlocked() {
+        guard Date().timeIntervalSince(lastKeyCheck) > 5 else { return }  // one AUTH attempt can read several times
+        checkKeyAccess()
     }
 
     // MARK: Login item

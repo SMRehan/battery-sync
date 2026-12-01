@@ -21,6 +21,7 @@ struct StatusView: View {
     private var content: some View {
             VStack(alignment: .leading, spacing: 14) {
                 Text("battery-sync").font(Brand.titleLarge)
+                if model.keyAccess?.needsAllow == true { KeyAccessNotice(model: model) }
                 if let note = model.link.bluetoothNote { notice(note) }
                 if let extras = model.deviceExtras { HIDPermissionNote(extras: extras) }
                 if let b = model.battery {
@@ -379,5 +380,28 @@ struct SecondaryButton: ButtonStyle {
             .foregroundStyle(Brand.onSurface)
             .background(Brand.surfaceContainerHigh.opacity(configuration.isPressed ? 0.7 : 1), in: Capsule())
             .overlay(Capsule().stroke(Brand.outlineVariant, lineWidth: 1))
+    }
+}
+
+/// Shown at the top of the window while this build may not read its pairing keys (KeyAccess.swift). The button reads them with
+/// the system prompt allowed; choosing Always Allow there clears this within a minute.
+struct KeyAccessNotice: View {
+    @ObservedObject var model: AppModel
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Image(systemName: "key.fill").font(.system(size: 15))
+                Text(KeyAccessText.title).font(Brand.titleMedium).fixedSize(horizontal: false, vertical: true)
+            }
+            Text(KeyAccessText.body).font(Brand.bodyMedium).fixedSize(horizontal: false, vertical: true)
+            Text("Click the button, then choose Always Allow in the macOS prompt.").font(Brand.bodyMedium).fixedSize(horizontal: false, vertical: true)
+            Button(KeyAccessText.button) { model.checkKeyAccess(allowUI: true) }.buttonStyle(PrimaryButton())
+        }
+        .foregroundStyle(Brand.onErrorContainer)
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Brand.errorContainer, in: RoundedRectangle(cornerRadius: 16))
+        .accessibilityElement(children: .contain)
     }
 }
