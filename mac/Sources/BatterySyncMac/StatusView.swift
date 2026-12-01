@@ -21,6 +21,7 @@ struct StatusView: View {
     private var content: some View {
             VStack(alignment: .leading, spacing: 14) {
                 Text("battery-sync").font(Brand.titleLarge)
+                if model.keyAccess?.needsAllow == true { KeyAccessNotice(model: model) }
                 if let note = model.link.bluetoothNote { notice(note) }
                 if let extras = model.deviceExtras { HIDPermissionNote(extras: extras) }
                 if let b = model.battery {
@@ -98,7 +99,7 @@ struct StatusView: View {
 
     @ViewBuilder private var settings: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Toggle(isOn: Binding(get: { model.login == .on || model.login == .needsApproval }, set: { model.setLogin($0) })) {
+            Toggle(isOn: Binding(get: { switch model.login { case .on, .broken: return true; case .off, .unavailable: return false } }, set: { model.setLogin($0) })) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Open at login").font(Brand.bodyMedium)
                     Text(loginNote).font(Brand.labelMedium).foregroundStyle(Brand.onSurfaceVariant)
@@ -106,9 +107,6 @@ struct StatusView: View {
             }
             .toggleStyle(.switch)
             .disabled({ if case .unavailable = model.login { return true } else { return false } }())
-            if model.login == .needsApproval {
-                Button("Open Login Items settings") { LoginItem.openSettings() }.buttonStyle(SecondaryButton())
-            }
             if let e = model.loginError { notice(e) }
             Toggle(isOn: Binding(get: { model.lowAlerts }, set: { model.setLowAlerts($0) })) {
                 VStack(alignment: .leading, spacing: 2) {
@@ -144,7 +142,7 @@ struct StatusView: View {
         switch model.login {
         case .on: return "Runs in the background, with no menu bar icon."
         case .off: return "Starts only when you open it."
-        case .needsApproval: return "Allow battery-sync in System Settings > General > Login Items."
+        case .broken(let why): return "On, but battery-sync would not start at login: \(why)."
         case .unavailable(let why): return why
         }
     }
@@ -379,5 +377,31 @@ struct SecondaryButton: ButtonStyle {
             .foregroundStyle(Brand.onSurface)
             .background(Brand.surfaceContainerHigh.opacity(configuration.isPressed ? 0.7 : 1), in: Capsule())
             .overlay(Capsule().stroke(Brand.outlineVariant, lineWidth: 1))
+    }
+}
+
+/// Shown at the top of the window while this build may not read its pairing keys (KeyAccess.swift). The button reads them with
+/// the system prompt allowed; choosing Always Allow there clears this within a minute.
+struct KeyAccessNotice: View {
+    @ObservedObject var model: AppModel
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Image(systemName: "key.fill").font(.system(size: 15))
+                Text(KeyAccessText.title).font(Brand.titleMedium).fixedSize(horizontal: false, vertical: true)
+            }
+            Text(KeyAccessText.body).font(Brand.bodyMedium).fixedSize(horizontal: false, vertical: true)
+            Text("Click the button, then choose Always Allow in the macOS prompt.").font(Brand.bodyMedium).fixedSize(horizontal: false, vertical: true)
+            if let until = model.keySnoozedUntil, until > Date() {
+                Text("Snoozed until \(Format.clock(until)): no menu bar item or notification till then.").font(Brand.labelMedium).fixedSize(horizontal: false, vertical: true)
+            }
+            Button(KeyAccessText.button) { model.checkKeyAccess(allowUI: true) }.buttonStyle(PrimaryButton())
+        }
+        .foregroundStyle(Brand.onErrorContainer)
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Brand.errorContainer, in: RoundedRectangle(cornerRadius: 16))
+        .accessibilityElement(children: .contain)
     }
 }

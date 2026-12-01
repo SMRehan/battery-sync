@@ -1,11 +1,13 @@
 import AppKit
+import os
 import BatterySyncMacCore
 import SwiftUI
 import UserNotifications
 
 /// A background app with no menu bar item and no Dock icon (LSUIElement). It starts at login through its launch agent
 /// (`--background`, no window). Opening it from Finder or /Applications shows the status window; a pairing request shows a
-/// notification and a small floating Allow/Deny panel.
+/// notification and a small floating Allow/Deny panel. The one exception to "no menu bar item": while this build may not read
+/// its pairing keys (and the warning is not snoozed) a key item shows in the menu bar, with Allow access…, Snooze and Open.
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDelegate {
     private let background: Bool
@@ -20,6 +22,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     nonisolated static let denyAction = "DENY"
     static let pairNotificationId = "pairing"
     nonisolated static let peerNotificationId = "peer-pairing"
+    nonisolated static let keyNotificationId = "key-access"
+    nonisolated static let keyCategory = "KEYACCESS"
+    nonisolated static let keyAllowAction = "KEY_ALLOW"
+    nonisolated static let keySnoozeAction = "KEY_SNOOZE"
+    private var keyStatusItem: NSStatusItem?
+    private let log = Logger(subsystem: "com.rehansyed.batterysync.mac", category: "key-access")
 
     init(background: Bool, instance: InstanceLock) {
         self.background = background
@@ -35,7 +43,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
             self?.notify(title: "\(item.name) is at \(item.level)%", body: "Charge it soon.", actions: false)
         }
         model.peers.onPairingEvent = { [weak self] e in self?.peerPairing(e) }
-        model.registerLoginItemOnce()
+        model.keyNotificationShown = { await Self.keyNotificationDelivered() }
+        model.onKeyWarning = { [weak self] d in self?.keyWarning(d) }
+        model.migrateLoginItem()
         setUpNotifications()
         DistributedNotificationCenter.default().addObserver(forName: InstanceLock.showStatusNotification, object: nil, queue: .main) { [weak self] _ in
             Task { @MainActor in self?.showStatus() }
@@ -171,9 +181,73 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         center.delegate = self
         let allow = UNNotificationAction(identifier: Self.allowAction, title: "Allow", options: [])
         let deny = UNNotificationAction(identifier: Self.denyAction, title: "Deny", options: [.destructive])
-        center.setNotificationCategories([UNNotificationCategory(identifier: Self.pairCategory, actions: [allow, deny], intentIdentifiers: [])])
+        let keyAllow = UNNotificationAction(identifier: Self.keyAllowAction, title: KeyAccessText.button, options: [.foreground])
+        let keySnooze = UNNotificationAction(identifier: Self.keySnoozeAction, title: KeyAccessText.snooze, options: [])
+        center.setNotificationCategories([
+            UNNotificationCategory(identifier: Self.pairCategory, actions: [allow, deny], intentIdentifiers: []),
+            UNNotificationCategory(identifier: Self.keyCategory, actions: [keyAllow, keySnooze], intentIdentifiers: [], options: [.customDismissAction]),
+        ])
         center.requestAuthorization(options: [.alert, .sound]) { _, _ in }
     }
+
+    // MARK: Pairing key warning (KeyWarningPolicy)
+
+    /// Whether the key notification is still in Notification Centre (not dismissed).
+    nonisolated static func keyNotificationDelivered() async -> Bool {
+        guard Bundle.main.bundleIdentifier == AppModel.bundleId else { return false }
+        return await UNUserNotificationCenter.current().deliveredNotifications().contains { $0.request.identifier == keyNotificationId }
+    }
+
+    private func keyWarning(_ d: KeyWarningPolicy.Decision) {
+        setKeyStatusItem(d.menuBarItem)
+        switch d.notification {
+        case .post:
+            guard Bundle.main.bundleIdentifier == AppModel.bundleId else { break }
+            let content = UNMutableNotificationContent()
+            content.title = KeyAccessText.title
+            content.body = KeyAccessText.body
+            content.categoryIdentifier = Self.keyCategory
+            content.sound = .default
+            UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: Self.keyNotificationId, content: content, trigger: nil))
+            log.notice("pairing key warning: notification posted")
+        case .remove:
+            UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: [Self.keyNotificationId])
+            log.notice("pairing key warning: notification removed")
+        case .none: break
+        }
+    }
+
+    /// The menu bar item: only while the keys are blocked and the warning is not snoozed.
+    private func setKeyStatusItem(_ on: Bool) {
+        if !on {
+            if let item = keyStatusItem { NSStatusBar.system.removeStatusItem(item); keyStatusItem = nil; log.notice("pairing key warning: menu bar item removed") }
+            return
+        }
+        guard keyStatusItem == nil else { return }
+        let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+        let image = NSImage(systemSymbolName: "key.slash", accessibilityDescription: KeyAccessText.menuHeader)
+            ?? NSImage(systemSymbolName: "key.fill", accessibilityDescription: KeyAccessText.menuHeader)
+        image?.isTemplate = true
+        item.button?.image = image
+        item.button?.toolTip = KeyAccessText.title
+        let menu = NSMenu()
+        let header = NSMenuItem(title: KeyAccessText.menuHeader, action: nil, keyEquivalent: "")
+        header.isEnabled = false
+        menu.addItem(header)
+        menu.addItem(.separator())
+        menu.addItem(withTitle: KeyAccessText.button, action: #selector(keyAllowFromMenu), keyEquivalent: "").target = self
+        menu.addItem(withTitle: KeyAccessText.snooze, action: #selector(keySnoozeFromMenu), keyEquivalent: "").target = self
+        menu.addItem(.separator())
+        menu.addItem(withTitle: KeyAccessText.open, action: #selector(openFromMenu), keyEquivalent: "").target = self
+        menu.autoenablesItems = false
+        item.menu = menu
+        keyStatusItem = item
+        log.notice("pairing key warning: menu bar item shown")
+    }
+
+    @objc private func keyAllowFromMenu() { model.checkKeyAccess(allowUI: true) }
+    @objc private func keySnoozeFromMenu() { model.snoozeKeyWarning() }
+    @objc private func openFromMenu() { showStatus() }
 
     private func notify(title: String, body: String, actions: Bool, identifier: String? = nil) {
         guard Bundle.main.bundleIdentifier == AppModel.bundleId else { return }
@@ -196,8 +270,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         let action = response.actionIdentifier
         let isPair = response.notification.request.content.categoryIdentifier == Self.pairCategory
         let isPeer = response.notification.request.identifier == Self.peerNotificationId
+        let isKey = response.notification.request.identifier == Self.keyNotificationId
         Task { @MainActor in
             switch action {
+            case Self.keyAllowAction: self.showStatus(); self.model.checkKeyAccess(allowUI: true)
+            case Self.keySnoozeAction: self.model.snoozeKeyWarning()
+            case UNNotificationDismissActionIdentifier where isKey: self.model.evaluateKeyWarning()  // re-posted later if still blocked
             case Self.allowAction: if isPeer { self.model.peers.confirmPairing() } else { self.model.confirmPairing() }
             case Self.denyAction: if isPeer { self.model.peers.cancelPairing() } else { self.model.cancelPairing() }
             default: if isPeer { self.showPeerPanel() } else if isPair { self.showPairingPanel() } else { self.showStatus() }  // a click on the notification itself

@@ -44,6 +44,11 @@ final class PeerLinkModel: ObservableObject {
         AppState.directoryOverride == nil ? KeychainPeerKeyStore() : KeychainPeerKeyStore(service: "\(KeychainPeerKeyStore.defaultService).dev.\(folderTag(AppState.defaultDirectory()))")
     }
 
+    /// The Keychain services of the two stores above, for the key access check (KeyAccess.swift).
+    nonisolated static func keyServices() -> (phone: String, peers: String) {
+        (standardPhoneKeyStore().service, (standardKeyStore() as? KeychainPeerKeyStore)?.service ?? KeychainPeerKeyStore.defaultService)
+    }
+
     nonisolated static func standardPhoneKeyStore() -> KeychainKeyStore {
         AppState.directoryOverride == nil ? KeychainKeyStore() : KeychainKeyStore(service: "com.rehansyed.batterysync.mac.pairing.dev.\(folderTag(AppState.defaultDirectory()))")
     }
