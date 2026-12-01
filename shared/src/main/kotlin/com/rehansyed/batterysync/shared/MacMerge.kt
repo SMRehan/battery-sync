@@ -71,7 +71,7 @@ object MacMerge {
 
     /**
      * The phone's row for [d]: by normalised address (case and separator free); only when the Mac gave no address (or one that
-     * is not an address) by name + kind. A Mac device with an address that no row has is NOT matched by name.
+     * is not an address) by name + kind (a stored OTHER row of that name also matches). A Mac device with an address that no row has is NOT matched by name.
      */
     fun match(d: MacDevice, known: List<BatteryState>): BatteryState? {
         val candidates = known.filter(::isMergeCandidate)
@@ -80,7 +80,9 @@ object MacMerge {
         val name = nameKey(d.name)
         if (name.isEmpty()) return null
         val kind = kindOf(d)
+        // A row stored as OTHER before keyboards and mice had kinds ("macdev:<name>|OTHER") is the same device: it keeps its id and picks the kind up on this reading.
         return candidates.firstOrNull { nameKey(it.name) == name && it.kind == kind }
+            ?: candidates.firstOrNull { nameKey(it.name) == name && it.kind == DeviceKind.OTHER && kind != DeviceKind.OTHER }
     }
 
     /** When the Mac read [d]: its own time, else the frame's, never later than [nowMs] (a fast Mac clock must not win forever). */

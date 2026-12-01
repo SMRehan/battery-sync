@@ -110,6 +110,13 @@ class WidgetPreviewActivity : Activity() {
                 s("pad", "Controller", DeviceKind.CONTROLLER, 22, ChargeState.CHARGING),
                 s("hp", "Headphones", DeviceKind.HEADPHONES, 80),
             )
+            "kinds" -> listOf(
+                s("phone", "Pixel 8", DeviceKind.PHONE, 58, pred = "15% at 23:40"),
+                s("kb", "Desk keyboard", DeviceKind.KEYBOARD, 91),
+                s("mouse", "Travel mouse", DeviceKind.MOUSE, 58),
+                s("buds", "Pixel Buds Pro 2", DeviceKind.EARBUDS, 58, left = 64, right = 58, case = 41),
+                s("pad", "Controller", DeviceKind.CONTROLLER, 22),
+            )
             "worst" -> listOf(
                 s("phone", "Pixel 8 Pro of the extremely long name", DeviceKind.PHONE, 3, ChargeState.DISCHARGING, pred = "1% at 23:40"),
                 s("watch", "Pixel Watch 2", DeviceKind.WATCH, 12, connected = false, ageMin = 4320),

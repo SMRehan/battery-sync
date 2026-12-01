@@ -195,13 +195,15 @@ class MacMergeTest {
     @Test fun macDeviceWithNoAddressGetsAStableOwnId() {
         val d = macDev(a = null, level = 40, name = "Magic Keyboard", kind = "OTHER")
         val s = MacMerge.macOnly(d, t0)!!
-        assertEquals("macdev:magic keyboard|OTHER", s.deviceId)
+        // The Mac says OTHER, the name says keyboard: the kind is part of the key.
+        assertEquals("macdev:magic keyboard|KEYBOARD", s.deviceId)
         assertEquals(s.deviceId, MacMerge.accessoryId(d.copy(name = " MAGIC keyboard ")))
+        assertEquals("macdev:thing|OTHER", MacMerge.macOnly(macDev(a = null, level = 40, name = "Thing", kind = "OTHER"), t0)!!.deviceId)
         assertEquals("Magic Keyboard", s.name)
     }
 
     @Test fun unknownKindFallsBackToTheName() {
-        assertEquals(DeviceKind.EARBUDS, MacMerge.kindOf(MacDevice(name = "AirPods Pro", kind = "KEYBOARD")))
+        assertEquals(DeviceKind.EARBUDS, MacMerge.kindOf(MacDevice(name = "AirPods Pro", kind = "CAR_SEAT")))
         assertEquals(DeviceKind.HEADPHONES, MacMerge.kindOf(MacDevice(name = "x", kind = "headphones")))
         assertEquals(DeviceKind.OTHER, MacMerge.kindOf(MacDevice(name = "Thing")))
     }

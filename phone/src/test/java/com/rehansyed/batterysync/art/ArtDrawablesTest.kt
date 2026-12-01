@@ -30,13 +30,23 @@ class ArtDrawablesTest {
 
     @Test
     fun stateBadgeVariantsExistForEveryDeviceKind() {
-        val kinds = listOf("phone", "watch", "buds", "headphones", "speaker", "car", "controller", "stylus", "bluetooth", "laptop")
+        val kinds = listOf("phone", "watch", "buds", "headphones", "speaker", "car", "controller", "stylus", "bluetooth", "laptop", "keyboard", "mouse")
         for (k in kinds) for (s in listOf("charging", "full", "low")) {
             val f = File(wearRes, "ic_bs_${k}_$s.xml")
             assertTrue("missing ${f.path}", f.isFile)
             assertEquals("vector", parse(f).tagName)
             assertEquals("24", attr(f, "viewportWidth"))
             assertTrue("${f.name} needs a transparent knock-out", f.readText().contains("<clip-path"))
+        }
+    }
+
+    @Test
+    fun keyboardAndMouseHaveTheirPlainGlyphOnPhoneAndWatch() {
+        for (res in listOf(phoneRes, wearRes)) for (k in listOf("keyboard", "mouse")) {
+            val f = File(res, "ic_bs_$k.xml")
+            assertTrue("missing ${f.path}", f.isFile)
+            assertEquals("vector", parse(f).tagName)
+            assertEquals("960", attr(f, "viewportWidth"))
         }
     }
 

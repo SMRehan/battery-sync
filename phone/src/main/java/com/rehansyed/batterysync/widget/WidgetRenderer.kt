@@ -562,6 +562,8 @@ internal object WidgetRenderer {
             DeviceKind.STYLUS -> R.drawable.ic_bs_stylus
             DeviceKind.OTHER -> R.drawable.ic_bs_bluetooth
             DeviceKind.LAPTOP -> R.drawable.ic_bs_laptop
+            DeviceKind.KEYBOARD -> R.drawable.ic_bs_keyboard
+            DeviceKind.MOUSE -> R.drawable.ic_bs_mouse
         }
     }
 }
@@ -584,6 +586,8 @@ internal object WidgetText {
                 DeviceKind.STYLUS -> R.string.widget_type_stylus
                 DeviceKind.OTHER -> R.string.widget_type_other
                 DeviceKind.LAPTOP -> R.string.widget_type_laptop
+                DeviceKind.KEYBOARD -> R.string.widget_type_keyboard
+                DeviceKind.MOUSE -> R.string.widget_type_mouse
             }
         },
     )

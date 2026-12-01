@@ -504,6 +504,8 @@ object Notifications {
         DeviceKind.STYLUS -> R.drawable.ic_bs_stylus
         DeviceKind.OTHER -> R.drawable.ic_bs_bluetooth
         DeviceKind.LAPTOP -> R.drawable.ic_bs_laptop
+        DeviceKind.KEYBOARD -> R.drawable.ic_bs_keyboard
+        DeviceKind.MOUSE -> R.drawable.ic_bs_mouse
     }
 
     /** Collapsed view = the head row. */

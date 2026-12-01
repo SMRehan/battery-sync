@@ -405,7 +405,7 @@ object HomeAssistant {
             return old.copy(name = name, connected = false)
         }
         return BatteryState(
-            deviceId = id, name = name, kind = existing?.kind ?: Protocol.kindFromName(name),
+            deviceId = id, name = name, kind = existing?.kind?.takeIf { it != DeviceKind.OTHER } ?: Protocol.kindFromName(name), // a stored OTHER re-guesses: it may predate a kind
             level = now, chargeState = chargeState(charging), connected = true, timestampMs = at, haCheckedAtMs = checkedAtMs,
         )
     }
