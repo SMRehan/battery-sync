@@ -177,10 +177,7 @@ public struct WidgetItem: Codable, Equatable, Sendable, Identifiable {
 
     /// The device glyph, as the phone draws it (BSGlyph).
     public var bsGlyph: BSGlyph {
-        switch kind {
-        case "MOUSE", "TRACKPAD": return .bluetooth
-        default: return BSGlyph.device(kind: kind, minorType: kind == "KEYBOARD" ? "Keyboard" : nil, name: name, homeAssistant: source == .homeAssistant)
-        }
+        BSGlyph.device(kind: kind, name: name, homeAssistant: source == .homeAssistant)
     }
 
     /// The device glyph as an SF Symbol: only for the Control Center control, which can show SF Symbols only.

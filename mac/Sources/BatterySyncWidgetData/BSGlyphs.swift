@@ -36,7 +36,7 @@ public extension BSGlyph {
     /// the Bluetooth glyph, as on the phone.
     ///
     /// A Home Assistant entity of kind OTHER is the house, as the phone's StateIcon draws it (`homeAssistant`).
-    /// Mice keep the Bluetooth glyph until the phone ships ic_bs_mouse (then make_mac_glyphs.py picks it up).
+    /// Mice and trackpads are the mouse glyph (the phone has no separate trackpad kind).
     static func device(kind: String, minorType: String? = nil, name: String = "", homeAssistant: Bool = false) -> BSGlyph {
         if homeAssistant, kind.uppercased() == "OTHER" { return .home }
         switch kind.uppercased() {
@@ -50,7 +50,13 @@ public extension BSGlyph {
         case "CONTROLLER": return .controller
         case "STYLUS": return .stylus
         case "KEYBOARD": return .keyboard
-        default: return minorType?.lowercased() == "keyboard" ? .keyboard : .bluetooth
+        case "MOUSE", "TRACKPAD": return .mouse
+        default:
+            switch minorType?.lowercased() {
+            case "keyboard": return .keyboard
+            case "mouse", "trackpad": return .mouse
+            default: return .bluetooth
+            }
         }
     }
 

@@ -23,7 +23,9 @@ import Testing
         #expect(BSGlyph.device(kind: "EARBUDS") == .buds)
         #expect(BSGlyph.device(kind: "KEYBOARD") == .keyboard)
         #expect(BSGlyph.device(kind: "OTHER", minorType: "Keyboard") == .keyboard)
-        #expect(BSGlyph.device(kind: "MOUSE") == .bluetooth)              // until the phone ships ic_bs_mouse
+        #expect(BSGlyph.device(kind: "MOUSE") == .mouse)
+        #expect(BSGlyph.device(kind: "OTHER", minorType: "Trackpad") == .mouse)  // trackpads are mice, as on the phone
+        #expect(BSGlyph.device(kind: "TRACKPAD") == .mouse)
         #expect(BSGlyph.device(kind: "OTHER") == .bluetooth)
         #expect(BSGlyph.device(kind: "OTHER", homeAssistant: true) == .home)
         #expect(BSGlyph.device(kind: "EARBUDS", homeAssistant: true) == .buds)  // a real kind wins, as on the phone
