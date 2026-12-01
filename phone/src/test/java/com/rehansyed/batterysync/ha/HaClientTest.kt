@@ -21,7 +21,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import java.io.IOException
-import java.net.ServerSocket
+import java.net.InetAddress
+import java.net.InetSocketAddress
+import java.net.Socket
 import java.net.UnknownHostException
 import javax.net.ssl.SSLHandshakeException
 
@@ -71,10 +73,15 @@ class HaClientTest {
     }
 
     @Test fun unreachableIsExplained() = runTest {
-        val port = ServerSocket(0).use { it.localPort } // nothing listens there any more
-        val r = client("http://127.0.0.1:$port").check() as HaClient.Result.Failed
-        assertEquals(Problem.UNREACHABLE, r.problem)
-        assertTrue(r.message.contains("127.0.0.1"))
+        // A port held for the whole test by a socket that is bound but never listens: a connection to it is refused at
+        // once, and while it is held the system cannot hand it to another server (a freed port could be taken by a
+        // test running in parallel, which then answered).
+        Socket().use { held ->
+            held.bind(InetSocketAddress(InetAddress.getByName("127.0.0.1"), 0))
+            val r = client("http://127.0.0.1:${held.localPort}").check() as HaClient.Result.Failed
+            assertEquals(Problem.UNREACHABLE, r.problem)
+            assertTrue(r.message.contains("127.0.0.1"))
+        }
     }
 
     @Test fun droppedConnection() = runTest {

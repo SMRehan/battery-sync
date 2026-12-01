@@ -76,6 +76,8 @@ First number after 3 full charges (≥ 90% down to ≤ 20%, no charging in betwe
 
 - One ongoing notification (the `specialUse` foreground service), silent channel. Title: phone level + next prediction. Body: a custom expanded view (`DecoratedCustomViewStyle`) with a mini fill pill per device: every connected device plus any that left in the last 6 h (with its age). Collapsed: a chip per device. Actions: Refresh, Hide for 1 h.
 - While charging, the **same** notification becomes progress-centric (`Notification.ProgressStyle`, API 36; plain progress below): bar with a marker at the alarm level, "80% at 19:52 · full 20:35", action "Charge to 100%".
+- The notification is private; its public version (lock screen, always-on display) carries the phone line, the progress bar and a device count ("+3 devices"), never a device name.
+- The ongoing notification has its own group (`bs.status`) with a silent summary, so Android 16 never force-groups it with the update notice or the alerts (a group child without a summary is grouped like an ungrouped one, which hid it behind a group header on the lock screen). The alerts keep their summary-less group.
 - Alerts (low, alarm reached, heat, source silent) are separate short heads-up notifications with `setTimeoutAfter(60_000)` and stay in the Alerts screen. Reason: one notification can't be both silent and ringing.
 
 ## 7. Widgets (RemoteViews)
