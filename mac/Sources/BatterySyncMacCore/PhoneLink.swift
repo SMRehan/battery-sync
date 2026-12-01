@@ -48,12 +48,15 @@ public struct PhoneDevice: Codable, Equatable, Sendable {
     /// Vendor and product ID where the phone knows them (a device a Mac reported with them); absent is fine.
     public var vid: Int?
     public var pid: Int?
+    /// The icon the user picked for this device on the phone (a catalog key such as "doorbell"); absent when none was picked, and any
+    /// key the Mac does not know draws the icon of `kind` (a later phone build can add keys). Docs: "Picked icon".
+    public var icon: String?
 
     public init(id: String, addr: String? = nil, name: String? = nil, kind: String? = nil, level: Int? = nil, state: String? = nil,
                 left: Int? = nil, right: Int? = nil, caseLevel: Int? = nil, leftCharging: Bool? = nil, rightCharging: Bool? = nil,
                 caseCharging: Bool? = nil, connected: Bool? = nil, readingAtMs: Int64? = nil, src: String? = nil, macId: String? = nil, via: String? = nil,
-                vid: Int? = nil, pid: Int? = nil) {
-        self.vid = vid; self.pid = pid
+                vid: Int? = nil, pid: Int? = nil, icon: String? = nil) {
+        self.vid = vid; self.pid = pid; self.icon = icon
         self.id = id; self.addr = addr; self.name = name; self.kind = kind; self.level = level; self.state = state
         self.left = left; self.right = right; self.caseLevel = caseLevel; self.leftCharging = leftCharging
         self.rightCharging = rightCharging; self.caseCharging = caseCharging; self.connected = connected; self.readingAtMs = readingAtMs; self.src = src
@@ -66,7 +69,7 @@ public struct PhoneDevice: Codable, Equatable, Sendable {
     enum CodingKeys: String, CodingKey {
         case id, addr, name, kind, level, state, left, right
         case caseLevel = "case"
-        case leftCharging, rightCharging, caseCharging, connected, readingAtMs, src, macId, via, vid, pid
+        case leftCharging, rightCharging, caseCharging, connected, readingAtMs, src, macId, via, vid, pid, icon
     }
 
     /// `macdev:<name trimmed, lower case>|<KIND>` for a device with no Bluetooth address: the phone's id for a device only a Mac sees
@@ -360,6 +363,8 @@ public struct ShownDevice: Equatable, Sendable {
     public var connected: Bool
     /// The other Mac's name when the values were relayed from it ("Mac mini").
     public var via: String? = nil
+    /// The icon the user picked for this device on the phone (BSGlyph.picked draws it); nil: the icon of its kind.
+    public var icon: String? = nil
 }
 
 public enum PhoneMerge {
@@ -377,7 +382,7 @@ public enum PhoneMerge {
             d.kind = .laptop
             let at = clamp(p.readingAtMs, receivedAtMs)
             d.readingAtMs = at
-            return ShownDevice(device: d, state: p.state, readingAtMs: at, fromPhone: ["level"], phoneSource: "mac", connected: p.connected ?? true, via: p.name)
+            return ShownDevice(device: d, state: p.state, readingAtMs: at, fromPhone: ["level"], phoneSource: "mac", connected: p.connected ?? true, via: p.name, icon: p.icon)
         }
         let phoneDevices = all.filter { !$0.isMac }
         var used = Set<Int>()
@@ -395,7 +400,7 @@ public enum PhoneMerge {
             let at = clamp(p.readingAtMs, receivedAtMs)
             var dev = d; dev.readingAtMs = at
             return ShownDevice(device: dev, state: p.state, readingAtMs: at, fromPhone: ["level", "left", "right", "case"],
-                               phoneSource: p.src ?? "phone", connected: p.connected ?? true, via: p.via)
+                               phoneSource: p.src ?? "phone", connected: p.connected ?? true, via: p.via, icon: p.icon)
         }
         return (merged, only, otherMacs)
     }
@@ -502,8 +507,9 @@ public enum PhoneMerge {
         out.rightCharging = pick("rightCharging", d.rightCharging, p.rightCharging)
         out.caseCharging = pick("caseCharging", d.caseCharging, p.caseCharging)
         let at = from.isEmpty ? d.readingAtMs : max(d.readingAtMs, phoneAt)
+        // The user's pick on the phone shows on the Mac's own row of the same device too.
         return ShownDevice(device: out, state: from.contains("level") ? p.state : nil, readingAtMs: at, fromPhone: from, phoneSource: nil, connected: true,
-                           via: from.isEmpty ? nil : p.via)
+                           via: from.isEmpty ? nil : p.via, icon: p.icon)
     }
 }
 
@@ -514,8 +520,11 @@ public enum PhoneMerge {
 public final class LowAlerts: @unchecked Sendable {
     public struct Item: Equatable, Sendable {
         public var key: String, name: String, level: Int, charging: Bool, readingAtMs: Int64
-        public init(key: String, name: String, level: Int, charging: Bool, readingAtMs: Int64) {
+        /// What the notification draws: the device kind's name (PHONE, EARBUDS...) and the icon picked on the phone, if any.
+        public var kind: String?, icon: String?
+        public init(key: String, name: String, level: Int, charging: Bool, readingAtMs: Int64, kind: String? = nil, icon: String? = nil) {
             self.key = key; self.name = name; self.level = level; self.charging = charging; self.readingAtMs = readingAtMs
+            self.kind = kind; self.icon = icon
         }
     }
 

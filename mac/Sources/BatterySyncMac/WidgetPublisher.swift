@@ -38,7 +38,7 @@ final class WidgetPublisher {
                                                   left: d.left, right: d.right, caseLevel: d.caseLevel,
                                                   partCharging: d.charging == true || d.leftCharging == true || d.rightCharging == true, state: s.state,
                                                   connected: s.connected, readingAtMs: s.readingAtMs, macSrc: d.src,
-                                                  phoneSource: s.phoneSource, via: s.via, tracker: tracker) {
+                                                  phoneSource: s.phoneSource, via: s.via, icon: s.icon, tracker: tracker) {
                 items.append(item)
             }
         }

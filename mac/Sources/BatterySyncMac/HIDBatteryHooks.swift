@@ -1,5 +1,6 @@
 import AppKit
 import BatterySyncMacCore
+import BatterySyncWidgetData
 import os
 import SwiftUI
 import UserNotifications
@@ -81,6 +82,7 @@ final class MacDeviceExtras: ObservableObject {
         content.title = "\(d.name) at \(level)%"
         content.body = "Charge it soon."
         content.sound = .default
+        if let attachment = BSGlyph.device(kind: d.kind.rawValue, minorType: d.minorType, name: d.name).notificationAttachment() { content.attachments = [attachment] }
         let id = "low-" + (d.addr ?? d.name)
         UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: id, content: content, trigger: nil))
     }

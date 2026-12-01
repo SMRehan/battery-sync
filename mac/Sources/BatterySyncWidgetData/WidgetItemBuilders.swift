@@ -42,7 +42,7 @@ public enum WidgetItemBuilder {
     /// relayed by the phone (`phoneSource` "mac" or `via` set).
     public static func shown(addr: String?, name: String, kind: String, minorType: String?, level: Int?, left: Int?, right: Int?,
                              caseLevel: Int?, partCharging: Bool, state: String?, connected: Bool, readingAtMs: Int64, macSrc: String,
-                             phoneSource: String?, via: String?, tracker: WidgetRateTracker) -> WidgetItem? {
+                             phoneSource: String?, via: String?, icon: String? = nil, tracker: WidgetRateTracker) -> WidgetItem? {
         guard let shownLevel = level ?? [left, right].compactMap({ $0 }).min() else { return nil }
         let source: WidgetSource
         switch phoneSource {
@@ -56,6 +56,7 @@ public enum WidgetItemBuilder {
                           connected: connected, readingAtMs: readingAtMs, source: source, left: left, right: right, caseLevel: caseLevel,
                           tracker: tracker)
         item.via = via
+        item.icon = icon
         return item
     }
 

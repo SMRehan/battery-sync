@@ -151,7 +151,7 @@ struct StatusView: View {
         let isMac = d.device.kind == .laptop
         return FillRow(level: level, charging: d.state == "CHARGING", family: Brand.family(level: level, base: isMac ? Brand.own : Brand.accessory), height: 64, radius: 20) {
             DeviceContent(device: d.device, line: StatusText.deviceLine(d, nowMs: now, namesSource: source == nil), source: source,
-                          homeAssistant: d.phoneSource == "ha")
+                          homeAssistant: d.phoneSource == "ha", icon: d.icon)
         }
         .accessibilityElement(children: .combine)
     }
@@ -348,6 +348,8 @@ struct DeviceContent: View {
     var source: RowSource? = nil
     /// A Home Assistant entity: the house glyph, as on the phone.
     var homeAssistant = false
+    /// The icon the user picked on the phone; it replaces the kind's glyph.
+    var icon: String? = nil
 
     private var parts: String {
         guard device.hasParts else { return "Connected" }
@@ -360,7 +362,7 @@ struct DeviceContent: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            GlyphView(glyph: BSGlyph.device(kind: device.kind.rawValue, minorType: device.minorType, name: device.name, homeAssistant: homeAssistant), size: 24).frame(width: 28)
+            GlyphView(glyph: BSGlyph.device(kind: device.kind.rawValue, minorType: device.minorType, name: device.name, homeAssistant: homeAssistant, icon: icon), size: 24).frame(width: 28)
             VStack(alignment: .leading, spacing: 1) {
                 Text(device.name).font(Brand.titleMedium).lineLimit(1)
                 SourceLine(source: source, text: line ?? parts)

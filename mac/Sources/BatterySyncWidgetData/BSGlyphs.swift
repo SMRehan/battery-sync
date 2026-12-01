@@ -1,5 +1,7 @@
 import CoreGraphics
 import Foundation
+import ImageIO
+import UniformTypeIdentifiers
 
 // battery-sync's own glyphs on the Mac (BSGlyphData.swift, generated from the phone's drawables), so the Mac app and its widgets
 // draw the same device icons and data-path glyphs as the phone. The app and the widget wrap `cgPath(in:)` in a SwiftUI Shape.
@@ -37,7 +39,8 @@ public extension BSGlyph {
     ///
     /// A Home Assistant entity of kind OTHER is the house, as the phone's StateIcon draws it (`homeAssistant`).
     /// Mice and trackpads are the mouse glyph (the phone has no separate trackpad kind).
-    static func device(kind: String, minorType: String? = nil, name: String = "", homeAssistant: Bool = false) -> BSGlyph {
+    static func device(kind: String, minorType: String? = nil, name: String = "", homeAssistant: Bool = false, icon: String? = nil) -> BSGlyph {
+        if let picked = BSGlyph.picked(icon) { return picked }
         if homeAssistant, kind.uppercased() == "OTHER" { return .home }
         switch kind.uppercased() {
         case "MAC", "LAPTOP": return WidgetSource.isDesktopMac(name) ? .srcDesktop : .laptop
@@ -58,6 +61,20 @@ public extension BSGlyph {
             default: return .bluetooth
             }
         }
+    }
+
+    /// The glyphs that are not device icons (parts of earbuds, the key, status and data-path glyphs): never drawn for a picked icon.
+    private static let notPickable: Set<BSGlyph> = [.budLeft, .budRight, .budCase, .key, .apps, .bolt,
+                                                    .srcBluetooth, .srcDesktop, .srcHome, .srcLaptop, .srcPhone, .srcSync, .srcWatch]
+
+    /// The glyph of an icon the user picked on the phone (the wire key of docs/mac-companion.md, "Picked icon"): the key names the
+    /// glyph, earbuds being `buds`. nil for no pick and for any key this build does not know, which then draws the kind's icon.
+    /// Keys come from the generated glyph set, so a new key needs only its art (make_mac_glyphs.py), not a change here.
+    static func picked(_ key: String?) -> BSGlyph? {
+        guard let k = key?.trimmingCharacters(in: .whitespaces).lowercased(), !k.isEmpty else { return nil }
+        let g = k == "earbuds" ? BSGlyph.buds : BSGlyph(rawValue: k)
+        guard let g, !notPickable.contains(g) else { return nil }
+        return g
     }
 
     /// The data-path glyph of the legend (the phone's ic_src_*).
@@ -136,4 +153,29 @@ public struct RowSource: Equatable, Sendable {
         RowSource(glyph: .srcPhone, label: "relayed by the phone"),
         RowSource(glyph: .srcLaptop, label: "relayed by another Mac"),
     ]
+}
+
+public extension BSGlyph {
+    /// The glyph as a PNG badge for a notification attachment: white on a filled circle (a transparent black glyph would vanish in the
+    /// dark appearance). `background` is sRGB 0...1 (red, green, blue).
+    func badgePNG(pixels: Int = 192, background: (Double, Double, Double) = (0.0, 0.41, 0.48)) -> Data? {
+        let space = CGColorSpace(name: CGColorSpace.sRGB)!
+        guard let ctx = CGContext(data: nil, width: pixels, height: pixels, bitsPerComponent: 8, bytesPerRow: 0, space: space,
+                                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        let full = CGRect(x: 0, y: 0, width: pixels, height: pixels)
+        ctx.setFillColor(CGColor(colorSpace: space, components: [background.0, background.1, background.2, 1])!)
+        ctx.fillEllipse(in: full)
+        // The glyph paths are y-down: flip, and keep a margin around them.
+        ctx.translateBy(x: 0, y: CGFloat(pixels)); ctx.scaleBy(x: 1, y: -1)
+        ctx.setFillColor(CGColor(colorSpace: space, components: [1, 1, 1, 1])!)
+        for p in cgPaths(in: full.insetBy(dx: CGFloat(pixels) * 0.2, dy: CGFloat(pixels) * 0.2)) {
+            ctx.addPath(p.path)
+            ctx.fillPath(using: p.evenOdd ? .evenOdd : .winding)
+        }
+        guard let image = ctx.makeImage() else { return nil }
+        let out = NSMutableData()
+        guard let dest = CGImageDestinationCreateWithData(out, UTType.png.identifier as CFString, 1, nil) else { return nil }
+        CGImageDestinationAddImage(dest, image, nil)
+        return CGImageDestinationFinalize(dest) ? out as Data : nil
+    }
 }
