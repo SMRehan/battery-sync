@@ -617,7 +617,7 @@ object Notifications {
         rv.setInt(R.id.notif_cell, "setBackgroundResource", p.cellTrack)
         rv.setImageViewResource(R.id.notif_cell_fill, p.fill(cell.stripes))
         rv.setInt(R.id.notif_cell_fill, "setImageLevel", cell.level.coerceIn(0, 100) * 100)
-        rv.setImageViewResource(R.id.notif_icon, iconFor(cell.kind, cell.stale))
+        rv.setImageViewResource(R.id.notif_icon, com.rehansyed.batterysync.shared.DeviceIcon.fromKey(cell.icon)?.let { com.rehansyed.batterysync.ui.iconRes(it) } ?: iconFor(cell.kind, cell.stale))
         rv.setInt(R.id.notif_icon, "setColorFilter", ink)
         // Charging draws the bolt, full on the charger the plug mark (never a bolt at 100 %).
         val badge = com.rehansyed.batterysync.shared.StateBadges.of(cell.charging, cell.full, cell.low)?.let { com.rehansyed.batterysync.ui.badgeRes(it) }

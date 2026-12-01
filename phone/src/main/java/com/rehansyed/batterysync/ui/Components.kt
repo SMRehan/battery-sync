@@ -88,7 +88,8 @@ fun StateIcon(state: BatteryState, nowMs: Long, tint: Color, surface: Color, siz
         else -> null
     }
     Box(Modifier.size(size.dp)) {
-        val icon = if (state.kind == DeviceKind.OTHER && com.rehansyed.batterysync.shared.HomeAssistant.isHaDevice(state.deviceId)) R.drawable.ic_bs_home else iconFor(state.kind, !stale)
+        val icon = pickedIconRes(state)
+            ?: if (state.kind == DeviceKind.OTHER && com.rehansyed.batterysync.shared.HomeAssistant.isHaDevice(state.deviceId)) R.drawable.ic_bs_home else iconFor(state.kind, !stale)
         Icon(painterResource(icon), contentDescription = null, tint = tint, modifier = Modifier.size(size.dp))
         if (badge != null) {
             val b = (size * 0.58f).dp

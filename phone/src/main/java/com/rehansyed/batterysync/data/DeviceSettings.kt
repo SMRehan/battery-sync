@@ -1,6 +1,7 @@
 package com.rehansyed.batterysync.data
 
 import android.content.Context
+import com.rehansyed.batterysync.shared.DeviceLinks
 import kotlinx.coroutines.flow.Flow
 
 /** Per-device settings kept on the device row: rated life, design capacity, alert, widgets, hidden. */
@@ -23,7 +24,11 @@ class DeviceSettings private constructor(context: Context) {
 
     suspend fun setShowOnWidgets(id: String, show: Boolean) = dao.setShowOnWidgets(id, show)
 
-    suspend fun setHidden(id: String, hidden: Boolean) = dao.setHidden(id, hidden)
+    /** Hides (or shows) a device; a linked device is one, so every row of its group follows. */
+    suspend fun setHidden(id: String, hidden: Boolean) {
+        val links = dao.links().associate { it.deviceId to it.leadId }
+        DeviceLinks.membersOf(id, links).forEach { dao.setHidden(it, hidden) }
+    }
 
     companion object {
         @Volatile private var instance: DeviceSettings? = null

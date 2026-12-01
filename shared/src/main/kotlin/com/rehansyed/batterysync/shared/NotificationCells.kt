@@ -42,6 +42,8 @@ data class NotifCell(
     val description: String,
     /** Its place in [DevicePriority]'s order (just full, low, draining fast, charging, connected, not connected); null derives it from the flags above. */
     val rank: DevicePriority.Rank? = null,
+    /** The icon the user picked ([DeviceIcon.key]); null draws the icon of [kind]. */
+    val icon: String? = null,
 ) {
     val low: Boolean get() = !stale && family == DisplayRules.Family.LOW
 
@@ -147,7 +149,7 @@ object NotificationCells {
         )
         return NotifCell(
             s.deviceId, s.name, s.kind, level, row.family, row.charging, row.stale, row.full, row.showsStripes,
-            DisplayRules.readingMs(s), stat, wide, spoken, rank,
+            DisplayRules.readingMs(s), stat, wide, spoken, rank, icon = DeviceIcon.overrides(s)?.key,
         )
     }
 

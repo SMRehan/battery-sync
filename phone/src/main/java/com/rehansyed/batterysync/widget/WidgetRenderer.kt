@@ -551,7 +551,7 @@ internal object WidgetRenderer {
         row.part == WidgetPart.LEFT -> R.drawable.ic_bs_budl
         row.part == WidgetPart.RIGHT -> R.drawable.ic_bs_budr
         row.part == WidgetPart.CASE -> R.drawable.ic_bs_case
-        else -> when (row.kind) {
+        else -> com.rehansyed.batterysync.ui.pickedIconRes(row.state) ?: when (row.kind) {
             DeviceKind.PHONE -> R.drawable.ic_bs_phone
             DeviceKind.WATCH -> R.drawable.ic_bs_watch
             DeviceKind.EARBUDS -> R.drawable.ic_bs_buds

@@ -7,6 +7,8 @@ import android.content.Context
 import android.os.SystemClock
 import android.util.Log
 import com.rehansyed.batterysync.data.BatteryDatabase
+import com.rehansyed.batterysync.data.Repository
+import kotlinx.coroutines.flow.first
 import com.rehansyed.batterysync.data.SettingsStore
 import com.rehansyed.batterysync.data.loadDisplayUnits
 import com.rehansyed.batterysync.monitor.BatteryReader
@@ -134,11 +136,12 @@ object WidgetUpdater {
         }
         synchronized(lock) { trailing?.cancel(); trailing = null; lastDrawn = drawn }
         val config = WidgetConfig.of(ctx)
+        val links = runCatching { Repository.get(ctx).links.first() }.getOrDefault(emptyMap())
         val signals = runCatching { PrioritySignals.load(ctx, states, now) }.getOrDefault(DevicePriority.Signals.NONE)
         for ((kind, _, ids) in targets) {
             for (id in ids) {
                 val width = manager.getAppWidgetOptions(id).getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0).takeIf { it > 0 }
-                val rv = runCatching { WidgetRenderer.render(ctx, kind, states, low, config.settings(id), width, now, units = units, signals = signals) }
+                val rv = runCatching { WidgetRenderer.render(ctx, kind, states, low, config.settings(id).let { it.copy(devices = it.devices.followingLinks(links)) }, width, now, units = units, signals = signals) }
                     .onFailure { Log.w(TAG, "render $kind failed", it) }.getOrNull() ?: continue
                 manager.updateAppWidget(id, rv)
             }
@@ -160,9 +163,8 @@ object WidgetUpdater {
 
     /** Devices allowed on widgets. The phone's own reading is always live. */
     internal suspend fun loadStates(ctx: Context, now: Long): List<BatteryState> {
-        val stored = BatteryDatabase.get(ctx).dao().devices().filter { it.showOnWidgets }.mapNotNull {
-            runCatching { Protocol.json.decodeFromString<BatteryState>(it.lastStateJson) }.getOrNull()
-        }
+        // Linked rows are one device here too, and each carries its picked icon (Repository.widgetStates).
+        val stored = Repository.get(ctx).widgetStates()
         val live = runCatching { BatteryReader(ctx).read(nowMs = now)?.state }.getOrNull()
         val phoneStored = stored.firstOrNull { it.deviceId == BatteryReader.PHONE_ID }
         val phoneAllowed = phoneStored != null || BatteryDatabase.get(ctx).dao().device(BatteryReader.PHONE_ID) == null

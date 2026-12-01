@@ -130,7 +130,8 @@ internal class HistoryData(app: Application) {
     /** [HistoryUi] for device [id] over [startMs, endMs]; [range] and [offset] only label the page and size the day bars. */
     fun observe(id: String, range: HistoryRange, offset: Int, now: Long, start: Long, end: Long): Flow<HistoryUi> =
         combine(
-            dao.observeReadingsSince(id, start),
+            // A linked device is one line: the readings of every row of its group.
+            repo.observeReadings(id, start),
             dao.observeSessionsSince(id, start),
             dao.observePredictions(1000),
             repo.devices,

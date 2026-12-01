@@ -28,6 +28,7 @@ import com.rehansyed.batterysync.shared.ChargeDisplay
 import com.rehansyed.batterysync.shared.ChargeState
 import com.rehansyed.batterysync.shared.ComplicationLook
 import com.rehansyed.batterysync.shared.GlyphStyle
+import com.rehansyed.batterysync.shared.DeviceIcon
 import com.rehansyed.batterysync.shared.DeviceKind
 import com.rehansyed.batterysync.shared.DisplayRules
 import com.rehansyed.batterysync.wear.R
@@ -77,7 +78,7 @@ internal fun stateIconRes(s: BatteryState, now: Long, style: GlyphStyle): Int {
         s.kind == DeviceKind.PHONE && stale -> R.drawable.ic_bs_phoneoff
         s.kind == DeviceKind.WATCH && stale -> R.drawable.ic_bs_watchoff
         stale -> R.drawable.ic_bs_unlinked
-        else -> ComplicationIcons.glyph(s.kind, ComplicationLook.of(s, now), style)
+        else -> ComplicationIcons.glyph(DeviceIcon.resolve(s), ComplicationLook.of(s, now), style)
     }
 }
 
@@ -96,7 +97,7 @@ internal fun tileIconRes(s: BatteryState, now: Long): Int {
         s.kind == DeviceKind.PHONE && stale -> R.drawable.ic_bs_phoneoff
         s.kind == DeviceKind.WATCH && stale -> R.drawable.ic_bs_watchoff
         stale -> R.drawable.ic_bs_unlinked
-        else -> ComplicationIcons.iconFor(s.kind, ChargeDisplay.of(s, now), s.level <= DisplayRules.DEFAULT_LOW_LEVEL)
+        else -> ComplicationIcons.iconFor(DeviceIcon.resolve(s), ChargeDisplay.of(s, now), s.level <= DisplayRules.DEFAULT_LOW_LEVEL)
     }
 }
 

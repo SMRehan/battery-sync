@@ -56,6 +56,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.rehansyed.batterysync.R
 import com.rehansyed.batterysync.data.BatteryDatabase
+import com.rehansyed.batterysync.data.Repository
+import com.rehansyed.batterysync.shared.DeviceLinks
+import kotlinx.coroutines.flow.first
 import com.rehansyed.batterysync.data.loadDisplayUnits
 import com.rehansyed.batterysync.monitor.BatteryReader
 import com.rehansyed.batterysync.shared.BatteryState
@@ -138,7 +141,7 @@ class WidgetConfigActivity : ComponentActivity() {
 private data class KnownDevice(val id: String, val name: String)
 
 /** What the screen needs from the app: the states widgets draw from, the units, and the devices to choose from. */
-private class ConfigData(val states: List<BatteryState>, val units: DisplayUnits, val devices: List<KnownDevice>, val signals: DevicePriority.Signals = DevicePriority.Signals.NONE)
+private class ConfigData(val states: List<BatteryState>, val units: DisplayUnits, val devices: List<KnownDevice>, val signals: DevicePriority.Signals = DevicePriority.Signals.NONE, val links: Map<String, String> = emptyMap())
 
 /** Preview size per widget (dp), as on the boards; the width is capped to the screen. */
 private fun previewSize(kind: WidgetKind): Pair<Int, Int> = when (kind) {
@@ -165,6 +168,8 @@ private fun WidgetConfigScreen(kind: WidgetKind, initial: WidgetSettings, onClos
     // Choosing devices for the first time starts with every known device ticked, so nothing disappears until it is cleared.
     LaunchedEffect(data, choose) {
         val known = data?.devices ?: return@LaunchedEffect
+        // A device chosen before it was linked is now part of its lead: show the lead ticked.
+        data?.links?.takeIf { it.isNotEmpty() }?.let { l -> chosen = LinkedHashSet(chosen.map { DeviceLinks.leadOf(it, l) }) }
         if (choose && !touched) {
             touched = true
             chosen = LinkedHashSet(known.map { it.id })
@@ -323,12 +328,15 @@ private fun Checklist(devices: List<KnownDevice>, chosen: Set<String>, onToggle:
 /** The states widgets draw from now, the units, and the devices the checklist offers (those allowed on widgets, without the phone). */
 private suspend fun loadConfigData(ctx: Context): ConfigData {
     val states = WidgetUpdater.loadStates(ctx, System.currentTimeMillis())
+    val repo = Repository.get(ctx)
     val devices = runCatching {
-        BatteryDatabase.get(ctx).dao().devices()
-            .filter { it.showOnWidgets && it.id != BatteryReader.PHONE_ID }
-            .map { KnownDevice(it.id, it.name) }
+        // Linked rows are one device in the checklist, under the lead's id.
+        repo.widgetStates()
+            .filter { it.deviceId != BatteryReader.PHONE_ID }
+            .map { KnownDevice(it.deviceId, it.name) }
             .sortedBy { it.name.lowercase() }
     }.getOrDefault(emptyList())
+    val links = runCatching { repo.links.first() }.getOrDefault(emptyMap())
     val signals = runCatching { PrioritySignals.load(ctx, states, System.currentTimeMillis()) }.getOrDefault(DevicePriority.Signals.NONE)
-    return ConfigData(states, runCatching { loadDisplayUnits(ctx) }.getOrDefault(DisplayUnits()), devices, signals)
+    return ConfigData(states, runCatching { loadDisplayUnits(ctx) }.getOrDefault(DisplayUnits()), devices, signals, links)
 }

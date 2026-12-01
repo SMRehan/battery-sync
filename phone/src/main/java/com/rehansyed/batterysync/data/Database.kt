@@ -64,6 +64,30 @@ data class DeviceEntity(
     val alertLevel: Int? = null,
 )
 
+/**
+ * Two rows that are one physical device ([com.rehansyed.batterysync.shared.DeviceLinks]): [deviceId] is shown as part of [leadId]'s device.
+ * Keyed by the device id and kept in its own table, so a row that is rewritten or deleted and made again (a Home Assistant sensor
+ * unticked and ticked, a Bluetooth address that shows up again) is still linked; an id that updates is renamed with [BatteryDao.renameLinkedId].
+ */
+@Entity(tableName = "device_link", indices = [Index("leadId")])
+data class DeviceLinkEntity(
+    @PrimaryKey val deviceId: String,
+    val leadId: String,
+)
+
+/** The icon the user picked for a device ([com.rehansyed.batterysync.shared.DeviceIcon.key]); no row = the icon of its kind. Own table for the same reason as [DeviceLinkEntity]. */
+@Entity(tableName = "device_icon")
+data class DeviceIconEntity(
+    @PrimaryKey val deviceId: String,
+    val icon: String,
+)
+
+/** "Not the same device": a suggested pair the user turned down ([com.rehansyed.batterysync.shared.DeviceLinks.pairKey]), so it is not suggested again. */
+@Entity(tableName = "link_dismissed")
+data class LinkDismissedEntity(
+    @PrimaryKey val pairKey: String,
+)
+
 /** A finished charging session as measured by one method. */
 @Entity(tableName = "charge_session", indices = [Index("deviceId", "endMs")])
 data class ChargeSessionEntity(
@@ -189,6 +213,68 @@ interface BatteryDao {
     @Query("UPDATE device SET hidden = :hidden WHERE id = :id")
     suspend fun setHidden(id: String, hidden: Boolean)
 
+    // Linked devices, picked icons and turned-down suggestions (own tables, schema 4).
+    @Query("SELECT * FROM device_link")
+    suspend fun links(): List<DeviceLinkEntity>
+
+    @Query("SELECT * FROM device_link")
+    fun observeLinks(): Flow<List<DeviceLinkEntity>>
+
+    @Query("DELETE FROM device_link")
+    suspend fun deleteAllLinks()
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertLinks(links: List<DeviceLinkEntity>)
+
+    /** Stores [links] as the whole set, in one transaction (the pure link maths in DeviceLinks decides what the set is). */
+    @androidx.room.Transaction
+    suspend fun replaceLinks(links: List<DeviceLinkEntity>) {
+        deleteAllLinks()
+        insertLinks(links)
+    }
+
+    /** A row's id updated: its link follows it, as a member and as a lead. */
+    @androidx.room.Transaction
+    suspend fun renameLinkedId(old: String, new: String) {
+        val renamed = com.rehansyed.batterysync.shared.DeviceLinks.rename(links().associate { it.deviceId to it.leadId }, old, new)
+        replaceLinks(renamed.map { (id, lead) -> DeviceLinkEntity(id, lead) })
+        icon(old)?.let { setIcon(DeviceIconEntity(new, it.icon)); deleteIcon(old) }
+    }
+
+    @Query("SELECT * FROM device_icon")
+    suspend fun icons(): List<DeviceIconEntity>
+
+    @Query("SELECT * FROM device_icon")
+    fun observeIcons(): Flow<List<DeviceIconEntity>>
+
+    @Query("SELECT * FROM device_icon WHERE deviceId = :id")
+    suspend fun icon(id: String): DeviceIconEntity?
+
+    @Upsert
+    suspend fun setIcon(icon: DeviceIconEntity)
+
+    @Query("DELETE FROM device_icon WHERE deviceId = :id")
+    suspend fun deleteIcon(id: String)
+
+    @Query("DELETE FROM device_icon")
+    suspend fun deleteAllIcons()
+
+    @Query("DELETE FROM link_dismissed")
+    suspend fun deleteAllDismissed()
+
+    @Query("SELECT pairKey FROM link_dismissed")
+    fun observeDismissed(): Flow<List<String>>
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun dismiss(item: LinkDismissedEntity)
+
+    /** Readings of every id of a linked group from [sinceMs], oldest first: one line for the one device. */
+    @Query("SELECT * FROM reading WHERE deviceId IN (:ids) AND timestampMs >= :sinceMs ORDER BY timestampMs")
+    suspend fun readingsSinceOf(ids: List<String>, sinceMs: Long): List<ReadingEntity>
+
+    @Query("SELECT * FROM reading WHERE deviceId IN (:ids) AND timestampMs >= :sinceMs ORDER BY timestampMs")
+    fun observeReadingsSinceOf(ids: List<String>, sinceMs: Long): Flow<List<ReadingEntity>>
+
     @Insert
     suspend fun insertPrediction(p: PredictionEntity): Long
 
@@ -249,13 +335,13 @@ interface BatteryDao {
     fun observeSessions(deviceId: String, limit: Int = 50): Flow<List<ChargeSessionEntity>>
 }
 
-@Database(entities = [ReadingEntity::class, DeviceEntity::class, ChargeSessionEntity::class, PredictionEntity::class, AlertEntity::class], version = BatteryDatabase.SCHEMA_VERSION, exportSchema = true)
+@Database(entities = [ReadingEntity::class, DeviceEntity::class, ChargeSessionEntity::class, PredictionEntity::class, AlertEntity::class, DeviceLinkEntity::class, DeviceIconEntity::class, LinkDismissedEntity::class], version = BatteryDatabase.SCHEMA_VERSION, exportSchema = true)
 abstract class BatteryDatabase : RoomDatabase() {
     abstract fun dao(): BatteryDao
 
     companion object {
         /** The Room schema version: backups record it, and the schema guard test checks it against phone/schemas. */
-        const val SCHEMA_VERSION = 3
+        const val SCHEMA_VERSION = 4
 
         @Volatile private var instance: BatteryDatabase? = null
 
@@ -282,8 +368,18 @@ abstract class BatteryDatabase : RoomDatabase() {
             }
         }
 
+        /** Schema 4: linked devices, picked icons and turned-down link suggestions, each in a table of its own. Existing tables are untouched. */
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE IF NOT EXISTS device_link (deviceId TEXT NOT NULL, leadId TEXT NOT NULL, PRIMARY KEY(deviceId))")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_device_link_leadId ON device_link (leadId)")
+                db.execSQL("CREATE TABLE IF NOT EXISTS device_icon (deviceId TEXT NOT NULL, icon TEXT NOT NULL, PRIMARY KEY(deviceId))")
+                db.execSQL("CREATE TABLE IF NOT EXISTS link_dismissed (pairKey TEXT NOT NULL, PRIMARY KEY(pairKey))")
+            }
+        }
+
         /** Every upgrade step, one per version: the schema guard test requires N → N+1 for each N below [SCHEMA_VERSION]. Never destructive. */
-        val MIGRATIONS: List<Migration> = listOf(MIGRATION_1_2, MIGRATION_2_3)
+        val MIGRATIONS: List<Migration> = listOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
 
         /** Restore: closes the database and forgets it so the next [get] opens whatever file is on disk. */
         fun closeForRestore() = synchronized(this) {

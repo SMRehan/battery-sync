@@ -10,6 +10,7 @@ import com.rehansyed.batterysync.shared.BudParts
 import com.rehansyed.batterysync.shared.BudsText
 import com.rehansyed.batterysync.shared.ChargeState
 import com.rehansyed.batterysync.shared.DeviceKind
+import com.rehansyed.batterysync.shared.DeviceLinks
 import com.rehansyed.batterysync.shared.DeviceNaming
 import com.rehansyed.batterysync.shared.FreshestReading
 import com.rehansyed.batterysync.shared.HaFill
@@ -29,6 +30,9 @@ import com.rehansyed.batterysync.shared.ReadingStoreRule
 import com.rehansyed.batterysync.shared.WatchBacklog
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import java.time.Instant
 import java.time.ZoneId
@@ -39,15 +43,71 @@ class Repository private constructor(context: Context) {
     private val dao = BatteryDatabase.get(context).dao()
     private val macHealth = MacHealthStore.get(context)
 
-    /** Every visible device's latest state. */
-    val devices: Flow<List<BatteryState>> = dao.observeDevices().map { list ->
+    /** Every visible row's latest state as stored: linked rows are still separate here ([devices] collapses them). */
+    val rawDevices: Flow<List<BatteryState>> = dao.observeDevices().map { list ->
         list.mapNotNull { runCatching { Protocol.json.decodeFromString<BatteryState>(it.lastStateJson) }.getOrNull() }
+    }
+
+    /** Stored links, member id to lead id ([DeviceLinks]). */
+    val links: Flow<Map<String, String>> = dao.observeLinks().map { l -> l.associate { it.deviceId to it.leadId } }
+
+    /** The icons the user picked, by device id ([DeviceIcon]). */
+    val icons: Flow<Map<String, String>> = dao.observeIcons().map { l -> l.associate { it.deviceId to it.icon } }
+
+    /**
+     * The device list the whole app shows (the Devices list, the notification, the watch, the Mac, history pickers): linked rows are one device,
+     * the freshest reading wins, and each device carries its picked icon ([DeviceLinks.apply]).
+     */
+    val devices: Flow<List<BatteryState>> = combine(rawDevices, links, icons) { rows, l, i -> DeviceLinks.apply(rows, l, i) }
+
+    /** "Looks like the same device": pairs of unlinked rows to offer to link, minus the ones the user turned down. */
+    val suggestions: Flow<List<DeviceLinks.Suggestion>> =
+        combine(rawDevices, links, dao.observeDismissed()) { rows, l, no -> DeviceLinks.suggestions(rows, l, no.toSet()) }
+
+    /** The ids of the group [id] belongs to (the lead first): every row whose readings make up that device's history. */
+    suspend fun groupIds(id: String): List<String> = DeviceLinks.membersOf(id, linkMap())
+
+    private suspend fun linkMap(): Map<String, String> = dao.links().associate { it.deviceId to it.leadId }
+
+    /** Links [id] to [target]: from now on they are one device (target's id, name and settings), with the freshest reading shown. */
+    suspend fun linkDevices(id: String, target: String) {
+        dao.replaceLinks(DeviceLinks.link(linkMap(), id, target).map { (m, lead) -> DeviceLinkEntity(m, lead) })
+    }
+
+    /** Takes [id] out of its group: it is a device of its own again. */
+    suspend fun unlinkDevice(id: String) {
+        dao.replaceLinks(DeviceLinks.unlink(linkMap(), id).map { (m, lead) -> DeviceLinkEntity(m, lead) })
+    }
+
+    /** "Not the same device": the pair is not suggested again. */
+    suspend fun dismissSuggestion(s: DeviceLinks.Suggestion) = dao.dismiss(LinkDismissedEntity(s.pairKey))
+
+    /** A row's id updated from [old] to [new]: its link and its picked icon follow it. */
+    suspend fun renameDeviceId(old: String, new: String) = dao.renameLinkedId(old, new)
+
+    /** The icon [id] shows: [icon] (null = the icon of its kind again). */
+    suspend fun setIcon(id: String, icon: String?) {
+        // A linked device is one: its icon is the lead's, so a pick on an older member row cannot linger under it.
+        val ids = groupIds(id)
+        ids.drop(1).forEach { dao.deleteIcon(it) }
+        if (icon == null) dao.deleteIcon(ids.first()) else dao.setIcon(DeviceIconEntity(ids.first(), icon))
+    }
+
+    /** What widgets draw from: the stored devices allowed on widgets (a group follows its lead's switch), linked rows as one. */
+    suspend fun widgetStates(): List<BatteryState> {
+        val rows = dao.devices()
+        val states = rows.mapNotNull(::decodeState)
+        val allowed = rows.associate { it.id to it.showOnWidgets }
+        return DeviceLinks.apply(states, linkMap(), dao.icons().associate { it.deviceId to it.icon }).filter { allowed[it.deviceId] != false }
     }
 
     suspend fun deviceSettings(id: String): DeviceEntity? = dao.device(id)
 
     /** Every visible device's latest state, once (the targets a Home Assistant sensor can be linked to). */
     suspend fun currentDevices(): List<BatteryState> = devices.first()
+
+    /** Every stored visible row, linked or not, once. */
+    suspend fun currentRawDevices(): List<BatteryState> = rawDevices.first()
 
     /** Stores [state] as the device's latest state and, if [storeReading], as a history row. */
     suspend fun record(
@@ -303,11 +363,20 @@ class Repository private constructor(context: Context) {
         ChargeSessionMeasurement(HealthMethod.valueOf(it.method), it.startLevel, it.endLevel, it.chargedMah, it.deepSleepFraction, it.endMs)
     }
 
-    fun observeReadings(deviceId: String, sinceMs: Long): Flow<List<ReadingEntity>> = dao.observeReadingsSince(deviceId, sinceMs)
+    /** A device's readings from [sinceMs]; for a linked device the readings of every row of the group on one line. */
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    fun observeReadings(deviceId: String, sinceMs: Long): Flow<List<ReadingEntity>> =
+        dao.observeLinks().map { l -> DeviceLinks.membersOf(deviceId, l.associate { it.deviceId to it.leadId }) }
+            .distinctUntilChanged().flatMapLatest { ids -> if (ids.size == 1) dao.observeReadingsSince(ids.single(), sinceMs) else dao.observeReadingsSinceOf(ids, sinceMs) }
 
-    /** Level history as prediction input. */
+    /** Level history as prediction input (every row of a linked group, one line). */
     suspend fun levelPoints(deviceId: String, sinceMs: Long): List<LevelPoint> =
-        dao.readingsSince(deviceId, sinceMs).map { it.toLevelPoint() }
+        readingsOf(deviceId, sinceMs).map { it.toLevelPoint() }
+
+    private suspend fun readingsOf(deviceId: String, sinceMs: Long): List<ReadingEntity> {
+        val ids = groupIds(deviceId)
+        return if (ids.size == 1) dao.readingsSince(deviceId, sinceMs) else dao.readingsSinceOf(ids, sinceMs)
+    }
 
     /** Alerts and tips that were shown, newest first (Alerts screen). */
     fun observeAlerts(limit: Int = 100): Flow<List<AlertEntity>> = dao.observeAlerts(limit)
@@ -322,7 +391,7 @@ class Repository private constructor(context: Context) {
     suspend fun observeAlertsOnce(limit: Int = 200): List<AlertEntity> = dao.observeAlerts(limit).first()
 
     /** Stored readings of a device from [sinceMs], oldest first. */
-    suspend fun rawReadings(deviceId: String, sinceMs: Long): List<ReadingEntity> = dao.readingsSince(deviceId, sinceMs)
+    suspend fun rawReadings(deviceId: String, sinceMs: Long): List<ReadingEntity> = readingsOf(deviceId, sinceMs)
 
     /** Finished charge sessions, one per start (the two measurement methods share a start). */
     suspend fun chargeSessions(deviceId: String): List<ChargeSessionEntity> =
@@ -345,6 +414,9 @@ class Repository private constructor(context: Context) {
         dao.deleteAllPredictions()
         dao.deleteAllAlerts()
         dao.resetDeviceSettings()
+        dao.deleteAllLinks()
+        dao.deleteAllIcons()
+        dao.deleteAllDismissed()
     }
 
     companion object {

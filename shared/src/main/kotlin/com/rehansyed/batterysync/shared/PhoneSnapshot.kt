@@ -80,6 +80,7 @@ object PhoneSnapshot {
                     connected = s.connected, readingAtMs = DisplayRules.readingMs(s),
                     src = if (mac != null) SRC_MAC else sourceOf(s), macId = mac?.id, via = mac?.name,
                     vid = s.vendorId, pid = s.productId,
+                    icon = s.icon,
                 )
             }
             .sortedByDescending { it.readingAtMs ?: 0L }
@@ -289,4 +290,6 @@ data class PhoneDevice(
     /** Vendor and product ID where the phone knows them (a device a Mac reported with them); the Mac matches on them. Absent is fine. */
     val vid: Int? = null,
     val pid: Int? = null,
+    /** The icon the user picked for the device ([DeviceIcon.key]: `doorbell`, `camera`, ...); absent = the icon of [kind]. A reader that does not know the key (or the field) draws the kind's icon. */
+    val icon: String? = null,
 )
