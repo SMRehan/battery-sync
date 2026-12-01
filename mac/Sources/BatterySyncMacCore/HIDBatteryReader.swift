@@ -346,6 +346,76 @@ public struct HIDBatteryStatus: Equatable, Sendable {
     }
 }
 
+// MARK: - Manager setup (the order IOKit requires)
+
+/// The calls the monitor makes on its IOHIDManager, behind a protocol so the order can be tested without a device.
+///
+/// IOHIDManager.h: "All calls to 'Register' functions should be done before activation". Activating the manager hands over the
+/// devices that are already connected, in the same call, and those devices are already active: on macOS 26
+/// IOHIDDeviceRegisterInputValueCallback on one of them asserts ("Device has already been activated/cancelled") and the app dies at
+/// every start once Input Monitoring is granted. So the input value callback is registered once, on the manager, before activation,
+/// and the monitor makes no per-device register, schedule or activate calls.
+protocol HIDManagerCalls: AnyObject {
+    func setDeviceMatching(transports: [String])
+    func registerDeviceCallbacks(matched: @escaping (IOHIDDevice) -> Void, removed: @escaping (IOHIDDevice) -> Void)
+    /// Values of one usage from every device of the manager, whatever opened it.
+    func registerInputValueCallback(usagePage: Int, usage: Int, handler: @escaping (IOHIDValue) -> Void)
+    func setDispatchQueue(_ queue: DispatchQueue)
+    func activate()
+}
+
+enum HIDManagerSetup {
+    static let transports = [kIOHIDTransportBluetoothValue, kIOHIDTransportBluetoothLowEnergyValue, "Bluetooth Low Energy"]
+
+    /// Every setting and every callback first, `activate()` last.
+    static func configure(_ m: HIDManagerCalls, queue: DispatchQueue, matched: @escaping (IOHIDDevice) -> Void, removed: @escaping (IOHIDDevice) -> Void,
+                          valueArrived: @escaping (IOHIDValue) -> Void) {
+        m.setDeviceMatching(transports: transports)
+        m.registerDeviceCallbacks(matched: matched, removed: removed)
+        m.registerInputValueCallback(usagePage: HIDBattery.usagePage, usage: HIDBattery.usage, handler: valueArrived)
+        m.setDispatchQueue(queue)
+        m.activate()  // enumeration works without Input Monitoring; only opening a device needs it
+    }
+}
+
+/// The real IOHIDManager.
+final class LiveHIDManager: HIDManagerCalls {
+    let manager = IOHIDManagerCreate(kCFAllocatorDefault, IOOptionBits(kIOHIDOptionsTypeNone))
+    private var matched: ((IOHIDDevice) -> Void)?
+    private var removed: ((IOHIDDevice) -> Void)?
+    private var value: ((IOHIDValue) -> Void)?
+    private var context: UnsafeMutableRawPointer { Unmanaged.passUnretained(self).toOpaque() }
+
+    func setDeviceMatching(transports: [String]) {
+        IOHIDManagerSetDeviceMatchingMultiple(manager, transports.map { [kIOHIDTransportKey: $0] } as CFArray)
+    }
+
+    func registerDeviceCallbacks(matched: @escaping (IOHIDDevice) -> Void, removed: @escaping (IOHIDDevice) -> Void) {
+        self.matched = matched; self.removed = removed
+        IOHIDManagerRegisterDeviceMatchingCallback(manager, { ctx, _, _, device in
+            guard let ctx else { return }
+            Unmanaged<LiveHIDManager>.fromOpaque(ctx).takeUnretainedValue().matched?(device)
+        }, context)
+        IOHIDManagerRegisterDeviceRemovalCallback(manager, { ctx, _, _, device in
+            guard let ctx else { return }
+            Unmanaged<LiveHIDManager>.fromOpaque(ctx).takeUnretainedValue().removed?(device)
+        }, context)
+    }
+
+    func registerInputValueCallback(usagePage: Int, usage: Int, handler: @escaping (IOHIDValue) -> Void) {
+        value = handler
+        // Only this one usage reaches the app: no other input from a keyboard or mouse is delivered to it.
+        IOHIDManagerSetInputValueMatching(manager, [kIOHIDElementUsagePageKey: usagePage, kIOHIDElementUsageKey: usage] as CFDictionary)
+        IOHIDManagerRegisterInputValueCallback(manager, { ctx, _, _, value in
+            guard let ctx else { return }
+            Unmanaged<LiveHIDManager>.fromOpaque(ctx).takeUnretainedValue().value?(value)
+        }, context)
+    }
+
+    func setDispatchQueue(_ queue: DispatchQueue) { IOHIDManagerSetDispatchQueue(manager, queue) }
+    func activate() { IOHIDManagerActivate(manager) }
+}
+
 // MARK: - Live reader (IOKit)
 
 /// Watches Bluetooth HID devices and keeps the latest battery level of those that declare one. All IOKit work runs on one
@@ -373,7 +443,7 @@ public final class HIDBatteryMonitor: @unchecked Sendable {
 
     private let queue = DispatchQueue(label: "com.rehansyed.batterysync.hid-battery")
     private let logger = Logger(subsystem: "com.rehansyed.batterysync.mac", category: "hid-battery")
-    private var manager: IOHIDManager?
+    private var manager: LiveHIDManager?
     private var timer: DispatchSourceTimer?
     private var tracked: [UInt64: Tracked] = [:]
     private let lock = NSLock()
@@ -389,21 +459,10 @@ public final class HIDBatteryMonitor: @unchecked Sendable {
     public func start() {
         queue.async { [self] in
             guard manager == nil else { return }
-            let m = IOHIDManagerCreate(kCFAllocatorDefault, IOOptionBits(kIOHIDOptionsTypeNone))
-            let transports = [kIOHIDTransportBluetoothValue, kIOHIDTransportBluetoothLowEnergyValue, "Bluetooth Low Energy"]
-            IOHIDManagerSetDeviceMatchingMultiple(m, transports.map { [kIOHIDTransportKey: $0] } as CFArray)
-            let ctx = Unmanaged.passUnretained(self).toOpaque()
-            IOHIDManagerRegisterDeviceMatchingCallback(m, { ctx, _, _, device in
-                guard let ctx else { return }
-                Unmanaged<HIDBatteryMonitor>.fromOpaque(ctx).takeUnretainedValue().matched(device)
-            }, ctx)
-            IOHIDManagerRegisterDeviceRemovalCallback(m, { ctx, _, _, device in
-                guard let ctx else { return }
-                Unmanaged<HIDBatteryMonitor>.fromOpaque(ctx).takeUnretainedValue().removed(device)
-            }, ctx)
-            IOHIDManagerSetDispatchQueue(m, queue)
-            IOHIDManagerActivate(m)  // enumeration works without Input Monitoring; only opening a device needs it
-            manager = m
+            let m = LiveHIDManager()
+            manager = m  // before activation: the matching callbacks run inside it
+            HIDManagerSetup.configure(m, queue: queue, matched: { [weak self] in self?.matched($0) }, removed: { [weak self] in self?.removed($0) },
+                                      valueArrived: { [weak self] in self?.valueArrived($0) })
             publishedAccess = HIDAccess.current()
             log("watching Bluetooth HID devices for a battery field (Input Monitoring: \(publishedAccess.rawValue))")
 
@@ -445,7 +504,10 @@ public final class HIDBatteryMonitor: @unchecked Sendable {
 
     // MARK: Queue-confined work
 
+    /// A device the manager found (also called for every device already connected, during activation, and again if the same device
+    /// is reported twice: the second call changes nothing).
     private func matched(_ device: IOHIDDevice) {
+        guard tracked[Self.registryID(device)] == nil else { return }
         let info = Self.info(of: device)
         guard let candidate = HIDBatteryCandidate.evaluate(info) else {
             log("\(info.product ?? "unnamed device") (\(info.transport ?? "?")): descriptor \(info.reportDescriptor?.count ?? 0) bytes, no battery field", debug: true)
@@ -496,13 +558,9 @@ public final class HIDBatteryMonitor: @unchecked Sendable {
                 log("\(t.candidate.name): open failed \(Self.hex(r))")
                 return
             }
+            // Opened, the device sends its battery value to the manager's input value callback (registered before activation,
+            // HIDManagerSetup). Nothing is registered on the device itself: it is already active, and that call asserts.
             t.opened = true
-            let e = t.candidate.element
-            IOHIDDeviceSetInputValueMatching(t.device, [kIOHIDElementUsagePageKey: e.usagePage, kIOHIDElementUsageKey: e.usage] as CFDictionary)
-            IOHIDDeviceRegisterInputValueCallback(t.device, { ctx, _, _, value in
-                guard let ctx else { return }
-                Unmanaged<HIDBatteryMonitor>.fromOpaque(ctx).takeUnretainedValue().valueArrived(value)
-            }, Unmanaged.passUnretained(self).toOpaque())
         }
         if let level = read(t) { update(t, level: level, how: "asked, \(reason)") }
     }
