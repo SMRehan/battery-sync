@@ -13,7 +13,7 @@ import com.rehansyed.batterysync.shared.GlyphStyle
 
 /**
  * Debug only: every complication glyph by kind and state as its full-colour image draws it ([lookBitmap]) on black. Columns: normal,
- * charging A, B, full A, B, low, critical. Only charging (green) and critical (red "!") carry a colour; the rest are neutral white.
+ * charging A, B, full A, B, low, critical. Only charging (green) and critical (red) carry a colour; the rest are neutral white.
  */
 class IconSheetActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -31,7 +31,7 @@ class IconSheetActivity : Activity() {
         val px = (resources.displayMetrics.widthPixels / cols.size) - 6
         for (kind in listOf(DeviceKind.OTHER, DeviceKind.PHONE, DeviceKind.WATCH, DeviceKind.EARBUDS, DeviceKind.LAPTOP)) for ((st, style) in cols) {
             grid.addView(ImageView(this).apply {
-                setImageBitmap(lookBitmap(this@IconSheetActivity, kind, st, ComplicationIcons.glyph(kind, st, style)))
+                setImageBitmap(lookBitmap(this@IconSheetActivity, st, ComplicationIcons.glyph(kind, st, style)))
                 layoutParams = GridLayout.LayoutParams().apply { width = px; height = px; setMargins(3, 3, 3, 3); setGravity(Gravity.CENTER) }
             })
         }

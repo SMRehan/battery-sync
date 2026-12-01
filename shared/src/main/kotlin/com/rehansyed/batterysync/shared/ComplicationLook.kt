@@ -22,7 +22,7 @@ enum class GlyphStyle(val key: String) {
  *
  * Precedence follows [StateBadges]: charging and full-on-charger win over low (a charging device is not low).
  *
- * Colour: only [State.CHARGING] (green) and [State.CRITICAL] (red "!") carry a colour of ours ([ownsColour]); every other look,
+ * Colour: only [State.CHARGING] (green) and [State.CRITICAL] (red) carry a colour of ours ([ownsColour]); every other look,
  * and a stale reading, is drawn in the watch face's own colours, so the shape alone carries the state.
  */
 object ComplicationLook {
@@ -42,7 +42,7 @@ object ComplicationLook {
         /** At or below the low threshold: "!" badge, in the face's colours. */
         LOW,
 
-        /** At or below [CRITICAL_LEVEL]: "!" badge in red; the device itself in the face's colours. */
+        /** At or below [CRITICAL_LEVEL]: "!" badge, the whole icon red. */
         CRITICAL,
     }
 
@@ -59,7 +59,7 @@ object ComplicationLook {
     /** The state of a device reading (a stale reading is the caller's: it draws the not-connected glyph instead). */
     fun of(s: BatteryState, nowMs: Long): State = state(ChargeDisplay.of(s, nowMs), s.level)
 
-    /** True for the two looks that carry a colour of ours (charging green, critical red); the rest use the face's colours. */
+    /** True for the two looks that carry a colour of ours (charging green, critical all red); the rest use the face's colours. */
     fun ownsColour(state: State): Boolean = state == State.CHARGING || state == State.CRITICAL
 
     /** The word for a title slot ("CHG", "LOW", "LOW!", "FULL"), or null when nothing is notable. */
