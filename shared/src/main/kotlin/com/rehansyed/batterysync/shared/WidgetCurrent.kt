@@ -102,8 +102,11 @@ object WidgetRefreshRule {
         )
     }
 
-    fun drawn(rows: List<WidgetRow>, units: DisplayUnits, nowMs: Long): Drawn =
-        Drawn(contentKey(rows, units), rows.firstNotNullOfOrNull { WidgetCurrent.of(it, units)?.text }, nowMs)
+    /** The phone's current and the watch's charging line ([WidgetChargeLine]) are the fast-moving values, throttled alike. */
+    fun drawn(rows: List<WidgetRow>, units: DisplayUnits, nowMs: Long): Drawn {
+        val moving = rows.mapNotNull { WidgetCurrent.of(it, units)?.text ?: WidgetChargeLine.of(it, units) }
+        return Drawn(contentKey(rows, units), moving.takeIf { it.isNotEmpty() }?.joinToString(" | "), nowMs)
+    }
 
     /** Milliseconds to wait before drawing [next]: 0 means draw now. */
     fun waitMs(last: Drawn?, next: Drawn): Long {
@@ -111,5 +114,42 @@ object WidgetRefreshRule {
         val elapsed = next.atMs - last.atMs
         if (elapsed < 0) return 0L // the clock went back
         return (CURRENT_ONLY_INTERVAL_MS - elapsed).coerceAtLeast(0L)
+    }
+}
+
+/**
+ * The charging line under the percentage on the 4x1 row and 2x1 cells: "+1.2 A" / "+410 mA", or "+4.6 W" when the unit
+ * setting is W. Only a device that charges on a live reading and reports a real current (the phone and the watch, the two
+ * that run battery-sync) gets one; everything else gets no line at all, never a %/h estimate. The %/h setting shows amps here,
+ * since the line is a current. [short] (five slots on the 4x1) drops the sign: "1.2 A", "4.6 W".
+ */
+object WidgetChargeLine {
+    /** Below this the line reads in mA ("+410 mA"), from it in A ("+1.2 A"). */
+    const val AMPS_FROM_MA = 1000
+
+    /** The line's text size on the 4x1 and 2x1, sp (semi-bold, tabular figures). */
+    const val TEXT_SP = 10f
+
+    /** The sizes that draw the line: the one-row cells with a percentage and no room for the current elsewhere. */
+    fun drawsOn(size: WidgetSizeClass): Boolean = size == WidgetSizeClass.ROW || size == WidgetSizeClass.SMALL
+
+    /** The text for [row], or null when it has none (not charging, full, no live positive current, not the phone or the watch). */
+    fun of(row: WidgetRow, units: DisplayUnits, short: Boolean = false): String? {
+        if (row.part != WidgetPart.WHOLE) return null
+        if (row.kind != DeviceKind.PHONE && row.kind != DeviceKind.WATCH) return null
+        if (row.status != WidgetStatus.CHARGING || row.full) return null
+        val ma = row.state.currentMa?.takeIf { it > 0 } ?: return null
+        val sign = if (short) "" else "+"
+        return when (units.current) {
+            CurrentUnit.WATT -> {
+                val w = ma * (row.state.voltageMv?.takeIf { it > 0 } ?: UnitFormat.NOMINAL_MV) / 1_000_000.0
+                val text = "%.1f".format(java.util.Locale.US, w)
+                if (text.none { it in '1'..'9' }) null else "$sign$text W"
+            }
+            else -> if (ma < AMPS_FROM_MA) "$sign$ma mA" else {
+                val a = ma / 1000.0
+                "$sign${if (a < 10) "%.1f".format(java.util.Locale.US, a) else "%.0f".format(java.util.Locale.US, a)} A"
+            }
+        }
     }
 }

@@ -1,6 +1,7 @@
 package com.rehansyed.batterysync.wear.complication
 
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.drawable.Icon
 import androidx.wear.watchface.complications.data.ColorRamp
@@ -40,9 +41,8 @@ internal object WearColors {
     val low = Color.parseColor("#FFB4AB")
     val stale = Color.parseColor("#909284")
 
-    /** Complication state colours: charging green, low amber, critical red (full on the charger keeps the family colour). */
+    /** The only complication colours of ours: charging green and critical red. Every other look uses the face's colours. */
     val charging = Color.parseColor("#6FDD8B")
-    val lowAmber = Color.parseColor("#FFC247")
     val critical = Color.parseColor("#FF5449")
 }
 
@@ -56,18 +56,19 @@ private fun ageText(state: BatteryState): ComplicationText =
 /** Applies "not connected" to the phone reading: a reading is live only while the phone is reachable. */
 internal fun BatteryState.withReach(reachable: Boolean): BatteryState = if (reachable) this else copy(connected = false)
 
-private fun familyColor(s: BatteryState): Int = if (s.kind == DeviceKind.PHONE) WearColors.phone else WearColors.accessory
+/** The look a complication draws for a reading: a stale one is drawn as not connected, with no state of its own. */
+internal fun lookOf(s: BatteryState, now: Long): ComplicationLook.State =
+    if (DisplayRules.isStale(s, now)) ComplicationLook.State.NORMAL else ComplicationLook.of(s, now)
 
-/** The colour of the device's complication images and ranged arc: stale grey, else by its look (charging green, low amber, critical red, otherwise the family's). */
-internal fun stateColor(s: BatteryState, now: Long): Int = when {
-    DisplayRules.isStale(s, now) -> WearColors.stale
-    else -> when (ComplicationLook.of(s, now)) {
-        ComplicationLook.State.CHARGING -> WearColors.charging
-        ComplicationLook.State.LOW -> WearColors.lowAmber
-        ComplicationLook.State.CRITICAL -> WearColors.critical
-        ComplicationLook.State.FULL, ComplicationLook.State.NORMAL -> familyColor(s)
-    }
+/** Our colour for a look ([ComplicationLook.ownsColour]): charging green, critical red; null means the face's own colours apply. */
+internal fun lookColor(look: ComplicationLook.State): Int? = when {
+    !ComplicationLook.ownsColour(look) -> null
+    look == ComplicationLook.State.CHARGING -> WearColors.charging
+    else -> WearColors.critical
 }
+
+/** Our colour for a device's complication (its icons and arc), or null for the face's colours. */
+internal fun stateColor(s: BatteryState, now: Long): Int? = lookColor(lookOf(s, now))
 
 /** The device's state icon: its glyph for the look in the chosen [style], or the not-connected glyphs (DESIGN.md "State lives in the icon"). */
 internal fun stateIconRes(s: BatteryState, now: Long, style: GlyphStyle): Int {
@@ -100,30 +101,42 @@ internal fun tileIconRes(s: BatteryState, now: Long): Int {
 }
 
 /**
- * Monochrome image (the face tints it; most faces replace the tint with their own colour, so the shape carries the state).
- * [ambient] is the face's ambient image (the combined complication puts the watch icon there).
+ * The monochrome icon for a look: tinted green while charging and red when critical; every other look is left untinted so the
+ * face draws it in its own colour.
  */
-private fun mono(c: Context, res: Int, color: Int, ambient: Icon? = null): MonochromaticImage =
-    MonochromaticImage.Builder(Icon.createWithResource(c, res).setTint(color))
+private fun monoIcon(c: Context, res: Int, look: ComplicationLook.State): Icon =
+    Icon.createWithResource(c, res).apply { lookColor(look)?.let { setTint(it) } }
+
+/** Monochrome image. [ambient] is the face's ambient image (the combined complication puts the watch icon there). */
+private fun mono(c: Context, res: Int, look: ComplicationLook.State, ambient: Icon? = null): MonochromaticImage =
+    MonochromaticImage.Builder(monoIcon(c, res, look))
         .apply { ambient?.let { setAmbientImage(it) } }
         .build()
 
+/** The full-colour bitmap of a look: the whole glyph green while charging, red when critical, and plain white (neutral) otherwise. */
+internal fun lookBitmap(c: Context, look: ComplicationLook.State, res: Int): Bitmap = ColourIcons.bitmap(c, res, lookColor(look) ?: Color.WHITE)
+
 /**
- * Full-colour image for faces that draw a SmallImage (type ICON: drawn as is, never tinted). The colour is baked into a bitmap so it
- * shows on every face. [ambient] is the face's ambient image: the same glyph in white by default (ambient screens stay mono).
+ * Full-colour image for faces that draw a SmallImage (type ICON: drawn as is, never tinted), from [lookBitmap]. [ambient] is the
+ * face's ambient image: the same glyph in white by default (ambient screens stay mono).
  */
-private fun colour(c: Context, res: Int, color: Int, ambient: Icon? = null): SmallImage =
-    SmallImage.Builder(ColourIcons.bitmapIcon(c, res, color), SmallImageType.ICON)
+private fun colour(c: Context, look: ComplicationLook.State, res: Int, ambient: Icon? = null): SmallImage =
+    SmallImage.Builder(Icon.createWithBitmap(lookBitmap(c, look, res)), SmallImageType.ICON)
         .setAmbientImage(ambient ?: Icon.createWithResource(c, res).setTint(Color.WHITE))
         .build()
 
-/** Builds RANGED / SHORT / LONG / MONO / SMALL_IMAGE data for one device's reading. */
+/**
+ * Builds RANGED / SHORT / LONG / MONO / SMALL_IMAGE data for one device's reading. Colour of ours only when charging or critical:
+ * then the full-colour image and the arc's colour ramp are attached; otherwise neither is, so a face falls back to its own tint of
+ * the monochrome image and its own arc colour (the SMALL_IMAGE type, which must carry an image, gets the neutral white one).
+ * Tapping it opens the watch app ([source] picks the request code).
+ */
 internal fun buildDeviceData(
-    c: Context, type: ComplicationType, s: BatteryState, title: String,
+    c: Context, type: ComplicationType, s: BatteryState, title: String, source: ComplicationSource,
     style: GlyphStyle = ComplicationStyle.get(c), now: Long = System.currentTimeMillis(),
 ): ComplicationData? {
     val stale = DisplayRules.isStale(s, now)
-    val look = if (stale) ComplicationLook.State.NORMAL else ComplicationLook.of(s, now)
+    val look = lookOf(s, now)
     val word = ComplicationLook.title(look)
     val desc = text(buildString {
         append("${s.name} ${s.level}%")
@@ -132,26 +145,30 @@ internal fun buildDeviceData(
     })
     val levelText = text("${s.level}%")
     val res = stateIconRes(s, now, style)
-    val color = stateColor(s, now)
+    val color = lookColor(look)
+    val small = if (color != null) colour(c, look, res) else null
+    val tap = ComplicationTap.openApp(c, source, type)
     return when (type) {
         ComplicationType.RANGED_VALUE -> RangedValueComplicationData.Builder(s.level.toFloat(), 0f, 100f, desc)
             .setText(levelText)
-            .setMonochromaticImage(mono(c, res, color))
-            .setSmallImage(colour(c, res, color))
-            .setColorRamp(ColorRamp(intArrayOf(color), false))
+            .setMonochromaticImage(mono(c, res, look))
+            .setSmallImage(small)
+            .apply { color?.let { setColorRamp(ColorRamp(intArrayOf(it), false)) } }
             .apply { if (stale) setTitle(ageText(s)) else word?.let { setTitle(text(it)) } }
+            .setTapAction(tap)
             .build()
         ComplicationType.SHORT_TEXT -> ShortTextComplicationData.Builder(levelText, desc)
-            .setMonochromaticImage(mono(c, res, color))
-            .setSmallImage(colour(c, res, color))
+            .setMonochromaticImage(mono(c, res, look))
+            .setSmallImage(small)
             .setTitle(if (stale) ageText(s) else text(word ?: title))
+            .setTapAction(tap)
             .build()
         ComplicationType.LONG_TEXT -> LongTextComplicationData.Builder(
             if (stale) text("${s.level}% · ${DisplayRules.shortAge(DisplayRules.ageMs(s, now))} ago") else text(s.nextPrediction?.let { "${s.level}% · $it" } ?: "${s.level}%"),
             desc,
-        ).setTitle(text(s.name)).setMonochromaticImage(mono(c, res, color)).setSmallImage(colour(c, res, color)).build()
-        ComplicationType.MONOCHROMATIC_IMAGE -> MonochromaticImageComplicationData.Builder(mono(c, res, color), desc).build()
-        ComplicationType.SMALL_IMAGE -> SmallImageComplicationData.Builder(colour(c, res, color), desc).build()
+        ).setTitle(text(s.name)).setMonochromaticImage(mono(c, res, look)).setSmallImage(small).setTapAction(tap).build()
+        ComplicationType.MONOCHROMATIC_IMAGE -> MonochromaticImageComplicationData.Builder(mono(c, res, look), desc).setTapAction(tap).build()
+        ComplicationType.SMALL_IMAGE -> SmallImageComplicationData.Builder(small ?: colour(c, look, res), desc).setTapAction(tap).build()
         else -> null
     }
 }
@@ -166,22 +183,22 @@ class PhoneComplicationService : SuspendingComplicationDataSourceService() {
     override suspend fun onComplicationRequest(request: ComplicationRequest): ComplicationData? {
         val phone = WearState.phone(this) ?: return NoDataComplicationData()
         val reachable = WearState.phoneReachable(this)
-        return buildDeviceData(this, request.complicationType, phone.withReach(reachable), "Phone")
+        return buildDeviceData(this, request.complicationType, phone.withReach(reachable), "Phone", ComplicationSource.PHONE)
     }
 
     override fun getPreviewData(type: ComplicationType): ComplicationData? =
-        buildDeviceData(this, type, sample(DeviceKind.PHONE, 82, "Phone", ChargeState.CHARGING), "Phone")
+        buildDeviceData(this, type, sample(DeviceKind.PHONE, 82, "Phone", ChargeState.CHARGING), "Phone", ComplicationSource.PHONE)
 }
 
 /** The watch's own battery, measured on the watch, so always live. */
 class WatchComplicationService : SuspendingComplicationDataSourceService() {
     override suspend fun onComplicationRequest(request: ComplicationRequest): ComplicationData? {
         val watch = WearState.watchState(this) ?: return NoDataComplicationData()
-        return buildDeviceData(this, request.complicationType, watch, "Watch")
+        return buildDeviceData(this, request.complicationType, watch, "Watch", ComplicationSource.WATCH)
     }
 
     override fun getPreviewData(type: ComplicationType): ComplicationData? =
-        buildDeviceData(this, type, sample(DeviceKind.WATCH, 100, "Watch"), "Watch")
+        buildDeviceData(this, type, sample(DeviceKind.WATCH, 100, "Watch"), "Watch", ComplicationSource.WATCH)
 }
 
 /**
@@ -204,22 +221,28 @@ class CombinedComplicationService : SuspendingComplicationDataSourceService() {
 /**
  * The combined complication's data. Text keeps the U+FEFF prefix; each device's icon follows its own state: the phone's in the
  * (monochromatic and SmallImage) image, the watch's in the AMBIENT image of both, the slot Analog M4 reads for the watch icon.
+ * Colours follow [buildDeviceData]: a full-colour image is attached only while either device is charging or critical (the other
+ * device's half then drawn neutral white); otherwise only the monochrome image, for the face to colour. Tapping opens the watch app.
  */
 internal fun buildCombined(c: Context, phone: BatteryState, watch: BatteryState?, style: GlyphStyle, now: Long): ComplicationData {
     val stale = DisplayRules.isStale(phone, now)
     val body = if (stale) "\uFEFF${phone.level}% ${DisplayRules.shortAge(DisplayRules.ageMs(phone, now))}" else "\uFEFF${phone.level}%"
     val phoneRes = stateIconRes(phone, now, style)
-    val phoneColor = stateColor(phone, now)
     val watchRes = watch?.let { stateIconRes(it, now, style) } ?: R.drawable.ic_bs_watch
-    val watchColor = watch?.let { stateColor(it, now) } ?: WearColors.accessory
-    val phoneLook = if (stale) ComplicationLook.State.NORMAL else ComplicationLook.of(phone, now)
-    val watchLook = watch?.let { ComplicationLook.of(it, now) } ?: ComplicationLook.State.NORMAL
+    val phoneLook = lookOf(phone, now)
+    val watchLook = watch?.let { lookOf(it, now) } ?: ComplicationLook.State.NORMAL
     val desc = "Phone ${phone.level}%${ComplicationLook.spoken(phoneLook)}" +
         (watch?.let { ", watch ${it.level}%${ComplicationLook.spoken(watchLook)}" } ?: "")
+    val small = if (ComplicationLook.ownsColour(phoneLook) || ComplicationLook.ownsColour(watchLook)) {
+        colour(c, phoneLook, phoneRes, Icon.createWithBitmap(lookBitmap(c, watchLook, watchRes)))
+    } else {
+        null
+    }
     return LongTextComplicationData.Builder(text(body), text(desc))
         .setTitle(text(phone.name))
-        .setMonochromaticImage(mono(c, phoneRes, phoneColor, Icon.createWithResource(c, watchRes).setTint(watchColor)))
-        .setSmallImage(colour(c, phoneRes, phoneColor, ColourIcons.bitmapIcon(c, watchRes, watchColor)))
+        .setMonochromaticImage(mono(c, phoneRes, phoneLook, monoIcon(c, watchRes, watchLook)))
+        .setSmallImage(small)
+        .setTapAction(ComplicationTap.openApp(c, ComplicationSource.COMBINED, ComplicationType.LONG_TEXT))
         .build()
 }
 
@@ -229,9 +252,9 @@ class LowestComplicationService : SuspendingComplicationDataSourceService() {
         val now = System.currentTimeMillis()
         val lowest = WearState.devices(this).filter { !DisplayRules.isStale(it, now) }.minByOrNull { it.level }
             ?: return NoDataComplicationData()
-        return buildDeviceData(this, request.complicationType, lowest, lowest.kind.name.lowercase())
+        return buildDeviceData(this, request.complicationType, lowest, lowest.kind.name.lowercase(), ComplicationSource.LOWEST)
     }
 
     override fun getPreviewData(type: ComplicationType): ComplicationData? =
-        buildDeviceData(this, type, sample(DeviceKind.CONTROLLER, 12, "Controller"), "controller")
+        buildDeviceData(this, type, sample(DeviceKind.CONTROLLER, 12, "Controller"), "controller", ComplicationSource.LOWEST)
 }

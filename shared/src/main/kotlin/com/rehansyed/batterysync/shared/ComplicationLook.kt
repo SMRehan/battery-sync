@@ -21,25 +21,28 @@ enum class GlyphStyle(val key: String) {
  * Pure so every state is unit-tested; the watch maps the result to drawables, colours and complication fields.
  *
  * Precedence follows [StateBadges]: charging and full-on-charger win over low (a charging device is not low).
+ *
+ * Colour: only [State.CHARGING] (green) and [State.CRITICAL] (red) carry a colour of ours ([ownsColour]); every other look,
+ * and a stale reading, is drawn in the watch face's own colours, so the shape alone carries the state.
  */
 object ComplicationLook {
     /** At or below this (and not charging) the look is [State.CRITICAL]. */
     const val CRITICAL_LEVEL = 5
 
     enum class State {
-        /** Nothing notable: the device's plain icon in its family colour. */
+        /** Nothing notable: the device's plain icon, in the face's colours. */
         NORMAL,
 
         /** Level rising on a charger: bolt, green. */
         CHARGING,
 
-        /** Full on the charger: plug, family colour. */
+        /** Full on the charger: plug, in the face's colours. */
         FULL,
 
-        /** At or below the low threshold: "!" badge, amber. */
+        /** At or below the low threshold: "!" badge, in the face's colours. */
         LOW,
 
-        /** At or below [CRITICAL_LEVEL]: "!" badge, red. */
+        /** At or below [CRITICAL_LEVEL]: "!" badge, the whole icon red. */
         CRITICAL,
     }
 
@@ -55,6 +58,9 @@ object ComplicationLook {
 
     /** The state of a device reading (a stale reading is the caller's: it draws the not-connected glyph instead). */
     fun of(s: BatteryState, nowMs: Long): State = state(ChargeDisplay.of(s, nowMs), s.level)
+
+    /** True for the two looks that carry a colour of ours (charging green, critical all red); the rest use the face's colours. */
+    fun ownsColour(state: State): Boolean = state == State.CHARGING || state == State.CRITICAL
 
     /** The word for a title slot ("CHG", "LOW", "LOW!", "FULL"), or null when nothing is notable. */
     fun title(state: State): String? = when (state) {

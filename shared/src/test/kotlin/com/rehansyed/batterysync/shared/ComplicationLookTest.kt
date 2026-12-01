@@ -29,6 +29,10 @@ class ComplicationLookTest {
         assertNull(ComplicationLook.title(State.NORMAL))
     }
 
+    @Test fun onlyChargingAndCriticalOwnAColour() {
+        assertEquals(setOf(State.CHARGING, State.CRITICAL), State.entries.filter { ComplicationLook.ownsColour(it) }.toSet())
+    }
+
     @Test fun styleParsing() {
         assertEquals(GlyphStyle.INSIDE, GlyphStyle.of(null))
         assertEquals(GlyphStyle.INSIDE, GlyphStyle.of("junk"))
