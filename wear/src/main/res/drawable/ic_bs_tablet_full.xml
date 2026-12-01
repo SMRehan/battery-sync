@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Device-state glyph from the IStateGlyphs board: ic_bs_tablet + plug badge (58% of the glyph, bottom-end, knocked out to transparent). One path set, tinted as one; the same drawable is the ambient image. Generated geometry: board sicon() scaled by 0.87719 to fit 24 dp. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp"
+    android:viewportWidth="24" android:viewportHeight="24" android:tint="?android:attr/colorControlNormal">
+    <group>
+        <clip-path android:pathData="M-1,-1H25V25H-1ZM24,17.47368a6.10526,6.10526 0 1 0 -12.21053,0a6.10526,6.10526 0 1 0 12.21053,0z"/>
+        <group android:scaleX="0.02193" android:scaleY="0.02193">
+            <group android:translateY="960">
+            <path android:fillColor="@android:color/white" android:pathData="M280 -880L680 -880A110 110 0 0 1 790 -770L790 -190A110 110 0 0 1 680 -80L280 -80A110 110 0 0 1 170 -190L170 -770A110 110 0 0 1 280 -880ZM280 -800A30 30 0 0 0 250 -770L250 -190A30 30 0 0 0 280 -160L680 -160A30 30 0 0 0 710 -190L710 -770A30 30 0 0 0 680 -800ZM410 -290L550 -290A30 30 0 0 1 580 -260L580 -260A30 30 0 0 1 550 -230L410 -230A30 30 0 0 1 380 -260L380 -260A30 30 0 0 1 410 -290Z"/>
+            </group>
+        </group>
+    </group>
+    <group android:translateX="11.78947" android:translateY="11.36842" android:scaleX="0.50877" android:scaleY="0.50877">
+        <path android:fillColor="@android:color/white" android:fillType="evenOdd" android:pathData="M2.5 12a9.5 9.5 0 1 0 19 0a9.5 9.5 0 1 0-19 0zM9.1 6.6a.9 .9 0 0 1 1.8 0V9.4H13.1V6.6a.9 .9 0 0 1 1.8 0V9.4H15.8V11.3A3.8 3.8 0 0 1 12.9 14.992V17.6a.9 .9 0 0 1-1.8 0V14.992A3.8 3.8 0 0 1 8.2 11.3V9.4H9.1z"/>
+    </group>
+</vector>

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Device-state glyph from the IStateGlyphs board: ic_bs_doorbell + ! badge (58% of the glyph, bottom-end, knocked out to transparent). One path set, tinted as one; the same drawable is the ambient image. Generated geometry: board sicon() scaled by 0.87719 to fit 24 dp. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp"
+    android:viewportWidth="24" android:viewportHeight="24" android:tint="?android:attr/colorControlNormal">
+    <group>
+        <clip-path android:pathData="M-1,-1H25V25H-1ZM24,17.47368a6.10526,6.10526 0 1 0 -12.21053,0a6.10526,6.10526 0 1 0 12.21053,0z"/>
+        <group android:scaleX="0.02193" android:scaleY="0.02193">
+            <group android:translateY="960">
+            <path android:fillColor="@android:color/white" android:pathData="M360 -880L600 -880A120 120 0 0 1 720 -760L720 -200A120 120 0 0 1 600 -80L360 -80A120 120 0 0 1 240 -200L240 -760A120 120 0 0 1 360 -880ZM360 -800A40 40 0 0 0 320 -760L320 -200A40 40 0 0 0 360 -160L600 -160A40 40 0 0 0 640 -200L640 -760A40 40 0 0 0 600 -800ZM370 -380A110 110 0 0 1 590 -380A110 110 0 0 1 370 -380ZM435 -670A45 45 0 0 1 525 -670A45 45 0 0 1 435 -670Z"/>
+            </group>
+        </group>
+    </group>
+    <group android:translateX="11.78947" android:translateY="11.36842" android:scaleX="0.50877" android:scaleY="0.50877">
+        <path android:fillColor="@android:color/white" android:fillType="evenOdd" android:pathData="M2.5 12a9.5 9.5 0 1 0 19 0a9.5 9.5 0 1 0-19 0zM10.8 7.8a1.2 1.2 0 0 1 2.4 0V12.7a1.2 1.2 0 0 1-2.4 0zM10.6 16.1a1.4 1.4 0 1 0 2.8 0a1.4 1.4 0 1 0-2.8 0z"/>
+    </group>
+</vector>
