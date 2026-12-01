@@ -16,7 +16,9 @@ func dumpSnapshot() -> Never {
     let directory = AppState.defaultDirectory()
     let id = AppState.existingMacId(directory: directory) ?? "(generated at first app launch)"
     let identity = MacIdentity(id: id, name: MacInfo.computerName(), model: MacInfo.hardwareModel())
-    let devices = DeviceReaders.readAll()
+    // What the app would send, without writing anything: the remembered addresses are used, new ones are kept in memory only.
+    let book = DeviceAddressBook(directory: directory, readOnly: true)
+    let devices = DeviceReaders.readAll(DeviceReaders.readers(learningInto: book), book: book)
     let doc = SnapshotDocument(identity: identity, battery: MacBatteryReader.read(), devices: devices)
     do {
         print(try doc.prettyJSON())
@@ -143,6 +145,29 @@ func peerStatusLines(dir: URL, now: Int64 = Int64(Date().timeIntervalSince1970 *
 /// pairing panel) with sample devices to a PNG and exits. Touches no Bluetooth and records nothing.
 @MainActor func renderPreview(path: String, dark: Bool, mode: String?) -> Never {
     NSApplication.shared.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+    // `badge`: the picture a low-battery notification carries for a picked icon (doorbell), as a PNG.
+    if mode == "badge", let doorbell = BSGlyph(rawValue: "doorbell"), let png = doorbell.badgePNG() {
+        try? png.write(to: URL(fileURLWithPath: path))
+        exit(0)
+    }
+    // `glyphs`: the doorbell next to the speaker (and the other new device glyphs), as badges in one row, to compare art.
+    if mode == "glyphs" {
+        let keys = ["doorbell", "speaker", "camera", "lock", "thermostat", "light"]
+        let side = 240, gap = 24
+        let out = NSImage(size: NSSize(width: keys.count * (side + gap) + gap, height: side + 2 * gap))
+        out.lockFocus()
+        (dark ? NSColor.black : NSColor.white).setFill()
+        NSRect(origin: .zero, size: out.size).fill()
+        for (i, k) in keys.enumerated() {
+            guard let g = BSGlyph(rawValue: k), let png = g.badgePNG(pixels: side), let img = NSImage(data: png) else { continue }
+            img.draw(in: NSRect(x: gap + i * (side + gap), y: gap, width: side, height: side))
+        }
+        out.unlockFocus()
+        if let tiff = out.tiffRepresentation, let rep = NSBitmapImageRep(data: tiff), let png = rep.representation(using: .png, properties: [:]) {
+            try? png.write(to: URL(fileURLWithPath: path))
+        }
+        exit(0)
+    }
     let model = AppModel(live: false)
     model.macName = "MacBook Pro"  // a sample, never this Mac's own name
     let now = Int64(Date().timeIntervalSince1970 * 1000)
@@ -156,6 +181,8 @@ func peerStatusLines(dir: URL, now: Int64 = Int64(Date().timeIntervalSince1970 *
         BtDevice(name: "Test Keys 75", kind: .keyboard, level: 58, readingAtMs: now - 60_000, src: "accessory", minorType: "Keyboard"),
     ]
     model.devicesLoaded = true
+    // `noicons` draws the same devices without the icons picked on the phone (the "before" of a comparison).
+    func picked(_ key: String) -> String? { mode == "noicons" ? nil : key }
     if mode != "unpaired" {
         let doc = PhoneSnapshotDocument(
             phone: PhoneInfo(name: "Pixel 8", level: 64, state: "CHARGING", currentMa: 1520, tempC: 31.5, healthPct: 96.5, minutesToFull: 42, readingAtMs: now - 60_000),
@@ -163,7 +190,9 @@ func peerStatusLines(dir: URL, now: Int64 = Int64(Date().timeIntervalSince1970 *
                 PhoneDevice(id: "02:00:5E:10:00:01", addr: "02:00:5E:10:00:01", name: "Pixel Buds Pro 2", kind: "EARBUDS", level: 80, left: 80, right: 96, caseLevel: 85, readingAtMs: now - 30_000, src: "phone"),
                 PhoneDevice(id: "watch", name: "Pixel Watch 3", kind: "WATCH", level: 18, state: "DISCHARGING", connected: true, readingAtMs: now - 240_000, src: "watch"),
                 PhoneDevice(id: "watchbt:02:00:5E:10:00:06", name: "Running headphones", kind: "HEADPHONES", level: 64, connected: true, readingAtMs: now - 600_000, src: "watch"),
-                PhoneDevice(id: "ha:sensor.door_battery", name: "Front door sensor", kind: "OTHER", level: 55, readingAtMs: now - 3 * 3_600_000, src: "ha"),
+                PhoneDevice(id: "ha:sensor.door_battery", name: "Front door", kind: "OTHER", level: 55, readingAtMs: now - 3 * 3_600_000, src: "ha", icon: picked("doorbell")),
+                PhoneDevice(id: "ha:lock.back_door", name: "Back door lock", kind: "OTHER", level: 71, readingAtMs: now - 2 * 3_600_000, src: "ha", icon: picked("lock")),
+                PhoneDevice(id: "ha:climate.hall", name: "Hallway thermostat", kind: "OTHER", level: 88, readingAtMs: now - 20 * 60_000, src: "ha", icon: picked("thermostat")),
                 PhoneDevice(id: "mac:mini", name: "Mac mini", kind: "LAPTOP", level: 100, state: "FULL", connected: true, readingAtMs: now - 120_000, src: "mac", macId: "mini", via: "Mac mini"),
                 PhoneDevice(id: "02:00:5E:10:00:05", addr: "02:00:5E:10:00:05", name: "Magic Trackpad", kind: "OTHER", level: 41, readingAtMs: now - 120_000, src: "mac", macId: "mini", via: "Mac mini"),
             ])
@@ -238,7 +267,7 @@ if let i = args.firstIndex(of: "--fixture-status") { fixtureStatus(count: (i + 1
 if args.contains("--hid-battery") { hidBatteryWatch(arguments: args) }
 if args.contains("--peer-loopback-demo") { peerLoopbackDemo() }
 if let i = args.firstIndex(of: "--render-preview"), i + 1 < args.count {
-    let mode = ["pair", "waiting", "unpaired", "peers", "keyblocked", "keysnoozed"].first { args.contains($0) }
+    let mode = ["pair", "waiting", "unpaired", "peers", "keyblocked", "keysnoozed", "noicons", "badge", "glyphs"].first { args.contains($0) }
     MainActor.assumeIsolated { renderPreview(path: args[i + 1], dark: args.contains("dark"), mode: mode) }
 }
 

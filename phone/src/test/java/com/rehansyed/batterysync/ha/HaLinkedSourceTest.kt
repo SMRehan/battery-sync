@@ -134,4 +134,16 @@ class HaLinkedSourceTest {
         assertFalse(HaLinks.changed(own.selections, own.selections).isNotEmpty())
         assertNotNull(own)
     }
+
+    @Test fun theRegistryModelOfAnOwnRowIsStoredAndFindsTheMakersFigures() = runBlocking {
+        val ha = sensor(52, now - 2 * min).copy(entityId = "sensor.door")
+        repo.recordHomeAssistant("ha:sensor.door", "Front door", ha, null, emptyList(), now, model = "Reolink Video Doorbell Battery")
+        val s = stateOf("ha:sensor.door")
+        assertEquals("Reolink Video Doorbell Battery", s.model)
+        val spec = com.rehansyed.batterysync.shared.DeviceSpecTable.DEFAULT.resolve(com.rehansyed.batterysync.shared.SpecQuery.of(s))
+        assertEquals(3650.0, spec.hours.value); assertEquals(7000.0, spec.mah.value)
+        // A later poll that has no model keeps it.
+        repo.recordHomeAssistant("ha:sensor.door", "Front door", sensor(51, now - min).copy(entityId = "sensor.door"), null, emptyList(), now + min)
+        assertEquals("Reolink Video Doorbell Battery", stateOf("ha:sensor.door").model)
+    }
 }

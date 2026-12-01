@@ -309,4 +309,16 @@ class DemoSeedTest {
         assertTrue(filled.isNotEmpty())
         assertTrue(own.none { it.timestampMs in (now - 4 * hour)..(now - 2 * hour) })
     }
+
+    @Test fun theLinksScenarioSeedsTwoPairsTheAppSuggestsToLinkAndNothingLinked() {
+        val p = plan(DemoSeed.Scenario.LINKS)
+        val states = p.devices.map { it.state }
+        assertEquals(DemoSeed.Scenario.LINKS, DemoSeed.Scenario.parse("links"))
+        assertTrue(DemoSeed.LINKS_IDS.all { it in DemoSeed.CLEAR_IDS })
+        val old = states.first { it.deviceId == DemoSeed.MX_OLD_ID }
+        assertFalse(old.connected); assertEquals(DemoSeed.MINI_SHORT_ID, old.viaMacId)
+        assertTrue(states.first { it.deviceId == DemoSeed.MX_LIVE_ID }.connected)
+        val found = com.rehansyed.batterysync.shared.DeviceLinks.suggestions(states).map { setOf(it.a, it.b) }.toSet()
+        assertEquals(setOf(setOf(DemoSeed.MX_OLD_ID, DemoSeed.MX_LIVE_ID), setOf(DemoSeed.KB_ADDR_ID, DemoSeed.KB_NOADDR_ID)), found)
+    }
 }

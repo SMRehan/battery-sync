@@ -109,6 +109,10 @@ fun EarbudsScreen(vm: AppViewModel, deviceId: String, onBack: () -> Unit, nav: D
     val parts = budParts(s, now)
     // The user's value, else the model's built-in spec.
     val rated = remember(s.name, s.model, entity?.ratedHours) { com.rehansyed.batterysync.shared.RatedLifeTable.resolve(com.rehansyed.batterysync.shared.DeviceNaming.ratedLifeName(s.name, s.model), entity?.ratedHours) }
+    // Battery per earbud in mAh: the user's value, else the maker's (Galaxy Buds+: 85 mAh).
+    val design = remember(s.name, s.model, entity?.designCapacityMah) {
+        com.rehansyed.batterysync.shared.DeviceSpecTable.DEFAULT.resolve(com.rehansyed.batterysync.shared.SpecQuery.of(s), null, entity?.designCapacityMah).mah.value
+    }
     // Placeholder until the prediction track record exists: "Learning: N more days".
     val daysSeen = points.firstOrNull()?.let { ((now - it.timestampMs) / (24 * 3_600_000L)).toInt() } ?: 0
     val learning = "Learning: ${(7 - daysSeen).coerceAtLeast(1)} more days"
@@ -116,6 +120,7 @@ fun EarbudsScreen(vm: AppViewModel, deviceId: String, onBack: () -> Unit, nav: D
     LazyColumn(contentPadding = deviceScreenPadding, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item { DeviceHero(s, now) }
         item { DeviceSourceNotes(s) }
+        item { LinkSuggestionCards(deviceId) }
         if (parts.isNotEmpty()) items(parts.size) { PartPill(parts[it], s, now) }
         item { DeviceHistoryCard(deviceId, s.name) { nav.onHistory(deviceId) } }
         item { DeviceSection("Charges") }
@@ -123,11 +128,20 @@ fun EarbudsScreen(vm: AppViewModel, deviceId: String, onBack: () -> Unit, nav: D
         item { DeviceSection("Coming up") }
         item { PredictionRow(R.drawable.ic_bs_clock, s.nextPrediction ?: "No prediction yet", null, learning) }
         item { DeviceSection("Health") }
-        item { AccessoryHealthCard(points, rated.earbudHours, entity?.designCapacityMah) { sheet = true } }
+        item {
+            val source = when (rated.source) {
+                com.rehansyed.batterysync.shared.RatedSource.SPEC -> "From the maker's spec" + (rated.model?.let { " ($it)" } ?: "")
+                com.rehansyed.batterysync.shared.RatedSource.USER -> "Your value"
+                else -> null
+            }
+            AccessoryHealthCard(points, rated.earbudHours, design, source) { sheet = true }
+        }
         item { CycleChart(remember(points) { AccessoryHealth().cycles(points) }, rated.earbudHours, "Listening time per full charge") }
         item { BudsPartHealthSection(vm, deviceId, com.rehansyed.batterysync.shared.DeviceNaming.ratedLifeName(s.name, s.model), entity?.ratedHours) { sheet = true } }
         item { DeviceSection("Last 7 days") }
         item { WeekLows(week) }
+        item { DeviceSection("Icon and linked devices") }
+        item { DeviceIdentityCard(deviceId, s) }
         item { DeviceSection("On this phone") }
         item { DeviceSettingsGroup(deviceId, entity, s.kind, week.lastOrNull()?.source, showTypeAndSource = true, onHidden = onBack) }
         item { DeviceSection("Where these numbers come from") }
@@ -137,7 +151,7 @@ fun EarbudsScreen(vm: AppViewModel, deviceId: String, onBack: () -> Unit, nav: D
         }
     }
     if (sheet) RatedLifeSheet(
-        deviceName = s.name, ratedHours = rated.earbudHours, specHours = rated.specEarbudHours, designMah = entity?.designCapacityMah,
+        deviceName = s.name, ratedHours = rated.earbudHours, specHours = rated.specEarbudHours, specSuffix = ", with noise cancelling on", designMah = design,
         onSave = { hours, mah ->
             scope.launch {
                 // Saving the spec's own figure keeps following the spec instead of storing it as the user's value.

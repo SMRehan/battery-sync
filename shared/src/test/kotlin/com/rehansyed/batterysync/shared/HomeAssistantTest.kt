@@ -389,4 +389,37 @@ class HomeAssistantTest {
         assertEquals(PredictionStatus.EXPIRED, PredictionRules.resolve(PredictionKind.DEVICE_LOW, 15, 0, 5, obs.copy(level = 40, charging = true)))
         assertEquals(PredictionStatus.OPEN, PredictionRules.resolve(PredictionKind.DEVICE_LOW, 15, 0, 5, obs.copy(level = 40)))
     }
+
+    // ---- The registry model reaches the spec lookup ----
+
+    private val doorbellRegistry = HomeAssistant.Registry(
+        entities = mapOf("sensor.front_door_battery" to HomeAssistant.RegEntity("sensor.front_door_battery", "dev1", null, null)),
+        devices = mapOf("dev1" to HomeAssistant.RegDevice("dev1", "Front door", null, null, emptyList(), "Reolink", "Reolink Video Doorbell Battery")),
+    )
+
+    @Test fun aSensorsRegistryModelIsKeptOnItsSelectionAndItsRowAndFindsTheMakersFigures() {
+        val parsed = HomeAssistant.parseStates(states)
+        val candidate = HomeAssistant.listing(parsed, doorbellRegistry).all.first { it.entityId == "sensor.front_door_battery" }
+        assertEquals("Reolink Video Doorbell Battery", candidate.model)
+        val selection = HomeAssistant.selectionOf(candidate)
+        assertEquals("Reolink Video Doorbell Battery", selection.model)
+        val state = HomeAssistant.toState(selection.ownRowId, selection.name, parsed[0], parsed[1], null, model = selection.model)!!
+        assertEquals("Reolink Video Doorbell Battery", state.model)
+        val spec = DeviceSpecTable.DEFAULT.resolve(SpecQuery.of(state))
+        assertEquals(3650.0, spec.hours.value); assertEquals(7000.0, spec.mah.value)
+        assertEquals("From the maker's spec (Reolink Video Doorbell (Battery))", spec.hours.sourceText)
+        // The next poll without a model keeps the stored one; an unavailable sensor keeps it too.
+        assertEquals("Reolink Video Doorbell Battery", HomeAssistant.toState(selection.ownRowId, selection.name, parsed[0], parsed[1], state)!!.model)
+        assertEquals("Reolink Video Doorbell Battery", HomeAssistant.toState(selection.ownRowId, selection.name, parsed[2], null, state)!!.model)
+    }
+
+    @Test fun aSensorWithoutARegistryModelOrFromAnOlderBuildHasNoModelAndNoFigures() {
+        val parsed = HomeAssistant.parseStates(states)
+        val candidate = HomeAssistant.listing(parsed, null).all.first { it.entityId == "sensor.front_door_battery" }
+        assertNull(HomeAssistant.selectionOf(candidate).model)
+        val old = Protocol.json.decodeFromString(HomeAssistant.Selection.serializer(), """{"entityId":"sensor.x","name":"X"}""")
+        assertNull(old.model)
+        val state = HomeAssistant.toState(old.ownRowId, old.name, parsed[0], null, null, model = old.model)!!
+        assertNull(state.model); assertNull(DeviceSpecTable.DEFAULT.lookup(SpecQuery.of(state)))
+    }
 }

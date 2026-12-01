@@ -379,13 +379,18 @@ object HomeAssistant {
          * readings then fill that device's gaps as a secondary source and the sensor has no row of its own ([HaFill]). Null = its own row.
          */
         val linkedDeviceId: String? = null,
+        /**
+         * The registry device's model text ("Reolink Video Doorbell Battery"), kept so the sensor's own row can say which model it is and the
+         * built-in spec lookup ([DeviceSpecTable]) can find its rated figures. Null when the registry has none, or until it has been read once.
+         */
+        val model: String? = null,
     ) {
         /** Where this sensor's readings are stored: the linked device, else its own `ha:<entity_id>` row. */
         val ownRowId: String get() = deviceId(entityId)
     }
 
     fun selectionOf(c: Candidate, linkedDeviceId: String? = null): Selection =
-        Selection(c.entityId, c.name, c.chargingEntityId, c.btAddress, linkedDeviceId = linkedDeviceId)
+        Selection(c.entityId, c.name, c.chargingEntityId, c.btAddress, linkedDeviceId = linkedDeviceId, model = c.model?.trim()?.takeIf { it.isNotEmpty() })
 
     /** Every entity a sync reads for [selections]: the battery sensors and their charging sensors. */
     fun entitiesToRead(selections: List<Selection>): List<String> =
@@ -397,16 +402,18 @@ object HomeAssistant {
      * The device state after a poll. Not available in Home Assistant: the last level stays, shown as not connected, with
      * the time of the last good reading. Null when there is no level at all yet.
      */
-    fun toState(id: String, name: String, level: HaState, charging: HaState?, existing: BatteryState?, checkedAtMs: Long? = null): BatteryState? {
+    fun toState(id: String, name: String, level: HaState, charging: HaState?, existing: BatteryState?, checkedAtMs: Long? = null, model: String? = null): BatteryState? {
         val now = if (level.available) level(level.state) else null
         val at = level.readingAtMs ?: return null
         if (now == null) {
             val old = existing ?: return null
-            return old.copy(name = name, connected = false)
+            return old.copy(name = name, connected = false, model = model ?: old.model)
         }
         return BatteryState(
             deviceId = id, name = name, kind = existing?.kind?.takeIf { it != DeviceKind.OTHER } ?: Protocol.kindFromName(name), // a stored OTHER re-guesses: it may predate a kind
             level = now, chargeState = chargeState(charging), connected = true, timestampMs = at, haCheckedAtMs = checkedAtMs,
+            // The registry's model of the sensor's device (a stored one stays when this poll has none): the spec lookup finds the maker's figures by it.
+            model = model ?: existing?.model,
         )
     }
 

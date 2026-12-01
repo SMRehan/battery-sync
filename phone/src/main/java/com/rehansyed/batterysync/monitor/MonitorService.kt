@@ -142,6 +142,8 @@ class MonitorService : LifecycleService() {
             // The user picked another health method: every surface follows now, not at the next refresh.
             if (old.healthMethodOverride != it.healthMethodOverride) lifecycleScope.launch { refreshHealth(); lastState = lastState?.copy(healthPct = healthPct); updateNotification() } }.launchIn(lifecycleScope)
         observeOtherDevices()
+        // Rows an older Mac build left without an address fold into their addressed twins once at start (and after each Mac snapshot).
+        lifecycleScope.launch { runCatching { repo.foldAddresslessMacRows() } }
 
         val filter = IntentFilter().apply {
             addAction(Intent.ACTION_BATTERY_CHANGED)

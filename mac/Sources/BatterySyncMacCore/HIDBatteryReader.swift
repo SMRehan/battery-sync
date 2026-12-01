@@ -275,8 +275,10 @@ public struct HIDBatteryCandidate: Equatable, Sendable {
     }
 
     public func device(level: Int, readingAtMs: Int64) -> BtDevice {
+        // The address is the HID device's own (for Bluetooth devices its SerialNumber is the address), with the vendor and product IDs
+        // so that this reading and the same device's other readings (profiler, accessory list) join into one.
         BtDevice(addr: info.address, name: name, kind: KindMapper.kind(minorType: minorType, name: name, hasLeftRight: false), level: level,
-                 readingAtMs: readingAtMs, src: "hid", minorType: minorType)
+                 readingAtMs: readingAtMs, src: "hid", minorType: minorType, vendorId: info.vendorID, productId: info.productID)
     }
 }
 

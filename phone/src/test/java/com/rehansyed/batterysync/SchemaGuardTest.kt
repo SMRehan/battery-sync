@@ -30,6 +30,7 @@ class SchemaGuardTest {
         1 to "2866457cec91c50695c94574428e42d4",
         2 to "c4bb7b4f5cf7dcf6114e898f009e08b6",
         3 to "f029026d0be166d2c716d4ec511c1d3a",
+        4 to "88eabd46f1089c7adab49b7af77f531a",
     )
 
     @Test fun databaseVersionIsTheNewestCommittedSchema() {
@@ -63,5 +64,18 @@ class SchemaGuardTest {
         val offenders = File("src/main").walkTopDown().filter { it.isFile && it.extension == "kt" }
             .filter { it.readText().contains("fallbackToDestructiveMigration") }.map { it.path }.toList()
         assertTrue("destructive migration fallback found in $offenders", offenders.isEmpty())
+    }
+
+    @Test fun versionFourAddsTheLinkIconAndDismissedTablesAndTouchesNothingElse() {
+        val v3 = File(dir, "3.json").readText()
+        val v4 = File(dir, "4.json").readText()
+        for (t in listOf("device_link", "device_icon", "link_dismissed")) {
+            assertTrue("$t must be new in 4.json", "\"tableName\": \"$t\"" in v4 && "\"tableName\": \"$t\"" !in v3)
+        }
+        // The tables that held data before are exactly as they were: same createSql for each.
+        for (t in listOf("reading", "device", "charge_session", "prediction", "alert")) {
+            fun create(text: String) = Regex("\"createSql\": \"([^\"]*)\"").find(text.substringAfter("\"tableName\": \"$t\""))!!.groupValues[1]
+            assertEquals("table $t changed in 4.json", create(v3), create(v4))
+        }
     }
 }

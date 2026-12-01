@@ -151,10 +151,13 @@ public struct WidgetItem: Codable, Equatable, Sendable, Identifiable {
     public var left: Int?
     public var right: Int?
     public var caseLevel: Int?
+    /// The icon the user picked for this device on the phone (a catalog key, BSGlyph.picked); nil: the icon of its kind.
+    public var icon: String?
 
     public init(id: String, name: String, kind: String, level: Int, charging: Bool = false, full: Bool = false, fullSinceMs: Int64? = nil,
                 connected: Bool = true, readingAtMs: Int64, source: WidgetSource, rate: WidgetRate? = nil,
-                pctPerHour: Double? = nil, via: String? = nil, left: Int? = nil, right: Int? = nil, caseLevel: Int? = nil) {
+                pctPerHour: Double? = nil, via: String? = nil, left: Int? = nil, right: Int? = nil, caseLevel: Int? = nil, icon: String? = nil) {
+        self.icon = icon
         self.id = id; self.name = name; self.kind = kind; self.level = level; self.charging = charging; self.full = full
         self.fullSinceMs = fullSinceMs; self.connected = connected; self.readingAtMs = readingAtMs; self.source = source; self.rate = rate
         self.pctPerHour = pctPerHour; self.via = via
@@ -177,7 +180,7 @@ public struct WidgetItem: Codable, Equatable, Sendable, Identifiable {
 
     /// The device glyph, as the phone draws it (BSGlyph).
     public var bsGlyph: BSGlyph {
-        BSGlyph.device(kind: kind, name: name, homeAssistant: source == .homeAssistant)
+        BSGlyph.device(kind: kind, name: name, homeAssistant: source == .homeAssistant, icon: icon)
     }
 
     /// The device glyph as an SF Symbol: only for the Control Center control, which can show SF Symbols only.
@@ -200,7 +203,7 @@ public struct WidgetItem: Codable, Equatable, Sendable, Identifiable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, name, kind, level, charging, full, fullSinceMs, connected, readingAtMs, source, rate, pctPerHour, via, left, right
+        case id, name, kind, level, charging, full, fullSinceMs, connected, readingAtMs, source, rate, pctPerHour, via, left, right, icon
         case caseLevel = "case"
     }
 }

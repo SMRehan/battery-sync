@@ -39,6 +39,12 @@ sealed interface DeviceChoice {
     /** Only the devices whose ids are in [ids] (possibly none), still in the widgets' priority order. */
     data class Chosen(val ids: Set<String>) : DeviceChoice
 
+    /** This choice with each chosen id read as the lead of its link group ([DeviceLinks.leadOf]): a device chosen before it was linked is still the one drawn. */
+    fun followingLinks(links: Map<String, String>): DeviceChoice = when (this) {
+        Automatic -> this
+        is Chosen -> if (links.isEmpty()) this else Chosen(ids.mapTo(LinkedHashSet()) { DeviceLinks.leadOf(it, links) })
+    }
+
     /** Whether the device [deviceId] may be drawn under this choice. */
     fun allows(deviceId: String): Boolean = when (this) {
         Automatic -> true

@@ -25,9 +25,12 @@ public enum KindMapper {
 /// `system_profiler SPBluetoothDataType -json` (section 1, source 1).
 public enum BluetoothProfilerReader {
     /// Runs the profiler (blocking, up to `timeout` s) and parses the result.
-    public static func read(now: Date = Date(), timeout: TimeInterval = 25) -> [BtDevice] {
+    /// With a `book`, every device the profiler lists with an address (battery or not) is remembered in it.
+    public static func read(now: Date = Date(), timeout: TimeInterval = 25, book: DeviceAddressBook? = nil) -> [BtDevice] {
         guard let data = runProfiler(timeout: timeout) else { return [] }
-        return parse(json: data, nowMs: Int64(now.timeIntervalSince1970 * 1000))
+        let nowMs = Int64(now.timeIntervalSince1970 * 1000)
+        book?.learn(identities(json: data, nowMs: nowMs))
+        return parse(json: data, nowMs: nowMs)
     }
 
     static func runProfiler(timeout: TimeInterval) -> Data? {
@@ -172,9 +175,19 @@ public enum DeviceMerger {
         for h in hid {
             if let i = result.firstIndex(where: { sameDevice($0, h) }) {
                 var d = result[i]
-                d.level = d.level ?? h.level; d.left = d.left ?? h.left; d.right = d.right ?? h.right
-                d.caseLevel = d.caseLevel ?? h.caseLevel
-                d.charging = d.charging ?? h.charging
+                // Per value the fresher reading wins (the first on a tie), and a value only one side has is kept. The address, the
+                // more specific kind and the vendor and product IDs are kept from whichever reading has them.
+                let hFresher = h.readingAtMs > d.readingAtMs
+                func pick<T>(_ mine: T?, _ theirs: T?) -> T? { (hFresher ? theirs ?? mine : mine ?? theirs) }
+                d.level = pick(d.level, h.level); d.left = pick(d.left, h.left); d.right = pick(d.right, h.right)
+                d.caseLevel = pick(d.caseLevel, h.caseLevel)
+                d.charging = pick(d.charging, h.charging)
+                d.leftCharging = pick(d.leftCharging, h.leftCharging); d.rightCharging = pick(d.rightCharging, h.rightCharging)
+                d.caseCharging = pick(d.caseCharging, h.caseCharging)
+                d.addr = d.addr ?? h.addr
+                if d.kind == .other { d.kind = h.kind }
+                d.minorType = d.minorType ?? h.minorType
+                d.readingAtMs = max(d.readingAtMs, h.readingAtMs)
                 d.vendorId = d.vendorId ?? h.vendorId; d.productId = d.productId ?? h.productId
                 result[i] = d
             } else {

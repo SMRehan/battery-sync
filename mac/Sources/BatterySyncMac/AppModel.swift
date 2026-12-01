@@ -167,7 +167,8 @@ final class AppModel: ObservableObject {
         guard !deviceRefreshRunning else { return }
         deviceRefreshRunning = true
         Task.detached(priority: .utility) { [weak self] in
-            let merged = DeviceReaders.readAll()
+            let book = DeviceAddressBook.shared
+            let merged = DeviceReaders.readAll(DeviceReaders.readers(learningInto: book), book: book)
             await self?.apply(devices: merged)
         }
     }
@@ -231,14 +232,15 @@ final class AppModel: ObservableObject {
         var items: [LowAlerts.Item] = []
         if let p = phone, let level = p.level {
             items.append(.init(key: "phone", name: p.name ?? "Your phone", level: level, charging: p.state == "CHARGING" || p.state == "FULL",
-                               readingAtMs: PhoneMerge.clamp(p.readingAtMs, phoneReceivedAtMs)))
+                               readingAtMs: PhoneMerge.clamp(p.readingAtMs, phoneReceivedAtMs), kind: "PHONE"))
         }
         for d in shown + phoneOnly + otherMacs {
             guard let level = d.device.level else { continue }
             // Mac-read keyboards, mice and trackpads have their own default-on alerts (HIDBatteryHooks.swift): never twice.
             if d.phoneSource == nil, d.fromPhone.isEmpty, LowBatteryAlerts.alertsByDefault(d.device) { continue }
             let charging = d.state == "CHARGING" || d.state == "FULL" || d.device.charging == true || d.device.leftCharging == true || d.device.rightCharging == true
-            items.append(.init(key: d.device.addr ?? "\(d.device.name)|\(d.device.kind.rawValue)", name: d.device.name, level: level, charging: charging, readingAtMs: d.readingAtMs))
+            items.append(.init(key: d.device.addr ?? "\(d.device.name)|\(d.device.kind.rawValue)", name: d.device.name, level: level, charging: charging, readingAtMs: d.readingAtMs,
+                               kind: d.device.kind.rawValue, icon: d.icon))
         }
         for item in alerts.check(items, threshold: lowAlertLevel, nowMs: Self.nowMs()) { onLow?(item) }
     }
