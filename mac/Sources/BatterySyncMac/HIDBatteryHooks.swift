@@ -1,5 +1,6 @@
 import AppKit
 import BatterySyncMacCore
+import os
 import SwiftUI
 import UserNotifications
 
@@ -13,6 +14,9 @@ final class MacDeviceExtras: ObservableObject {
     /// `defaults write com.rehansyed.batterysync.mac lowBatteryAlerts -bool false` turns the notifications off.
     private let alerts = LowBatteryAlerts(enabled: UserDefaults.standard.object(forKey: "lowBatteryAlerts") as? Bool ?? true)
     private let onDevicesChanged: () -> Void
+    /// The Mac's last device list, so a device another source covers never gets the Input Monitoring card.
+    private var lastDevices: [BtDevice] = []
+    private let log = Logger(subsystem: "com.rehansyed.batterysync.mac", category: "hid-battery")
     private var bundled: Bool { Bundle.main.bundleIdentifier == AppModel.bundleId }
 
     init(onDevicesChanged: @escaping () -> Void) {
@@ -27,19 +31,47 @@ final class MacDeviceExtras: ObservableObject {
     /// After every device refresh (the merged list the phone gets).
     func devicesUpdated(_ devices: [BtDevice]) {
         for d in alerts.check(devices) { notifyLow(d) }
+        lastDevices = devices
         let before = hidStatus
-        hidStatus = HIDBatteryMonitor.shared.status()
+        hidStatus = HIDBatteryMonitor.shared.status().excluding(coveredBy: devices)
         // Input Monitoring was just allowed: open the waiting devices now rather than at the next poll.
         if before.access != .granted, hidStatus.access == .granted, !hidStatus.devices.isEmpty { HIDBatteryMonitor.shared.refresh() }
     }
 
+    /// "Open Input Monitoring settings": gets battery-sync into the list so the user only flips the switch. macOS answers a
+    /// request from a background (accessory) app that is not in front without a prompt and without listing it, so the app comes to
+    /// the front first. A request that still does not end in "granted" leaves no usable entry (none at all, or a stale denial from
+    /// an earlier build that is not shown): this app's own Input Monitoring entry is reset and asked for once more.
     func allowInputMonitoring() {
-        HIDAccess.request()  // lists the app under Input Monitoring (and prompts the first time)
-        NSWorkspace.shared.open(HIDAccess.settingsURL)
+        NSApp.activate(ignoringOtherApps: true)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [self] in
+            let before = HIDAccess.current()
+            var granted = HIDAccess.request()
+            if !granted {
+                let r = Self.resetOwnInputMonitoringEntry()
+                log.notice("Input Monitoring: request gave \(HIDAccess.current().rawValue, privacy: .public) (before \(before.rawValue, privacy: .public)); reset own entry: \(r, privacy: .public)")
+                granted = HIDAccess.request()
+            }
+            log.notice("Input Monitoring: after the request \(HIDAccess.current().rawValue, privacy: .public), granted \(granted, privacy: .public)")
+            NSWorkspace.shared.open(HIDAccess.settingsURL)
+        }
+    }
+
+    /// `tccutil reset ListenEvent <this bundle id>`: clears this app's Input Monitoring decision only, never another app's.
+    nonisolated static func resetOwnInputMonitoringEntry() -> String {
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/usr/bin/tccutil")
+        p.arguments = ["reset", "ListenEvent", AppModel.bundleId]
+        let pipe = Pipe()
+        p.standardOutput = pipe; p.standardError = pipe
+        do { try p.run() } catch { return "could not run tccutil: \(error.localizedDescription)" }
+        let out = String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+        p.waitUntilExit()
+        return "exit \(p.terminationStatus) \(out)"
     }
 
     private func hidChanged() {
-        hidStatus = HIDBatteryMonitor.shared.status()
+        hidStatus = HIDBatteryMonitor.shared.status().excluding(coveredBy: lastDevices)
         onDevicesChanged()
     }
 
