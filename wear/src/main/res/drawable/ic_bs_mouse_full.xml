@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Device-state glyph from the IStateGlyphs board: ic_bs_mouse + plug badge (58% of the glyph, bottom-end, knocked out to transparent). One path set, tinted as one; the same drawable is the ambient image. Generated geometry: board sicon() scaled by 0.87719 to fit 24 dp. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp"
+    android:viewportWidth="24" android:viewportHeight="24" android:tint="?android:attr/colorControlNormal">
+    <group>
+        <clip-path android:pathData="M-1,-1H25V25H-1ZM24,17.47368a6.10526,6.10526 0 1 0 -12.21053,0a6.10526,6.10526 0 1 0 12.21053,0z"/>
+        <group android:scaleX="0.02193" android:scaleY="0.02193">
+            <group android:translateY="960">
+            <path android:fillColor="@android:color/white" android:pathData="M480-80q-116 0-198-82t-82-198v-240q0-116 82-198t198-82q116 0 198 82t82 198v240q0 116-82 198T480-80Zm40-520h160q0-72-45.5-127T520-796v196Zm-240 0h160v-196q-69 14-114.5 69T280-600Zm200 440q83 0 141.5-58.5T680-360v-160H280v160q0 83 58.5 141.5T480-160Zm0-360Zm40-80Zm-80 0Zm40 80Z"/>
+            </group>
+        </group>
+    </group>
+    <group android:translateX="11.78947" android:translateY="11.36842" android:scaleX="0.50877" android:scaleY="0.50877">
+        <path android:fillColor="@android:color/white" android:fillType="evenOdd" android:pathData="M2.5 12a9.5 9.5 0 1 0 19 0a9.5 9.5 0 1 0-19 0zM9.1 6.6a.9 .9 0 0 1 1.8 0V9.4H13.1V6.6a.9 .9 0 0 1 1.8 0V9.4H15.8V11.3A3.8 3.8 0 0 1 12.9 14.992V17.6a.9 .9 0 0 1-1.8 0V14.992A3.8 3.8 0 0 1 8.2 11.3V9.4H9.1z"/>
+    </group>
+</vector>
