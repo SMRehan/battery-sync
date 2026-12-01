@@ -109,7 +109,7 @@ func printStatus() -> Never {
     lines.append("Open at login: " + {
         // From the plist and launchd's job itself: never "on" for a job launchd cannot start.
         switch LoginItem.state() {
-        case .on: return "on (launchd job \(LoginAgent.label): \(LoginItem.jobState()))"
+        case .on: return "on (launchd job \(LoginAgent.label): \(LoginAgent.describe(LoginItem.jobState())))"
         case .off: return "off"
         case .broken(let why): return "not working: \(why)"
         case .unavailable(let why): return "unavailable (\(why))"
@@ -144,13 +144,16 @@ func peerStatusLines(dir: URL, now: Int64 = Int64(Date().timeIntervalSince1970 *
 @MainActor func renderPreview(path: String, dark: Bool, mode: String?) -> Never {
     NSApplication.shared.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
     let model = AppModel(live: false)
+    model.macName = "MacBook Pro"  // a sample, never this Mac's own name
     let now = Int64(Date().timeIntervalSince1970 * 1000)
     model.battery = MacBattery(level: 81, charging: false, external: false, minutesToEmpty: 256, designMah: 6249, fullMah: 5872,
                                healthPct: 94.0, cycles: 212, tempC: 31.2, condition: "Normal")
     model.devices = [
         BtDevice(addr: "02:00:5E:10:00:01", name: "Pixel Buds Pro 2", kind: .earbuds, level: 85, left: 100, right: 98, caseLevel: 85, readingAtMs: now, src: "profiler", minorType: "Headset"),
-        BtDevice(addr: "02:00:5E:10:00:02", name: "MX Master 3", kind: .other, level: 12, readingAtMs: now, src: "profiler", minorType: "Mouse"),
-        BtDevice(addr: "02:00:5E:10:00:03", name: "Magic Keyboard", kind: .other, level: 73, readingAtMs: now, src: "ioreg", minorType: "Keyboard"),
+        BtDevice(addr: "02:00:5E:10:00:02", name: "MX Master 3", kind: .mouse, level: 12, readingAtMs: now, src: "profiler", minorType: "Mouse"),
+        BtDevice(addr: "02:00:5E:10:00:03", name: "Magic Keyboard", kind: .keyboard, level: 73, readingAtMs: now, src: "ioreg", minorType: "Keyboard"),
+        // Published to macOS's accessory list by another app (a helper that reads the keyboard itself).
+        BtDevice(name: "Test Keys 75", kind: .keyboard, level: 58, readingAtMs: now - 60_000, src: "accessory", minorType: "Keyboard"),
     ]
     model.devicesLoaded = true
     if mode != "unpaired" {
@@ -159,6 +162,7 @@ func peerStatusLines(dir: URL, now: Int64 = Int64(Date().timeIntervalSince1970 *
             devices: [
                 PhoneDevice(id: "02:00:5E:10:00:01", addr: "02:00:5E:10:00:01", name: "Pixel Buds Pro 2", kind: "EARBUDS", level: 80, left: 80, right: 96, caseLevel: 85, readingAtMs: now - 30_000, src: "phone"),
                 PhoneDevice(id: "watch", name: "Pixel Watch 3", kind: "WATCH", level: 18, state: "DISCHARGING", connected: true, readingAtMs: now - 240_000, src: "watch"),
+                PhoneDevice(id: "watchbt:02:00:5E:10:00:06", name: "Running headphones", kind: "HEADPHONES", level: 64, connected: true, readingAtMs: now - 600_000, src: "watch"),
                 PhoneDevice(id: "ha:sensor.door_battery", name: "Front door sensor", kind: "OTHER", level: 55, readingAtMs: now - 3 * 3_600_000, src: "ha"),
                 PhoneDevice(id: "mac:mini", name: "Mac mini", kind: "LAPTOP", level: 100, state: "FULL", connected: true, readingAtMs: now - 120_000, src: "mac", macId: "mini", via: "Mac mini"),
                 PhoneDevice(id: "02:00:5E:10:00:05", addr: "02:00:5E:10:00:05", name: "Magic Trackpad", kind: "OTHER", level: 41, readingAtMs: now - 120_000, src: "mac", macId: "mini", via: "Mac mini"),
@@ -181,6 +185,8 @@ func peerStatusLines(dir: URL, now: Int64 = Int64(Date().timeIntervalSince1970 *
         let snap = PeerSnapshot(macId: "00000000-0000-4000-8000-00000000000b", name: "Mac mini", doc: peerDoc, receivedAtMs: now - 60_000, transport: "Wi-Fi")
         let d = PeerMerge.build(own: model.devices, phone: nil, phoneReceivedAtMs: nil, ownMacId: "00000000-0000-4000-8000-00000000000a", peers: [snap], nowMs: now)
         model.shown = d.shown; model.peerSections = d.sections
+        // The sample Mac mini is linked directly here: drop the phone's relay of it, as PeerMerge does for a fresher direct link.
+        model.otherMacs = []; model.phoneOnly = model.phoneOnly.filter { $0.phoneSource != "mac" }
         let ps = PeerLinkPeerStatus(macId: snap.macId, name: "Mac mini", transport: "Wi-Fi", lastExchangeMs: now - 60_000, hint: nil, cantVerify: false, tailscaleHost: nil, initiates: true, syncing: false)
         model.peers.setPreview(snapshots: [snap], status: PeerLinkStatus(listening: true, port: 47630, localNetworkNote: nil, pairingOpen: false, pairingSecondsLeft: 0, candidates: [], pairing: nil, lastPairingMessage: nil, tailscaleName: nil, peers: [ps]))
     }

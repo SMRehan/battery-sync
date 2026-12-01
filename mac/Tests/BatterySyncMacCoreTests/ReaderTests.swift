@@ -74,7 +74,7 @@ import Testing
         #expect(buds.addr == "02:00:5E:10:00:01" && buds.kind == .earbuds)
         #expect(buds.left == 100 && buds.right == 98 && buds.caseLevel == 85 && buds.level == 98 && buds.readingAtMs == 42 && buds.src == "profiler")
         let mouse = d.first { $0.name == "MX Master 3" }!
-        #expect(mouse.addr == "AA:BB:CC:DD:EE:01" && mouse.kind == .other && mouse.minorType == "Mouse" && mouse.level == 40 && mouse.left == nil)
+        #expect(mouse.addr == "AA:BB:CC:DD:EE:01" && mouse.kind == .mouse && mouse.minorType == "Mouse" && mouse.level == 40 && mouse.left == nil)
     }
 
     @Test func legacyLayout() {

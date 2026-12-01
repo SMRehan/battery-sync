@@ -138,11 +138,11 @@ struct DeviceGlyph: View {
     private var color: Color { family.content }
 
     var body: some View {
-        Image(systemName: item.glyph)
-            .font(.system(size: size, weight: .medium))
+        WidgetGlyph(glyph: item.bsGlyph, size: size * 1.2)
             .frame(width: size * 1.4, height: size * 1.3)
             .foregroundStyle(color)
             .overlay(alignment: .bottomTrailing) { badge.offset(x: size * 0.3, y: size * 0.25) }
+            .accessibilityHidden(true)
     }
 
     @ViewBuilder private var badge: some View {

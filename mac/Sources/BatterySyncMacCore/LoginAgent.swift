@@ -73,6 +73,16 @@ public enum LoginAgent {
         return .idle(lastExit: lastExit)
     }
 
+    /// One short line for `--status`: "idle (last exit 0)", "running (pid 123)", "cannot start (exit 78)", "not loaded".
+    public static func describe(_ job: JobState) -> String {
+        switch job {
+        case .notLoaded: return "not loaded"
+        case .running(let pid): return "running (pid \(pid))"
+        case .idle(let code): return code.map { "idle (last exit \($0))" } ?? "idle (not run yet)"
+        case .spawnFailed(let code): return "cannot start" + (code.map { " (exit \($0))" } ?? "")
+        }
+    }
+
     // MARK: What "Open at login" shows
 
     public enum Status: Equatable, Sendable {

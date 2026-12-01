@@ -14,6 +14,10 @@ public enum KindMapper {
         if t.contains("pen") || t.contains("stylus") { return .stylus }
         if t.contains("watch") { return .watch }
         if t.contains("phone") { return .phone }
+        if t.contains("keyboard") { return .keyboard }
+        if t.contains("mouse") || t.contains("trackpad") || t.contains("pointing") { return .mouse }
+        if n.contains("keyboard") { return .keyboard }
+        if n.contains("mouse") || n.contains("trackpad") { return .mouse }
         return .other
     }
 }
