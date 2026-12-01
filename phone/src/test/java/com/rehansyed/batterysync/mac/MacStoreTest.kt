@@ -124,8 +124,9 @@ class MacStoreTest {
             MacDevice(name = "magic mouse", kind = "OTHER", level = 20, readingAtMs = t0 + 5 * 60_000),
             MacDevice(name = "Magic Keyboard", kind = "OTHER", level = 40, readingAtMs = t0 + 5 * 60_000)), t0 + 5 * 60_000)
         assertEquals(20, state("11:22:33:44:55:66").level)
-        assertNotNull(devices["macdev:magic keyboard|OTHER"])
-        assertEquals(40, state("macdev:magic keyboard|OTHER").level)
+        assertNotNull(devices["macdev:magic keyboard|KEYBOARD"])
+        assertEquals(40, state("macdev:magic keyboard|KEYBOARD").level)
+        assertEquals(DeviceKind.MOUSE, state("11:22:33:44:55:66").kind) // the stored OTHER row picked up the kind
     }
 
     @Test fun phoneAndMacRowsAreNeverTreatedAsAccessories() {

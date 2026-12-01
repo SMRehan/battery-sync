@@ -71,6 +71,8 @@ fun iconFor(kind: DeviceKind, connected: Boolean = true): Int = when (kind) {
     DeviceKind.STYLUS -> R.drawable.ic_bs_stylus
     DeviceKind.OTHER -> R.drawable.ic_bs_bluetooth
     DeviceKind.LAPTOP -> R.drawable.ic_bs_laptop
+    DeviceKind.KEYBOARD -> R.drawable.ic_bs_keyboard
+    DeviceKind.MOUSE -> R.drawable.ic_bs_mouse
 }
 
 /** Device icon with its state badge (DESIGN.md "State lives in the icon"). */

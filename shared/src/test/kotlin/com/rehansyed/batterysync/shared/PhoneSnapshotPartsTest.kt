@@ -130,7 +130,7 @@ class PhoneSnapshotPartsTest {
     @Test fun theMacDeviceIdsFlowIntoTheMacOnlyRow() {
         val d = MacDevice(name = "Keychron K6", kind = "OTHER", level = 42, vid = 1452, pid = 591)
         val row = MacMerge.macOnly(d, now)!!
-        assertEquals("macdev:keychron k6|OTHER", row.deviceId)
+        assertEquals("macdev:keychron k6|KEYBOARD", row.deviceId)
         assertEquals(1452, row.vendorId); assertEquals(591, row.productId)
     }
 }

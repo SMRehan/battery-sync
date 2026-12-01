@@ -197,10 +197,10 @@ object DemoSeed {
             sourcesBuds(now),
             sourcesController(now),
             sourcesMac(now),
-            macOnly(now, MOUSE_ID, "Magic Mouse", DeviceKind.OTHER, MAC_SHORT_ID, MAC_NAME, false, 58, 70.0, 1),
-            macOnly(now, KEYBOARD_ID, "Keyboard", DeviceKind.OTHER, MAC_SHORT_ID, MAC_NAME, false, 91, 96.0, 1),
+            macOnly(now, MOUSE_ID, "Travel mouse", DeviceKind.MOUSE, MAC_SHORT_ID, MAC_NAME, false, 58, 70.0, 1),
+            macOnly(now, KEYBOARD_ID, "Desk keyboard", DeviceKind.KEYBOARD, MAC_SHORT_ID, MAC_NAME, false, 91, 96.0, 1),
             macOnly(now, DISPLAY_SPEAKER_ID, "Studio Display speaker", DeviceKind.SPEAKER, MINI_SHORT_ID, MINI_NAME, true, 70, 78.0, 3),
-            macOnly(now, TRACKPAD_ID, "Trackpad", DeviceKind.OTHER, MINI_SHORT_ID, MINI_NAME, true, 45, 62.0, 3),
+            macOnly(now, TRACKPAD_ID, "Desk trackpad", DeviceKind.MOUSE, MINI_SHORT_ID, MINI_NAME, true, 45, 62.0, 3),
             haSensor(now, DOORBELL_ID, "Doorbell", 45, 52.0, 2 * HOUR),
             haSensor(now, GARAGE_ID, "Garage sensor", 88, 91.0, 4 * MIN),
         ).take(n)

@@ -5,7 +5,6 @@ import android.util.Log
 import com.google.android.gms.wearable.PutDataMapRequest
 import com.google.android.gms.wearable.Wearable
 import com.rehansyed.batterysync.shared.BatteryState
-import com.rehansyed.batterysync.shared.DeviceKind
 import com.rehansyed.batterysync.shared.ChargingRotation
 import com.rehansyed.batterysync.shared.Protocol
 import kotlinx.coroutines.tasks.await
@@ -25,9 +24,8 @@ object PhoneWearSync {
     }
 
     suspend fun pushDevices(context: Context, states: List<BatteryState>) {
-        // A watch build from before the Mac companion cannot decode the LAPTOP kind and would drop the whole list: send the Mac as a generic device.
-        val compatible = states.map { if (it.kind == DeviceKind.LAPTOP) it.copy(kind = DeviceKind.OTHER) else it }
-        put(context, Protocol.PATH_DEVICES, Protocol.encodeDevices(compatible), urgent = false)
+        // Kinds an older watch build can't decode (LAPTOP, KEYBOARD, MOUSE) go out as OTHER: see Protocol.forWire.
+        put(context, Protocol.PATH_DEVICES, Protocol.encodeDevices(states), urgent = false)
     }
 
     /**

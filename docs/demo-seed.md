@@ -46,8 +46,8 @@ A prefix of this list (default all ten); the phone's history is seeded as above.
 1. SMR's Watch (Google Pixel Watch 2): 100 %, FULL on the charger since 10 minutes ago, real current +410 mA. The "full since" time is written to the `priority-signals` preferences (`fullSince`), so it ranks first as "Full · unplug".
 2. SMR's Pixel Buds Pro 2: Left 64 %, Case 41 % (read by the Mac mini, a fresher reading than the phone's), right bud not seen; rate about -4 %/h (estimated); `alsoMacs` = MacBook Pro and Mac mini, so the row says "also seen by MacBook Pro and Mac mini" (and the Mac mini's "reports N devices" counts it).
 3. Wireless controller: 12 % (low), draining about -9 %/h over its own 7-hour history of about 3 to 4 %/h.
-4. MacBook Pro (`mac:demo-macbook-pro`, laptop): 76 % on battery, 6 h 10 min left, system power 8.4 W, 312 cycles, health 91 %, nested under it: 5. Magic Mouse 58 % and 6. Keyboard 91 % (`viaMacId`/`viaMacName` = MacBook Pro).
-7. and 8. Under the Mac mini (a desktop Mac without a battery, `viaMacDesktop` true, no row of its own): Studio Display speaker 70 % and Trackpad 45 %.
+4. MacBook Pro (`mac:demo-macbook-pro`, laptop): 76 % on battery, 6 h 10 min left, system power 8.4 W, 312 cycles, health 91 %, nested under it: 5. Travel mouse 58 % (mouse kind) and 6. Desk keyboard 91 % (keyboard kind) (`viaMacId`/`viaMacName` = MacBook Pro).
+7. and 8. Under the Mac mini (a desktop Mac without a battery, `viaMacDesktop` true, no row of its own): Studio Display speaker 70 % and Desk trackpad 45 % (mouse kind).
 9. Doorbell (Home Assistant) 45 %, reading 2 h old, and 10. Garage sensor 88 %. The Home Assistant settings are written with the address `http://homeassistant.demo.test:8123`, the two sensors and a last sync 4 minutes ago ("synced 4 min ago"); no token is saved, so nothing ever syncs or overwrites it. Both are off the widgets, like any new Home Assistant device.
 
 History: 6 hours of readings per device (the controller 7), source `DEMO`. The Mac and Home Assistant states are written through `Repository.record` like the other scenarios, then the seeded rate is pinned (record would re-estimate or drop it).
