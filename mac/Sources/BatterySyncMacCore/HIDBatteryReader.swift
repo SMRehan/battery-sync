@@ -275,7 +275,8 @@ public struct HIDBatteryCandidate: Equatable, Sendable {
     }
 
     public func device(level: Int, readingAtMs: Int64) -> BtDevice {
-        BtDevice(addr: info.address, name: name, kind: .other, level: level, readingAtMs: readingAtMs, src: "hid", minorType: minorType)
+        BtDevice(addr: info.address, name: name, kind: KindMapper.kind(minorType: minorType, name: name, hasLeftRight: false), level: level,
+                 readingAtMs: readingAtMs, src: "hid", minorType: minorType)
     }
 }
 

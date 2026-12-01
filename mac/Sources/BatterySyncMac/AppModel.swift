@@ -57,7 +57,8 @@ final class AppModel: ObservableObject {
     /// Called when a pairing request starts (the code), moves on, or ends (`paired` is true when a phone was added).
     var onPairing: ((PairingState, _ paired: Bool) -> Void)?
 
-    let macName = MacInfo.computerName()
+    /// This Mac's name (a sample name in `--render-preview`).
+    var macName = MacInfo.computerName()
     private let state: AppState
     private let history: HistoryLog
     private let keys = PeerLinkModel.standardPhoneKeyStore()

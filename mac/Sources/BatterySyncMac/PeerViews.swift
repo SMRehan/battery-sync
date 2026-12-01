@@ -1,5 +1,6 @@
 import AppKit
 import BatterySyncMacCore
+import BatterySyncWidgetData
 import SwiftUI
 
 /// "Your other Macs" for directly linked peers (docs/design/mac-to-mac-link.md section 8): one block per peer with its name, the
@@ -44,18 +45,22 @@ struct PeerBlock: View {
             if let s = section {
                 if let b = s.battery {
                     FillRow(level: b.device.level ?? 0, charging: b.state == "CHARGING", family: Brand.family(level: b.device.level ?? 0, base: Brand.own), height: 84, radius: 24) {
-                        PeerMacContent(name: s.name, level: b.device.level ?? 0, line: macLine(b), facts: s.batteryFacts.flatMap(PeerText.facts))
+                        PeerMacContent(name: s.name, level: b.device.level ?? 0, line: macLine(b), facts: s.batteryFacts.flatMap(PeerText.facts),
+                                       source: RowSource.of(group: .otherMac(s.name), readerSource: nil, phoneSource: nil, kind: "MAC", isGroupDevice: true))
                     }
                     .accessibilityElement(children: .combine)
                 }
                 ForEach(s.devices.indices, id: \.self) { i in
                     let r = s.devices[i]
                     let level = r.shown.device.level ?? r.shown.device.caseLevel ?? 0
-                    FillRow(level: level, charging: r.shown.device.charging == true, family: Brand.family(level: level, base: Brand.accessory), height: 64, radius: 20) {
-                        DeviceContent(device: r.shown.device, line: PeerText.deviceLine(r, nowMs: now))
+                    let row = FillRow(level: level, charging: r.shown.device.charging == true, family: Brand.family(level: level, base: Brand.accessory), height: 64, radius: 20) {
+                        DeviceContent(device: r.shown.device, line: PeerText.deviceLine(r, nowMs: now),
+                                      source: RowSource.of(group: .otherMac(s.name), readerSource: r.readerSource, phoneSource: nil, kind: r.shown.device.kind.rawValue, isGroupDevice: false))
                     }
                     .opacity(r.stale || !r.shown.connected ? 0.55 : 1)
                     .accessibilityElement(children: .combine)
+                    // Under the Mac's own row when it has one, as the phone shows devices under a Mac.
+                    if s.battery != nil { NestedRow(last: i == s.devices.count - 1) { row } } else { row }
                 }
             }
             actions
@@ -97,15 +102,16 @@ struct PeerBlock: View {
 struct PeerMacContent: View {
     let name: String, level: Int, line: String
     let facts: String?
+    var source: RowSource? = nil
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Image(systemName: "laptopcomputer").font(.system(size: 18))
+                GlyphView(glyph: BSGlyph.device(kind: "MAC", name: name), size: 20).alignmentGuide(.firstTextBaseline) { $0[.bottom] - 4 }
                 Text(name).font(Brand.titleMedium).lineLimit(1)
                 Spacer(minLength: 8)
                 Text("\(level)%").font(Brand.titleLarge)
             }
-            Text(line).font(Brand.bodyMedium).lineLimit(1)
+            SourceLine(source: source, text: line)
             if let f = facts { Text(f).font(Brand.bodyMedium).lineLimit(1) }
         }
     }

@@ -12,6 +12,8 @@ public struct PeerRow: Equatable, Sendable {
     public var onMac: String
     /// Older than `PeerMerge.staleMs`: its age shows and the row greys out.
     public var stale: Bool
+    /// How the peer itself read it (profiler, ioreg, hid, accessory), for the row's source glyph.
+    public var readerSource: String? = nil
 }
 
 /// One paired peer Mac in the status window: its battery and the devices it reads that this Mac does not see.
@@ -194,7 +196,7 @@ public enum PeerMerge {
         dev.readingAtMs = at
         let shown = ShownDevice(device: dev, state: nil, readingAtMs: at, fromPhone: ["level", "left", "right", "case"], phoneSource: "mac",
                                 connected: pd.connected ?? true, via: peer.name)
-        return PeerRow(shown: shown, onMac: peer.name, stale: nowMs - at > staleMs)
+        return PeerRow(shown: shown, onMac: peer.name, stale: nowMs - at > staleMs, readerSource: pd.src)
     }
 
     static func batteryRow(_ p: PeerSnapshot) -> ShownDevice? {
