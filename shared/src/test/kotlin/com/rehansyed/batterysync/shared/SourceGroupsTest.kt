@@ -151,4 +151,25 @@ class SourceGroupsTest {
         val g = SourceGroups.group(listOf(phone, old), now, listOf(mbp, mini))
         assertEquals(listOf(old.deviceId), ids(g.single { it.id == "mac:mbp" }).filter { it == old.deviceId })
     }
+
+    @Test fun aMacRowThatIsNotConnectedStaysUnderItsMacButSaysWhenItWasLastSeen() {
+        val gone = st("02:00:5E:10:00:0C", "MX Master 3", via = "mbp", viaName = "MacBook Pro", ago = 26 * 60 * min).copy(connected = false, level = 40)
+        val g = SourceGroups.group(listOf(phone, mbpRow, keychron, gone), now, listOf(mbp))
+        val m = g.first { it.kind == SourceGroups.Kind.MAC }
+        val live = m.rows.first { it.id == keychron.deviceId }
+        assertEquals("via MacBook Pro", live.sourceLine); assertFalse(live.stale)
+        val stale = m.rows.first { it.id == gone.deviceId }
+        assertTrue(stale.nested); assertTrue(stale.stale)
+        assertEquals("last seen on MacBook Pro, 26 h ago", stale.sourceLine)
+    }
+
+    @Test fun aHomeAssistantSensorThatIsNotConnectedIsStaleToo() {
+        val unavailable = doorbell.copy(connected = false, timestampMs = now - 3 * 60 * min, readingAtMs = now - 3 * 60 * min)
+        val g = SourceGroups.group(listOf(phone, unavailable), now, ha = SourceGroups.HaHead(true, now - 1 * min))
+        val row = g.first { it.kind == SourceGroups.Kind.HOME_ASSISTANT }.rows.single()
+        assertTrue(row.stale); assertEquals("last seen on Home Assistant, 3 h ago", row.sourceLine)
+        // Unreachable Home Assistant already says "as of": no second line.
+        val down = SourceGroups.group(listOf(phone, unavailable), now, ha = SourceGroups.HaHead(false, now - 3 * 60 * min), clock = ::clock)
+        assertNull(down.first { it.kind == SourceGroups.Kind.HOME_ASSISTANT }.rows.single().sourceLine)
+    }
 }

@@ -56,6 +56,11 @@ object SourceGroups {
         val emptyText: String? = null,
         /** Home Assistant unreachable: the time of the reading the row shows ("as of 18:10"). */
         val asOfMs: Long? = null,
+        /**
+         * The device is not connected: the row is drawn in the stale family with its last level, and [sourceLine] reads "last seen on
+         * MacBook Pro, 1 d ago" instead of "via MacBook Pro", so it never reads as connected under its source.
+         */
+        val stale: Boolean = false,
     ) {
         val nested: Boolean get() = role == RowRole.NESTED
         val asOfText: String? get() = asOfMs?.let { "as of ${UsualTimes.clock(it)}" }
@@ -117,6 +122,10 @@ object SourceGroups {
         }
         return keys
     }
+
+    /** "last seen on MacBook Pro, 1 d ago": the line of a row whose device is not connected, under the source that last saw it. */
+    fun lastSeenLine(sourceName: String, s: BatteryState, nowMs: Long): String =
+        "last seen on $sourceName, ${BudsRow.ago(nowMs - DisplayRules.readingMs(s))}"
 
     private fun joinNames(names: List<String>): String =
         if (names.size <= 1) names.joinToString() else names.dropLast(1).joinToString(", ") + " and " + names.last()
@@ -205,7 +214,14 @@ object SourceGroups {
                     emptyText = "No battery · reports $reported ${if (reported == 1) "device" else "devices"}",
                 )
             }
-            nested.forEach { s -> list += Row(s.deviceId, s, RowRole.NESTED, glyph, sourceLine = "via ${head.name}", note = noteFor(s, key)) }
+            // A device that is not connected stays under the Mac that last saw it, but says so: stale, "last seen on <Mac> <age>".
+            nested.forEach { s ->
+                list += Row(
+                    s.deviceId, s, RowRole.NESTED, glyph,
+                    sourceLine = if (s.connected) "via ${head.name}" else lastSeenLine(head.name, s, nowMs),
+                    note = noteFor(s, key), stale = !s.connected,
+                )
+            }
             out += Group(Kind.MAC, key, head.name, detail, glyph, false, list, self?.deviceId)
         }
 
@@ -221,7 +237,14 @@ object SourceGroups {
             }
             out += Group(
                 Kind.HOME_ASSISTANT, SRC_HA, "Home Assistant", detail, SourceGlyph.HOME, !reachable,
-                haRows.map { s -> Row(s.deviceId, s, RowRole.DEVICE, SourceGlyph.HOME, note = noteFor(s, SRC_HA), asOfMs = if (reachable) null else DisplayRules.readingMs(s)) },
+                haRows.map { s ->
+                    // Unreachable: "as of 18:10" already says it; reachable but the sensor is unavailable: last seen, like a Mac's device.
+                    val lastSeen = !s.connected && reachable
+                    Row(
+                        s.deviceId, s, RowRole.DEVICE, SourceGlyph.HOME, note = noteFor(s, SRC_HA), asOfMs = if (reachable) null else DisplayRules.readingMs(s),
+                        sourceLine = if (lastSeen) lastSeenLine("Home Assistant", s, nowMs) else null, stale = !s.connected,
+                    )
+                },
                 null,
             )
         }
