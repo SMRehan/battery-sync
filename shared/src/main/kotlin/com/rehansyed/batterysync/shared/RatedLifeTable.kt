@@ -50,6 +50,9 @@ object RatedLifeTable {
 
     private class Entry(val spec: RatedLifeSpec, vararg val aliases: String)
 
+    /** The earbuds entries as (spec, normalised aliases), for [DeviceSpecTable]: one table of every device type reads them. */
+    internal val earbudsSpecs: List<Pair<RatedLifeSpec, List<String>>> get() = entries.map { it.spec to it.aliases.toList() }
+
     // Every figure below was checked against the maker's own page on 2026-11-29. A model is left out rather than guessed.
     private val entries = listOf(
         // Google Pixel Buds Pro 2: 8 h earbuds / 30 h with case, ANC on; 12 h / 48 h, ANC off.

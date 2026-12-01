@@ -53,6 +53,8 @@ fun RatedLifeSheet(
     onDismiss: () -> Unit,
     /** The built-in spec figure for this model, shown as the default; null when the model is not in the table. */
     specHours: Double? = null,
+    /** Appended to the spec figure's line ("with noise cancelling on" for earbuds). */
+    specSuffix: String = "",
 ) {
     var hours by remember { mutableStateOf(ratedHours.field()) }
     var mah by remember { mutableStateOf(designMah.field()) }
@@ -74,7 +76,7 @@ fun RatedLifeSheet(
                 value = hours, onValueChange = { hours = it }, modifier = Modifier.fillMaxWidth(),
                 label = { Text("Rated battery life per charge") }, suffix = { Text("hours") },
                 supportingText = {
-                    Text(if (specHours != null) "From the model's spec: ${com.rehansyed.batterysync.shared.RatedLifeTable.hoursText(specHours)} h, with noise cancelling on. Change it to use your own figure."
+                    Text(if (specHours != null) "From the maker's spec: ${com.rehansyed.batterysync.shared.RatedLifeTable.hoursText(specHours)} h$specSuffix. Change it to use your own figure."
                     else "From the box or the maker's site. Use the figure for how you listen, for example with noise cancelling on.")
                 },
                 isError = hours.isNotBlank() && !hoursOk, singleLine = true,
@@ -106,7 +108,7 @@ fun RatedLifeSheet(
 /** Design capacity entry for the watch, used when the watch does not report it. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun DesignCapacitySheet(deviceName: String, designMah: Double?, onSave: (Double?) -> Unit, onDismiss: () -> Unit) {
+fun DesignCapacitySheet(deviceName: String, designMah: Double?, onSave: (Double?) -> Unit, onDismiss: () -> Unit, sourceText: String? = null) {
     var mah by remember { mutableStateOf(designMah.field()) }
     val value = mah.number()
     val ok = value != null && value in 10.0..20_000.0
@@ -124,7 +126,7 @@ fun DesignCapacitySheet(deviceName: String, designMah: Double?, onSave: (Double?
                 value = mah, onValueChange = { mah = it }, modifier = Modifier.fillMaxWidth(),
                 label = { Text("Design capacity") }, suffix = { Text("mAh") }, placeholder = { Text("e.g. 306") },
                 isError = mah.isNotBlank() && !ok, singleLine = true,
-                supportingText = { Text("From the maker's spec sheet.") },
+                supportingText = { Text(sourceText?.let { "$it. Change it to use your own figure." } ?: "From the maker's spec sheet.") },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
             )
             Row(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End)) {
