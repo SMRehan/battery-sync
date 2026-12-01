@@ -25,14 +25,17 @@ object DeviceStatusText {
     private fun updated(ageMs: Long): String =
         if (ageMs < 60_000) "updated just now" else "updated ${BudsRow.ago(ageMs)}"
 
-    /** "In case · updated 8 min ago", "Nearby · not connected · updated 8 min ago", "Not connected · 6 h ago"; null while connected. */
-    fun head(s: BatteryState, nowMs: Long): String? {
+    /**
+     * "In case · updated 8 min ago", "Nearby · not connected · updated 8 min ago", "Not connected · 6 h ago"; null while connected.
+     * [lastSeenOn] names the source that last saw a device that is not connected, with the one age: "Not connected · last seen on Mac mini 6 h ago".
+     */
+    fun head(s: BatteryState, nowMs: Long, lastSeenOn: String? = null): String? {
         val age = DisplayRules.ageMs(s, nowMs)
         return when (link(s, nowMs)) {
             Link.CONNECTED -> null
             Link.IN_CASE -> "In case · ${updated(age)}"
             Link.NEARBY -> "Nearby · not connected · ${updated(age)}"
-            Link.NOT_CONNECTED -> "Not connected · ${BudsRow.ago(age)}"
+            Link.NOT_CONNECTED -> "Not connected · " + (lastSeenOn?.let { "last seen on $it " }.orEmpty()) + BudsRow.ago(age)
         }
     }
 

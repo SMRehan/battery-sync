@@ -67,7 +67,7 @@ class MacFoldDatabaseTest {
         // Readings moved; the time both had (200) is not doubled.
         assertEquals(listOf(100L, 200L, 300L, 400L), dao.readingsSince(addr, 0).map { it.timestampMs })
         assertTrue(dao.readingsSince(old, 0).isEmpty())
-        assertEquals(mapOf(addr to "z"), dao.links().associate { it.deviceId to it.leadId })
+        assertEquals(mapOf(addr to "z", old to "z"), dao.links().associate { it.deviceId to it.leadId }) // the old id stays as an alias
         assertNull(dao.icon(old)); assertEquals("keyboard", dao.icon(addr)?.icon)
         // Once is enough: the next pass finds nothing.
         assertEquals(0, MacStore(dao).foldAddressless())

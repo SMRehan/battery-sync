@@ -56,14 +56,17 @@ object DeviceLinks {
     }
 
     /**
-     * [links] after the row [old] went away into the row [new] (two rows folded into one): [old] leaves its group, and [new] joins the group
-     * [old] was in, so a link the user made on the old row is not lost.
+     * [links] after the row [old] was folded into the row [new] (two rows that are one device): [old] leaves its group, [new] joins the group
+     * [old] was in (a link the user made is not lost), and [old] stays on as a member of [new]'s group even though its row is gone. That
+     * alias is what lets a widget whose device choice named [old] resolve to [new] ([leadOf], `DeviceChoice.followingLinks`), and links the old id
+     * to the device again should an old build send it once more.
      */
     fun replaceRow(links: Links, old: String, new: String): Links {
         val others = membersOf(old, links).filter { it != old }
         val without = unlink(links, old)
-        val anchor = others.firstOrNull() ?: return without
-        return if (leadOf(new, without) == leadOf(anchor, without)) without else link(without, new, anchor)
+        val anchor = others.firstOrNull()
+        val joined = if (anchor == null || leadOf(new, without) == leadOf(anchor, without)) without else link(without, new, anchor)
+        return link(joined, old, new)
     }
 
     /** [links] with a row's id changed from [old] to [new] (the row's id updated, e.g. a device that got a Bluetooth address): the link follows it, as member or lead. */

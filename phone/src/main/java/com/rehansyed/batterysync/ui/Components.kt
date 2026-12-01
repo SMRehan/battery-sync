@@ -142,11 +142,11 @@ fun fullPhrase(s: BatteryState, nowMs: Long): String? {
     return com.rehansyed.batterysync.shared.ChargeEta.fullText(at, nowMs, s.fullApprox, com.rehansyed.batterysync.shared.UsualTimes::clock, capital = false)
 }
 
-fun statusLine(s: BatteryState, nowMs: Long): String {
+fun statusLine(s: BatteryState, nowMs: Long, lastSeenOn: String? = null): String {
     // Home Assistant devices have no link of their own: only the age of Home Assistant's reading.
     if (com.rehansyed.batterysync.shared.HomeAssistant.isHaDevice(s.deviceId)) return com.rehansyed.batterysync.shared.DeviceStatusText.homeAssistant(s, nowMs)
     val parts = mutableListOf<String>()
-    val head = com.rehansyed.batterysync.shared.DeviceStatusText.head(s, nowMs)
+    val head = com.rehansyed.batterysync.shared.DeviceStatusText.head(s, nowMs, lastSeenOn)
     when {
         head != null -> parts += head
         // One decision for this text and the fill ([ChargeDisplay]): "Full · on charger" at 100 %, "Charging" below it.
@@ -188,11 +188,11 @@ fun withModel(s: BatteryState, line: String): String =
 @Composable
 fun DevicePill(
     state: BatteryState, nowMs: Long, onClick: () -> Unit,
-    glyph: com.rehansyed.batterysync.shared.SourceGlyph? = null, extra: List<String> = emptyList(),
+    glyph: com.rehansyed.batterysync.shared.SourceGlyph? = null, extra: List<String> = emptyList(), lastSeenOn: String? = null,
 ) {
     val family = DisplayRules.family(state, nowMs)
     val roles = LocalBatteryColors.current.roles(family)
-    val line = withModel(state, withRate(state, nowMs, listOfNotNull(statusLine(state, nowMs), macRowFacts(state)).joinToString(" · ")))
+    val line = withModel(state, withRate(state, nowMs, listOfNotNull(statusLine(state, nowMs, lastSeenOn), macRowFacts(state)).joinToString(" · ")))
         .let { base -> (listOf(base).filter { it.isNotEmpty() } + extra).joinToString(" · ") }
     FillBox(
         state.level, roles, DeviceRowShape,

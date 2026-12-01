@@ -4,7 +4,7 @@
     android:viewportWidth="24" android:viewportHeight="24" android:tint="?android:attr/colorControlNormal">
     <group android:translateX="7.48" android:translateY="2.88" android:scaleX="0.019" android:scaleY="0.019">
     <group android:translateY="960">
-        <path android:fillColor="@android:color/white" android:pathData="M360 -880L600 -880A120 120 0 0 1 720 -760L720 -200A120 120 0 0 1 600 -80L360 -80A120 120 0 0 1 240 -200L240 -760A120 120 0 0 1 360 -880ZM360 -800A40 40 0 0 0 320 -760L320 -200A40 40 0 0 0 360 -160L600 -160A40 40 0 0 0 640 -200L640 -760A40 40 0 0 0 600 -800ZM355 -370A125 125 0 0 1 605 -370A125 125 0 0 1 355 -370ZM415 -710L545 -710A35 35 0 0 1 580 -675L580 -675A35 35 0 0 1 545 -640L415 -640A35 35 0 0 1 380 -675L380 -675A35 35 0 0 1 415 -710Z"/>
+        <path android:fillColor="@android:color/white" android:pathData="M420 -900L540 -900A110 110 0 0 1 650 -790L650 -170A110 110 0 0 1 540 -60L420 -60A110 110 0 0 1 310 -170L310 -790A110 110 0 0 1 420 -900ZM420 -836A46 46 0 0 0 374 -790L374 -170A46 46 0 0 0 420 -124L540 -124A46 46 0 0 0 586 -170L586 -790A46 46 0 0 0 540 -836ZM428 -670A52 52 0 0 1 532 -670A52 52 0 0 1 428 -670ZM380 -300A100 100 0 0 1 580 -300A100 100 0 0 1 380 -300Z"/>
     </group>
     </group>
     <path android:fillColor="@android:color/white" android:pathData="M5.476,5.952 L1.276,12.672 L3.796,12.672 L3.124,18.048 L7.324,11.16 L4.804,11.16Z"/>

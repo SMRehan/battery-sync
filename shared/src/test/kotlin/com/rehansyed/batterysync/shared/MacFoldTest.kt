@@ -70,17 +70,32 @@ class MacFoldTest {
         assertTrue(MacFold.plan(listOf(stale, row("mac:m2", kind = DeviceKind.LAPTOP), row("watch", kind = DeviceKind.WATCH, via = null))).isEmpty())
     }
 
-    @Test fun aLinkOnTheOldRowMovesToTheRowItFoldedInto() {
+    @Test fun aLinkOnTheOldRowMovesToTheRowItFoldedIntoAndTheOldIdStaysAsAnAlias() {
         val links = DeviceLinks.link(emptyMap(), old, "z")             // old is a member of z
-        assertEquals(mapOf(kbAddr to "z"), DeviceLinks.replaceRow(links, old, kbAddr))
+        assertEquals(mapOf(kbAddr to "z", old to "z"), DeviceLinks.replaceRow(links, old, kbAddr))
         val asLead = DeviceLinks.link(emptyMap(), "z", old)            // old is the lead of {old, z}
         val moved = DeviceLinks.replaceRow(asLead, old, kbAddr)
-        assertEquals(listOf("z", kbAddr), DeviceLinks.membersOf(kbAddr, moved).sorted().let { if (it == listOf(kbAddr, "z")) listOf("z", kbAddr) else it })
-        assertTrue(DeviceLinks.isLinked(kbAddr, moved)); assertTrue(!DeviceLinks.isLinked(old, moved))
-        assertTrue(DeviceLinks.replaceRow(emptyMap(), old, kbAddr).isEmpty())
+        assertEquals("z", DeviceLinks.leadOf(kbAddr, moved)); assertEquals("z", DeviceLinks.leadOf(old, moved))
+        assertEquals(setOf(kbAddr, "z", old), DeviceLinks.membersOf(kbAddr, moved).toSet())
+        // Not linked before: the old id is simply an alias of the row it folded into.
+        val plain = DeviceLinks.replaceRow(emptyMap(), old, kbAddr)
+        assertEquals(mapOf(old to kbAddr), plain)
         // The new row already in the same group: nothing doubles.
         val both = DeviceLinks.link(DeviceLinks.link(emptyMap(), old, "z"), kbAddr, "z")
-        val after = DeviceLinks.replaceRow(both, old, kbAddr)
-        assertEquals(mapOf(kbAddr to "z"), after)
+        assertEquals(mapOf(kbAddr to "z", old to "z"), DeviceLinks.replaceRow(both, old, kbAddr))
+    }
+
+    @Test fun aWidgetChoiceThatNamedAFoldedOrLinkedRowResolvesToTheRowThatShows() {
+        // Folded: the choice named the old macdev id; the alias sends it to the addressed row.
+        val folded = DeviceLinks.replaceRow(emptyMap(), old, kbAddr)
+        assertEquals(DeviceChoice.Chosen(setOf(kbAddr, "x")), DeviceChoice.Chosen(setOf(old, "x")).followingLinks(folded))
+        // Linked: a choice naming a non-lead member resolves to the lead.
+        val linked = DeviceLinks.link(emptyMap(), "member", "lead")
+        assertEquals(DeviceChoice.Chosen(setOf("lead")), DeviceChoice.Chosen(setOf("member")).followingLinks(linked))
+        assertEquals(DeviceChoice.Chosen(setOf("lead")), DeviceChoice.Chosen(setOf("member", "lead")).followingLinks(linked))
+        assertEquals(DeviceChoice.Automatic, DeviceChoice.Automatic.followingLinks(linked))
+        assertEquals(DeviceChoice.Chosen(setOf("a")), DeviceChoice.Chosen(setOf("a")).followingLinks(emptyMap()))
+        // And the widget then allows the row that shows.
+        assertTrue(DeviceChoice.Chosen(setOf(old)).followingLinks(folded).allows(kbAddr))
     }
 }
