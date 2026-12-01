@@ -1,6 +1,6 @@
 """Export battery-sync's device and data-path glyphs for the Mac app and its widgets, from the phone's own drawables.
 
-    uv run --python 3.12 python design/icons/make_mac_glyphs.py
+    uv run --python 3.12 python design/icons/make_mac_glyphs.py [--drawables <dir>]
 
 Reads the VectorDrawables the phone ships (phone/src/main/res/drawable/ic_bs_*.xml, made by make_android_drawables.py from
 design/icons/material-symbols-rounded and design/icons/aosp, and the ic_src_* data-path glyphs), so the Mac draws exactly the
@@ -16,8 +16,13 @@ import re
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
+import sys
+
 ROOT = Path(__file__).resolve().parents[2]
 DRAWABLES = ROOT / "phone/src/main/res/drawable"
+if "--drawables" in sys.argv:  # another checkout's drawables (e.g. the phone branch that adds new icons before it is merged)
+    DRAWABLES = Path(sys.argv[sys.argv.index("--drawables") + 1]).resolve()
+DOC = ROOT / "docs/mac-companion.md"
 OUT = ROOT / "mac/Sources/BatterySyncWidgetData/BSGlyphData.swift"
 A = "{http://schemas.android.com/apk/res/android}"
 
@@ -30,6 +35,28 @@ GLYPHS = {
     "srcBluetooth": "ic_src_bluetooth", "srcDesktop": "ic_src_desktop", "srcHome": "ic_src_home", "srcLaptop": "ic_src_laptop",
     "srcPhone": "ic_src_phone", "srcSync": "ic_src_sync", "srcWatch": "ic_src_watch",
 }
+
+# The picked-icon keys of the wire format (docs/mac-companion.md, "Picked icon"): the phone sends one of these as `icon`. Every key
+# whose drawable exists becomes a glyph, so a new key in the doc plus its ic_bs_<key>.xml is picked up by running this script again.
+# The glyph's case name is the key, except where it is already taken by the kind glyphs above.
+KEY_ALIASES = {"earbuds": ("buds", "ic_bs_buds")}
+FALLBACK_KEYS = ["earbuds", "headphones", "speaker", "controller", "keyboard", "mouse", "trackpad", "stylus", "phone", "tablet", "watch",
+                 "laptop", "desktop", "car", "doorbell", "camera", "lock", "thermostat", "sensor", "light", "home", "bluetooth"]
+
+
+def wire_keys() -> list[str]:
+    m = re.search(r"catalog keys:\s*((?:`[a-z_]+`[,. ]*)+)", DOC.read_text()) if DOC.exists() else None
+    return re.findall(r"`([a-z_]+)`", m.group(1)) if m else FALLBACK_KEYS
+
+
+for key in wire_keys():
+    case, drawable = KEY_ALIASES.get(key, (key, f"ic_bs_{key}"))
+    if case in GLYPHS:
+        continue
+    if (DRAWABLES / f"{drawable}.xml").exists():
+        GLYPHS[case] = drawable
+    else:
+        print(f"note: no drawable {drawable}.xml for the picked icon '{key}' yet; it draws the kind's icon until the art lands", file=sys.stderr)
 
 TOKEN = re.compile(r"[A-Za-z]|[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?")
 

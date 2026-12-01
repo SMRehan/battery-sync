@@ -1,6 +1,7 @@
 import AppKit
 import os
 import BatterySyncMacCore
+import BatterySyncWidgetData
 import SwiftUI
 import UserNotifications
 
@@ -40,7 +41,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         model = AppModel()
         model.onPairing = { [weak self] state, paired in self?.pairingChanged(state, paired: paired) }
         model.onLow = { [weak self] item in
-            self?.notify(title: "\(item.name) is at \(item.level)%", body: "Charge it soon.", actions: false)
+            self?.notify(title: "\(item.name) is at \(item.level)%", body: "Charge it soon.", actions: false,
+                         glyph: BSGlyph.device(kind: item.kind ?? "OTHER", name: item.name, icon: item.icon))
         }
         model.peers.onPairingEvent = { [weak self] e in self?.peerPairing(e) }
         model.keyNotificationShown = { await Self.keyNotificationDelivered() }
@@ -249,11 +251,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     @objc private func keySnoozeFromMenu() { model.snoozeKeyWarning() }
     @objc private func openFromMenu() { showStatus() }
 
-    private func notify(title: String, body: String, actions: Bool, identifier: String? = nil) {
+    private func notify(title: String, body: String, actions: Bool, identifier: String? = nil, glyph: BSGlyph? = nil) {
         guard Bundle.main.bundleIdentifier == AppModel.bundleId else { return }
         let content = UNMutableNotificationContent()
         content.title = title
         content.body = body
+        if let attachment = glyph?.notificationAttachment() { content.attachments = [attachment] }
         content.sound = actions ? .default : nil
         if actions { content.categoryIdentifier = Self.pairCategory }
         let request = UNNotificationRequest(identifier: identifier ?? (actions ? Self.pairNotificationId : UUID().uuidString), content: content, trigger: nil)

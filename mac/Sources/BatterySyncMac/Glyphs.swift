@@ -1,5 +1,6 @@
 import BatterySyncWidgetData
 import SwiftUI
+import UserNotifications
 
 /// One of battery-sync's own glyphs (BSGlyph, the phone's art), drawn in the current foreground colour. Decorative unless a
 /// `label` is given.
@@ -92,5 +93,16 @@ struct SourceLegend: View {
                 .accessibilityElement(children: .combine)
             }
         }
+    }
+}
+
+extension BSGlyph {
+    /// The glyph as a notification's picture (the phone's icon for the device, or its kind's): a PNG badge in a temporary file, which the
+    /// system takes over.
+    func notificationAttachment() -> UNNotificationAttachment? {
+        guard let png = badgePNG() else { return nil }
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("glyph-\(UUID().uuidString).png")
+        guard (try? png.write(to: url)) != nil else { return nil }
+        return try? UNNotificationAttachment(identifier: rawValue, url: url, options: nil)
     }
 }

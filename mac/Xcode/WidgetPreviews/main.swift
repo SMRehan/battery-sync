@@ -6,10 +6,12 @@ import WidgetKit
 // control's content, without WidgetKit's host. Build and run with mac/Xcode/render-previews.sh <out-dir>.
 // Sizes are macOS's widget sizes in points with the default 16 pt content margins.
 
-let out = URL(fileURLWithPath: CommandLine.arguments.dropFirst().first ?? ".", isDirectory: true)
+let out = URL(fileURLWithPath: CommandLine.arguments.dropFirst().first { !$0.hasPrefix("--") } ?? ".", isDirectory: true)
 try? FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
 let now = Date()
-let entry = DevicesEntry(date: now, snapshot: WidgetSamples.snapshot(nowMs: Int64(now.timeIntervalSince1970 * 1000)), isSample: true)
+// `--no-picked-icons` draws the devices with their kinds' icons (the "before" of a comparison with the icons picked on the phone).
+let pickedIcons = !CommandLine.arguments.contains("--no-picked-icons")
+let entry = DevicesEntry(date: now, snapshot: WidgetSamples.snapshot(nowMs: Int64(now.timeIntervalSince1970 * 1000), pickedIcons: pickedIcons), isSample: true)
 
 struct Framed: View {
     let family: WidgetFamily
