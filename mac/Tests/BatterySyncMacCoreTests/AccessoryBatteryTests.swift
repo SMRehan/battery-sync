@@ -42,7 +42,14 @@ import Testing
         let acc = AccessoryBatteries.devices(from: [Self.keyboard, Self.mouse], nowMs: 2)
         let merged = DeviceMerger.merge([[prof], [], acc])
         #expect(merged.count == 2)
-        #expect(merged.first { $0.name == "Test Mouse" }?.level == 90)  // profiler wins the value, no duplicate
+        // One device, no duplicate: the address stays from the profiler and the value is the fresher reading's (the accessory entry,
+        // read at 2 ms, over the profiler's at 1 ms).
+        let mouse = merged.first { $0.name == "Test Mouse" }
+        #expect(mouse?.level == 100 && mouse?.addr == "AA:00:00:00:00:02" && mouse?.readingAtMs == 2)
+        // The same readings the other way round (the profiler's is newer): its value stays.
+        let newer = BtDevice(addr: "AA:00:00:00:00:02", name: "Test Mouse", kind: .other, level: 90, readingAtMs: 3, src: "profiler", minorType: "Mouse",
+                             vendorId: 0x4321, productId: 0x00A1)
+        #expect(DeviceMerger.merge([[newer], [], acc]).first { $0.name == "Test Mouse" }?.level == 90)
         #expect(merged.first { $0.name == "Test Keyboard" }?.src == "accessory")
         // Same name but a different product is another device.
         let other = BtDevice(name: "Test Mouse", level: 50, readingAtMs: 1, src: "accessory", vendorId: 0x4321, productId: 0x9999)

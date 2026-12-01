@@ -555,7 +555,9 @@ public protocol BatteryDeviceReader: Sendable {
 public struct ProfilerDeviceReader: BatteryDeviceReader {
     public init() {}
     public var name: String { "profiler" }
-    public func read() -> [BtDevice] { BluetoothProfilerReader.read() }
+    public func read() -> [BtDevice] { BluetoothProfilerReader.read(book: learnInto) }
+    /// The address book to teach (nil: none, e.g. the read-only `--dump-snapshot`).
+    public var learnInto: DeviceAddressBook? = nil
 }
 
 public struct HidDeviceReader: BatteryDeviceReader {
@@ -567,8 +569,22 @@ public struct HidDeviceReader: BatteryDeviceReader {
 public enum DeviceReaders {
     public static let standard: [BatteryDeviceReader] = [ProfilerDeviceReader(), HidDeviceReader(), AccessoryDeviceReader()]
 
-    public static func readAll(_ readers: [BatteryDeviceReader] = standard) -> [BtDevice] {
-        DeviceMerger.merge(readers.map { $0.read() })
+    /// The standard readers, with the profiler teaching `book` every address it lists (the app's own book; tests pass none).
+    public static func readers(learningInto book: DeviceAddressBook?) -> [BatteryDeviceReader] {
+        var profiler = ProfilerDeviceReader(); profiler.learnInto = book
+        return [profiler, HidDeviceReader(), AccessoryDeviceReader()]
+    }
+
+    /// Every reader's devices as one list with one entry per device: readings of the same device join (address, kind and IDs kept,
+    /// the freshest value per field), and a reading without an address gets the one remembered for that device, so a device
+    /// keeps the same identity whichever readers see it at the moment (the phone would otherwise list it twice).
+    /// `book` nil (the default, so a test or a read-only caller never touches the app's own book): nothing is remembered or filled in.
+    public static func readAll(_ readers: [BatteryDeviceReader] = standard, book: DeviceAddressBook? = nil, nowMs: Int64 = Int64(Date().timeIntervalSince1970 * 1000)) -> [BtDevice] {
+        let merged = DeviceMerger.merge(readers.map { $0.read() })
+        guard let book else { return merged }
+        book.learn(from: merged, nowMs: nowMs)
+        // Joined again after the addresses went in: an address-less reading and an addressed one of the same device are one now.
+        return DeviceMerger.merge(profiler: [], hid: book.fill(merged)).sorted { ($0.addr ?? $0.name) < ($1.addr ?? $1.name) }
     }
 }
 

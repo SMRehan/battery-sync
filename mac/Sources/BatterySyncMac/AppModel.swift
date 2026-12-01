@@ -167,7 +167,8 @@ final class AppModel: ObservableObject {
         guard !deviceRefreshRunning else { return }
         deviceRefreshRunning = true
         Task.detached(priority: .utility) { [weak self] in
-            let merged = DeviceReaders.readAll()
+            let book = DeviceAddressBook.shared
+            let merged = DeviceReaders.readAll(DeviceReaders.readers(learningInto: book), book: book)
             await self?.apply(devices: merged)
         }
     }

@@ -125,8 +125,10 @@ enum Descriptors {
         let c = try #require(HIDBatteryCandidate.evaluate(info()))
         #expect(c.name == "Test Keys 75" && c.minorType == "Keyboard" && c.info.address == "AA:BB:CC:00:11:22")
         let d = c.device(level: 63, readingAtMs: 1_000)
+        // The address (a Bluetooth HID device's serial number) and the vendor and product IDs go with the reading, so it joins the same
+        // device's other readings (profiler, the accessory list) into one.
         #expect(d == BtDevice(addr: "AA:BB:CC:00:11:22", name: "Test Keys 75", kind: .keyboard, level: 63, readingAtMs: 1_000, src: "hid",
-                              minorType: "Keyboard"))
+                              minorType: "Keyboard", vendorId: 0x05AC, productId: 0x024F))
         #expect(HIDBatteryCandidate.evaluate(info(transport: "BluetoothLowEnergy")) != nil)
         #expect(HIDBatteryCandidate.evaluate(info(transport: "Bluetooth Low Energy")) != nil)
     }

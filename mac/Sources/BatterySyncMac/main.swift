@@ -16,7 +16,9 @@ func dumpSnapshot() -> Never {
     let directory = AppState.defaultDirectory()
     let id = AppState.existingMacId(directory: directory) ?? "(generated at first app launch)"
     let identity = MacIdentity(id: id, name: MacInfo.computerName(), model: MacInfo.hardwareModel())
-    let devices = DeviceReaders.readAll()
+    // What the app would send, without writing anything: the remembered addresses are used, new ones are kept in memory only.
+    let book = DeviceAddressBook(directory: directory, readOnly: true)
+    let devices = DeviceReaders.readAll(DeviceReaders.readers(learningInto: book), book: book)
     let doc = SnapshotDocument(identity: identity, battery: MacBatteryReader.read(), devices: devices)
     do {
         print(try doc.prettyJSON())
