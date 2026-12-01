@@ -257,6 +257,8 @@ internal fun kindLabel(kind: DeviceKind): String = when (kind) {
     DeviceKind.STYLUS -> "Stylus"
     DeviceKind.OTHER -> "Bluetooth device"
     DeviceKind.LAPTOP -> "Laptop"
+    DeviceKind.KEYBOARD -> "Keyboard"
+    DeviceKind.MOUSE -> "Mouse"
 }
 
 internal fun sourceLabel(source: String?): String = when (source) {

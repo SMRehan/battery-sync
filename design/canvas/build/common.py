@@ -125,7 +125,7 @@ MS_NAME = {
     # devices
     "phone": "smartphone", "watch": "watch", "budL": "earbud_left", "budR": "earbud_right", "buds": "earbuds", "case": "earbud_case",
     "headphones": "headphones", "speaker": "speaker", "car": "directions_car", "controller": "sports_esports", "stylus": "stylus",
-    "keyboard": "keyboard", "bluetooth": "bluetooth",
+    "keyboard": "keyboard", "mouse": "mouse", "bluetooth": "bluetooth",
     # status
     "bolt": "bolt", "unlinked": "link_off", "low": "battery_alert", "heat": "device_thermostat", "clock": "schedule", "key": "key",
     "shield": "shield", "shieldCheck": "verified_user", "phoneOff": "mobile_off", "watchOff": "watch_off",
@@ -161,7 +161,7 @@ for _k, _f in AOSP.items():
 _S = 'fill="currentColor"'
 DEVICE_ICON = {"phone": "phone", "watch": "watch", "budL": "budL", "budR": "budR", "buds": "buds", "case": "case",
                "headphones": "headphones", "speaker": "speaker", "car": "car", "controller": "controller",
-               "stylus": "stylus", "keyboard": "keyboard", "generic": "bluetooth"}
+               "stylus": "stylus", "keyboard": "keyboard", "mouse": "mouse", "generic": "bluetooth"}
 DIRECTIONAL = {"back", "chevron", "history", "external"}
 
 

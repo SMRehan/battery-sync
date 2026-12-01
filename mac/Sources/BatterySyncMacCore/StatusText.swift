@@ -59,7 +59,9 @@ public enum StatusText {
     }
 
     /// The second line of a device row: parts or charge words, then where the values came from and how old they are.
-    public static func deviceLine(_ d: ShownDevice, nowMs: Int64) -> String {
+    /// - Parameter namesSource: false when a source glyph already says where the reading came from (the status window's rows,
+    ///   whose glyph carries the words for VoiceOver): the line then keeps the parts, charge words and age only.
+    public static func deviceLine(_ d: ShownDevice, nowMs: Int64, namesSource: Bool = true) -> String {
         var parts: [String] = []
         let dev = d.device
         if dev.hasParts {
@@ -74,7 +76,7 @@ public enum StatusText {
             parts.append("Charging")
         }
         if let src = d.phoneSource {
-            if src != "mac" || d.device.kind != .laptop { parts.append(sourceName(src, via: d.via)) }
+            if namesSource, src != "mac" || d.device.kind != .laptop { parts.append(sourceName(src, via: d.via)) }
             parts.append(d.connected ? age(d.readingAtMs, nowMs: nowMs) : "not connected · \(age(d.readingAtMs, nowMs: nowMs))")
         } else if !d.fromPhone.isEmpty {
             parts.append("partly \(d.via.map { "via \($0)" } ?? "via your phone") · \(age(d.readingAtMs, nowMs: nowMs))")

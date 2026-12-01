@@ -18,6 +18,7 @@ import com.rehansyed.batterysync.shared.ChargeState
 import com.rehansyed.batterysync.privileged.PrivilegedStore
 import com.rehansyed.batterysync.privileged.ShizukuSource
 import com.rehansyed.batterysync.shared.DeviceKind
+import com.rehansyed.batterysync.shared.Protocol
 import com.rehansyed.batterysync.shared.DeviceNaming
 import com.rehansyed.batterysync.shared.RequestDebounce
 import kotlinx.coroutines.CoroutineScope
@@ -207,6 +208,10 @@ class BluetoothTracker(
         val n = name.lowercase()
         if (BUDS.any { it in n }) return DeviceKind.EARBUDS
         val cls = runCatching { device.bluetoothClass }.getOrNull()
+        // Keyboards and mice by their class bits, else by name; the name alone for devices that report no usable class.
+        val typing = cls?.let { Protocol.kindFromPeripheralClass(it.deviceClass) }
+            ?: Protocol.kindFromName(n).takeIf { it == DeviceKind.KEYBOARD || it == DeviceKind.MOUSE }
+        if (typing != null) return typing
         return when (cls?.majorDeviceClass) {
             BluetoothClass.Device.Major.AUDIO_VIDEO -> when (cls.deviceClass) {
                 BluetoothClass.Device.AUDIO_VIDEO_HEADPHONES, BluetoothClass.Device.AUDIO_VIDEO_WEARABLE_HEADSET -> DeviceKind.HEADPHONES

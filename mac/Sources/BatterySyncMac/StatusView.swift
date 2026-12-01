@@ -1,5 +1,6 @@
 import AppKit
 import BatterySyncMacCore
+import BatterySyncWidgetData
 import SwiftUI
 
 /// The window that opens when the app is opened by hand: this Mac's battery, the paired phone and the history it holds for it,
@@ -32,20 +33,16 @@ struct StatusView: View {
                 } else {
                     Text("No battery found on this Mac").font(Brand.bodyMedium).foregroundStyle(Brand.onSurfaceVariant)
                 }
-                section("Phone") {
+                group(.srcPhone, "Phone") {
                     LinkSection(model: model)
                     phoneRows
                 }
-                section("Your other Macs") {
+                group(.srcLaptop, "Your other Macs") {
                     PeerBlocks(model: model, peers: model.peers)
-                    if !model.otherMacs.isEmpty {
-                        TimelineView(.periodic(from: .now, by: 30)) { ctx in
-                            let now = Int64(ctx.date.timeIntervalSince1970 * 1000)
-                            VStack(spacing: 8) { ForEach(model.otherMacs.indices, id: \.self) { i in shownRow(model.otherMacs[i], now: now) } }
-                        }
-                    }
+                    relayedMacs
                 }
                 devicesSection
+                SourceLegend()
                 section("This app") { settings }
             }
             .padding(20)
@@ -58,41 +55,103 @@ struct StatusView: View {
         }
     }
 
-    /// The phone itself and the devices only the phone knows (its Bluetooth, the watch, Home Assistant).
+    /// A group with its source glyph in the header (the phone's source groups).
+    private func group<C: View>(_ glyph: BSGlyph, _ title: String, @ViewBuilder _ content: () -> C) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            GroupHeader(glyph: glyph, title: title)
+            content()
+        }
+    }
+
+    /// The phone's devices, without those it relays from another Mac (they sit under that Mac).
+    private var phoneDevices: [ShownDevice] { model.phoneOnly.filter { $0.phoneSource != "mac" } }
+
+    /// The phone itself, then the devices only the phone knows (its Bluetooth, the watch, Home Assistant) indented under it.
     @ViewBuilder private var phoneRows: some View {
         TimelineView(.periodic(from: .now, by: 30)) { ctx in
             let now = Int64(ctx.date.timeIntervalSince1970 * 1000)
+            let rows = phoneDevices
             VStack(alignment: .leading, spacing: 8) {
                 if let p = model.phone, let level = p.level {
                     let at = PhoneMerge.clamp(p.readingAtMs, model.phoneReceivedAtMs)
                     FillRow(level: level, charging: p.state == "CHARGING", family: Brand.family(level: level, base: Brand.own), height: 84, radius: 24) {
-                        PhoneContent(phone: p, line: StatusText.phoneLine(p, readingAtMs: at, nowMs: now))
+                        PhoneContent(phone: p, line: StatusText.phoneLine(p, readingAtMs: at, nowMs: now),
+                                     source: RowSource.of(group: .phone, readerSource: nil, phoneSource: nil, kind: "PHONE", isGroupDevice: true))
                     }
                     .accessibilityElement(children: .combine)
                 }
-                ForEach(model.phoneOnly.indices, id: \.self) { i in shownRow(model.phoneOnly[i], now: now) }
+                ForEach(rows.indices, id: \.self) { i in
+                    let d = rows[i]
+                    let src = RowSource.of(group: .phone, readerSource: d.device.src, phoneSource: d.phoneSource, kind: d.device.kind.rawValue, isGroupDevice: false)
+                    if model.phone?.level != nil { NestedRow(last: i == rows.count - 1) { shownRow(d, now: now, source: src) } }
+                    else { shownRow(d, now: now, source: src) }
+                }
+            }
+        }
+    }
+
+    /// Other Macs the phone relays: each Mac's row, with the devices it reads indented under it. Devices of a Mac that sent no
+    /// battery row of its own (a desktop) sit under its name.
+    @ViewBuilder private var relayedMacs: some View {
+        let relayed = model.phoneOnly.filter { $0.phoneSource == "mac" }
+        let macNames = model.otherMacs.map { $0.via ?? $0.device.name }
+        let orphanNames = Array(Set(relayed.compactMap(\.via)).subtracting(macNames)).sorted()
+        if !model.otherMacs.isEmpty || !orphanNames.isEmpty {
+            TimelineView(.periodic(from: .now, by: 30)) { ctx in
+                let now = Int64(ctx.date.timeIntervalSince1970 * 1000)
+                VStack(alignment: .leading, spacing: 8) {
+                    ForEach(model.otherMacs.indices, id: \.self) { i in
+                        let mac = model.otherMacs[i]
+                        let name = mac.via ?? mac.device.name
+                        shownRow(mac, now: now, source: RowSource.of(group: .otherMac(name), readerSource: nil, phoneSource: "mac", kind: "LAPTOP", isGroupDevice: true))
+                        nested(relayed.filter { $0.via == name }, under: name, now: now)
+                    }
+                    ForEach(orphanNames, id: \.self) { name in
+                        HStack(spacing: 8) {
+                            GlyphView(glyph: BSGlyph.device(kind: "MAC", name: name), size: 18)
+                            Text(name).font(Brand.titleMedium)
+                            Text("No battery").font(Brand.bodyMedium).foregroundStyle(Brand.onSurfaceVariant)
+                        }
+                        nested(relayed.filter { $0.via == name }, under: name, now: now)
+                    }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private func nested(_ rows: [ShownDevice], under mac: String, now: Int64) -> some View {
+        ForEach(rows.indices, id: \.self) { i in
+            NestedRow(last: i == rows.count - 1) {
+                shownRow(rows[i], now: now, source: RowSource.of(group: .otherMac(mac), readerSource: nil, phoneSource: "mac", kind: rows[i].device.kind.rawValue, isGroupDevice: false))
             }
         }
     }
 
     @ViewBuilder private var devicesSection: some View {
-        section("Bluetooth devices on this Mac") {
+        group(RowSource.header(.thisMac), "Bluetooth devices on this Mac") {
             if model.shown.isEmpty {
                 Text(model.devicesLoaded ? "No connected device reports a battery." : "Looking for devices…")
                     .font(Brand.bodyMedium).foregroundStyle(Brand.onSurfaceVariant).padding(.vertical, 6)
             } else {
                 TimelineView(.periodic(from: .now, by: 30)) { ctx in
                     let now = Int64(ctx.date.timeIntervalSince1970 * 1000)
-                    VStack(spacing: 8) { ForEach(model.shown.indices, id: \.self) { i in shownRow(model.shown[i], now: now) } }
+                    VStack(spacing: 8) {
+                        ForEach(model.shown.indices, id: \.self) { i in
+                            let d = model.shown[i]
+                            shownRow(d, now: now, source: RowSource.of(group: .thisMac, readerSource: d.device.src, phoneSource: nil, kind: d.device.kind.rawValue, isGroupDevice: false))
+                        }
+                    }
                 }
             }
         }
     }
 
-    private func shownRow(_ d: ShownDevice, now: Int64) -> some View {
+    private func shownRow(_ d: ShownDevice, now: Int64, source: RowSource? = nil) -> some View {
         let level = d.device.level ?? d.device.caseLevel ?? 0
-        return FillRow(level: level, charging: d.state == "CHARGING", family: Brand.family(level: level, base: Brand.accessory), height: 64, radius: 20) {
-            DeviceContent(device: d.device, line: StatusText.deviceLine(d, nowMs: now))
+        let isMac = d.device.kind == .laptop
+        return FillRow(level: level, charging: d.state == "CHARGING", family: Brand.family(level: level, base: isMac ? Brand.own : Brand.accessory), height: 64, radius: 20) {
+            DeviceContent(device: d.device, line: StatusText.deviceLine(d, nowMs: now, namesSource: source == nil), source: source,
+                          homeAssistant: d.phoneSource == "ha")
         }
         .accessibilityElement(children: .combine)
     }
@@ -250,12 +309,12 @@ struct MacBatteryContent: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Image(systemName: "laptopcomputer").font(.system(size: 20))
+                GlyphView(glyph: BSGlyph.device(kind: "MAC", name: name), size: 22).alignmentGuide(.firstTextBaseline) { $0[.bottom] - 4 }
                 Text(name).font(Brand.titleMedium).lineLimit(1)
                 Spacer(minLength: 8)
                 Text("\(battery.level)%").font(Brand.numeralMedium)
             }
-            Text(status).font(Brand.bodyMedium).lineLimit(1)
+            SourceLine(source: RowSource.of(group: .thisMac, readerSource: nil, phoneSource: nil, kind: "MAC", isGroupDevice: true), text: status)
             if !facts.isEmpty { Text(facts).font(Brand.bodyMedium).lineLimit(1) }
         }
     }
@@ -265,16 +324,17 @@ struct MacBatteryContent: View {
 struct PhoneContent: View {
     let phone: PhoneInfo
     let line: String
+    var source: RowSource? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Image(systemName: "iphone").font(.system(size: 18))
+                GlyphView(glyph: .phone, size: 20).alignmentGuide(.firstTextBaseline) { $0[.bottom] - 4 }
                 Text(phone.name ?? "Your phone").font(Brand.titleMedium).lineLimit(1)
                 Spacer(minLength: 8)
                 Text("\(phone.level ?? 0)%").font(Brand.titleLarge)
             }
-            Text(line).font(Brand.bodyMedium).lineLimit(1)
+            SourceLine(source: source, text: line)
             if let f = StatusText.phoneFacts(phone) { Text(f).font(Brand.bodyMedium).lineLimit(1) }
         }
     }
@@ -284,24 +344,10 @@ struct DeviceContent: View {
     let device: BtDevice
     /// The second line; the parts (or "Connected") when not given.
     var line: String? = nil
-
-    private var icon: String {
-        switch (device.kind, device.minorType?.lowercased() ?? "") {
-        case (.earbuds, _): return "earbuds"
-        case (.headphones, _): return "headphones"
-        case (.speaker, _): return "hifispeaker"
-        case (.controller, _): return "gamecontroller"
-        case (.laptop, _): return "laptopcomputer"
-        case (.watch, _): return "applewatch"
-        case (.phone, _): return "iphone"
-        case (.car, _): return "car"
-        case (.stylus, _): return "pencil.tip"
-        case (_, "keyboard"): return "keyboard"
-        case (_, "mouse"): return "computermouse"
-        case (_, "trackpad"): return "rectangle.and.hand.point.up.left"
-        default: return "dot.radiowaves.left.and.right"
-        }
-    }
+    /// How the reading got here, drawn before the second line.
+    var source: RowSource? = nil
+    /// A Home Assistant entity: the house glyph, as on the phone.
+    var homeAssistant = false
 
     private var parts: String {
         guard device.hasParts else { return "Connected" }
@@ -314,10 +360,10 @@ struct DeviceContent: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            Image(systemName: icon).font(.system(size: 22)).frame(width: 28)
+            GlyphView(glyph: BSGlyph.device(kind: device.kind.rawValue, minorType: device.minorType, name: device.name, homeAssistant: homeAssistant), size: 24).frame(width: 28)
             VStack(alignment: .leading, spacing: 1) {
                 Text(device.name).font(Brand.titleMedium).lineLimit(1)
-                Text(line ?? parts).font(Brand.bodyMedium).lineLimit(1)
+                SourceLine(source: source, text: line ?? parts)
             }
             Spacer(minLength: 8)
             if let l = device.level { Text("\(l)%").font(Brand.titleMedium) }
@@ -388,7 +434,7 @@ struct KeyAccessNotice: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Image(systemName: "key.fill").font(.system(size: 15))
+                GlyphView(glyph: .key, size: 18)
                 Text(KeyAccessText.title).font(Brand.titleMedium).fixedSize(horizontal: false, vertical: true)
             }
             Text(KeyAccessText.body).font(Brand.bodyMedium).fixedSize(horizontal: false, vertical: true)

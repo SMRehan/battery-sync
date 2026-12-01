@@ -76,4 +76,13 @@ import Testing
         #expect(!LoginAgent.isOwnJob(environment: ["XPC_SERVICE_NAME": "application.com.rehansyed.batterysync.mac.1.2"]))
         #expect(!LoginAgent.isOwnJob(environment: [:]))
     }
+
+    @Test func statusLineReadsLikeWords() {
+        #expect(LoginAgent.describe(.idle(lastExit: 0)) == "idle (last exit 0)")
+        #expect(LoginAgent.describe(.idle(lastExit: nil)) == "idle (not run yet)")
+        #expect(LoginAgent.describe(.running(pid: 4242)) == "running (pid 4242)")
+        #expect(LoginAgent.describe(.spawnFailed(lastExit: 78)) == "cannot start (exit 78)")
+        #expect(LoginAgent.describe(.spawnFailed(lastExit: nil)) == "cannot start")
+        #expect(LoginAgent.describe(.notLoaded) == "not loaded")
+    }
 }

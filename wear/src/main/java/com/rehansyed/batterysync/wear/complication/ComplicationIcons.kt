@@ -102,6 +102,18 @@ object ComplicationIcons {
                 StateBadge.FULL -> R.drawable.ic_bs_bluetooth_full
                 StateBadge.LOW -> R.drawable.ic_bs_bluetooth_low
             }
+            DeviceKind.KEYBOARD -> when (v.badge) {
+                null, StateBadge.UNLINKED, StateBadge.CASE -> R.drawable.ic_bs_keyboard
+                StateBadge.BOLT -> R.drawable.ic_bs_keyboard_charging
+                StateBadge.FULL -> R.drawable.ic_bs_keyboard_full
+                StateBadge.LOW -> R.drawable.ic_bs_keyboard_low
+            }
+            DeviceKind.MOUSE -> when (v.badge) {
+                null, StateBadge.UNLINKED, StateBadge.CASE -> R.drawable.ic_bs_mouse
+                StateBadge.BOLT -> R.drawable.ic_bs_mouse_charging
+                StateBadge.FULL -> R.drawable.ic_bs_mouse_full
+                StateBadge.LOW -> R.drawable.ic_bs_mouse_low
+            }
             DeviceKind.LAPTOP -> when (v.badge) {
                 null, StateBadge.UNLINKED, StateBadge.CASE -> R.drawable.ic_bs_laptop
                 StateBadge.BOLT -> R.drawable.ic_bs_laptop_charging

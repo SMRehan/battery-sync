@@ -86,6 +86,6 @@ object ComplicationLook {
         DeviceKind.WATCH -> "watch"
         DeviceKind.EARBUDS -> "buds"
         DeviceKind.LAPTOP -> "laptop"
-        DeviceKind.HEADPHONES, DeviceKind.SPEAKER, DeviceKind.CAR, DeviceKind.CONTROLLER, DeviceKind.STYLUS, DeviceKind.OTHER -> "generic"
+        DeviceKind.HEADPHONES, DeviceKind.SPEAKER, DeviceKind.CAR, DeviceKind.CONTROLLER, DeviceKind.STYLUS, DeviceKind.KEYBOARD, DeviceKind.MOUSE, DeviceKind.OTHER -> "generic"
     }
 }

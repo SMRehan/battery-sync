@@ -1,12 +1,15 @@
 import Foundation
 
-/// Names match `DeviceKind` in shared/.../Protocol.kt. The Android enum has no keyboard or
-/// mouse, so those export as OTHER; `minorType` keeps the finer type for the popover.
+/// Names match `DeviceKind` in shared/.../Protocol.kt (KEYBOARD and MOUSE from v0.1.12; an older phone guesses from the name).
+/// `minorType` keeps the finer type (Keyboard, Mouse, Trackpad) for the window and the low-battery rule.
 public enum DeviceKind: String, Codable, Sendable {
     case phone = "PHONE", watch = "WATCH", earbuds = "EARBUDS", headphones = "HEADPHONES"
     case speaker = "SPEAKER", car = "CAR", controller = "CONTROLLER", stylus = "STYLUS", other = "OTHER"
     /// Another Mac, relayed by the phone (section 4c); never read on this Mac.
     case laptop = "LAPTOP"
+    /// Keyboards and mice (trackpads count as mice): the phone's own kinds from v0.1.12. An older phone does not know the names and
+    /// guesses from the device name (ending in OTHER), so sending them is safe.
+    case keyboard = "KEYBOARD", mouse = "MOUSE"
 }
 
 /// The Mac's own battery (section 1 and the `mac.battery` JSON object).

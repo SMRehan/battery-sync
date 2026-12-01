@@ -229,15 +229,22 @@ class DemoSeedTest {
         assertEquals(Source.MAC, sourceStates().getValue(DemoSeed.MAC_ID).source)
     }
 
+    @Test fun sourcesKeyboardAndMiceHaveTheirOwnKinds() {
+        val d = sourceStates()
+        assertEquals(DeviceKind.MOUSE, d.getValue(DemoSeed.MOUSE_ID).state.kind)
+        assertEquals(DeviceKind.KEYBOARD, d.getValue(DemoSeed.KEYBOARD_ID).state.kind)
+        assertEquals(DeviceKind.MOUSE, d.getValue(DemoSeed.TRACKPAD_ID).state.kind)
+    }
+
     @Test fun sourcesMacOnlyDevicesAreNestedUnderTheirMac() {
         val d = sourceStates()
-        for ((id, name, level) in listOf(Triple(DemoSeed.MOUSE_ID, "Magic Mouse", 58), Triple(DemoSeed.KEYBOARD_ID, "Keyboard", 91))) {
+        for ((id, name, level) in listOf(Triple(DemoSeed.MOUSE_ID, "Travel mouse", 58), Triple(DemoSeed.KEYBOARD_ID, "Desk keyboard", 91))) {
             val s = d.getValue(id).state
             assertEquals(name, s.name); assertEquals(level, s.level)
             assertTrue(s.fromMac)
             assertEquals(DemoSeed.MAC_SHORT_ID, s.viaMacId); assertEquals("MacBook Pro", s.viaMacName); assertNull(s.viaMacDesktop)
         }
-        for ((id, name, level) in listOf(Triple(DemoSeed.DISPLAY_SPEAKER_ID, "Studio Display speaker", 70), Triple(DemoSeed.TRACKPAD_ID, "Trackpad", 45))) {
+        for ((id, name, level) in listOf(Triple(DemoSeed.DISPLAY_SPEAKER_ID, "Studio Display speaker", 70), Triple(DemoSeed.TRACKPAD_ID, "Desk trackpad", 45))) {
             val s = d.getValue(id).state
             assertEquals(name, s.name); assertEquals(level, s.level)
             assertTrue(s.fromMac)
@@ -266,11 +273,11 @@ class DemoSeedTest {
         assertEquals(listOf("This phone", "MacBook Pro", "Mac mini", "Home Assistant"), groups.map { it.title })
         val book = groups[1]
         assertEquals(listOf(SourceGroups.RowRole.MAC, SourceGroups.RowRole.NESTED, SourceGroups.RowRole.NESTED), book.rows.map { it.role })
-        assertEquals(listOf("Magic Mouse", "Keyboard"), book.rows.drop(1).map { it.state!!.name })
+        assertEquals(listOf("Travel mouse", "Desk keyboard"), book.rows.drop(1).map { it.state!!.name })
         assertTrue(book.rows.drop(1).all { it.sourceLine == "via MacBook Pro" })
         val mini = groups[2]
         assertEquals(SourceGroups.RowRole.MAC_NO_BATTERY, mini.rows.first().role)
-        assertEquals(listOf("Studio Display speaker", "Trackpad"), mini.rows.drop(1).map { it.state!!.name })
+        assertEquals(listOf("Studio Display speaker", "Desk trackpad"), mini.rows.drop(1).map { it.state!!.name })
         val buds = groups[0].rows.first { it.id == DemoSeed.BUDS_ID }
         assertEquals("also seen by MacBook Pro and Mac mini", buds.note)
         assertEquals("synced 4 min ago", groups[3].detail)

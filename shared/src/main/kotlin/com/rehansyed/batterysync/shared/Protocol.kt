@@ -1,7 +1,13 @@
 package com.rehansyed.batterysync.shared
 
+import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.descriptors.PrimitiveKind
+import kotlinx.serialization.descriptors.PrimitiveSerialDescriptor
+import kotlinx.serialization.descriptors.SerialDescriptor
 import kotlinx.serialization.encodeToString
+import kotlinx.serialization.encoding.Decoder
+import kotlinx.serialization.encoding.Encoder
 import kotlinx.serialization.json.Json
 
 /**
@@ -119,16 +125,40 @@ object Protocol {
         encodeDefaults = true
     }
 
-    /** Serialises a [BatteryState] to the bytes stored in a DataItem. */
-    fun encode(state: BatteryState): ByteArray = json.encodeToString(state).encodeToByteArray()
+    /** Serialises a [BatteryState] to the bytes stored in a DataItem (kinds an older build lacks go out as OTHER, see [forWire]). */
+    fun encode(state: BatteryState): ByteArray = json.encodeToString(forWire(state)).encodeToByteArray()
 
     /** Parses bytes written by [encode]; returns null for corrupt or foreign data. */
     fun decodeState(bytes: ByteArray): BatteryState? =
-        runCatching { json.decodeFromString<BatteryState>(bytes.decodeToString()) }.getOrNull()
+        runCatching { fromWire(json.decodeFromString<BatteryState>(bytes.decodeToString())) }.getOrNull()
 
-    /** Serialises a list of device states for [PATH_DEVICES]. */
+    /** Serialises a list of device states for [PATH_DEVICES] (kinds an older build lacks go out as OTHER, see [forWire]). */
     fun encodeDevices(states: List<BatteryState>): ByteArray =
-        json.encodeToString(DeviceList(states)).encodeToByteArray()
+        json.encodeToString(DeviceList(states.map(::forWire))).encodeToByteArray()
+
+    /**
+     * Kinds the released watch and phone builds (up to 0.1.11) can't decode. Their DeviceKind is a plain enum, so one unknown
+     * name fails the whole payload: [decodeDevices] there returns an empty list and every device disappears. A watch updates
+     * separately from the phone, so these go over the Data Layer as OTHER. KEYBOARD and MOUSE also carry their real name in
+     * [BatteryState.kindDetail] (an unknown key, ignored by old builds), which [fromWire] restores; LAPTOP stays plain OTHER
+     * on the watch, as it was before.
+     */
+    private val NOT_IN_OLD_BUILDS = setOf(DeviceKind.LAPTOP, DeviceKind.KEYBOARD, DeviceKind.MOUSE)
+    private val SENT_AS_DETAIL = setOf(DeviceKind.KEYBOARD, DeviceKind.MOUSE)
+
+    /** The state as it goes over the Data Layer: a kind older builds lack becomes OTHER (with [BatteryState.kindDetail] for keyboard and mouse). */
+    fun forWire(state: BatteryState): BatteryState = when (state.kind) {
+        in SENT_AS_DETAIL -> state.copy(kind = DeviceKind.OTHER, kindDetail = state.kind.name)
+        in NOT_IN_OLD_BUILDS -> state.copy(kind = DeviceKind.OTHER, kindDetail = null)
+        else -> state.copy(kindDetail = null)
+    }
+
+    /** The state as read from the Data Layer: OTHER with a known [BatteryState.kindDetail] gets that kind back; the detail is dropped. */
+    fun fromWire(state: BatteryState): BatteryState {
+        val detail = state.kindDetail ?: return state
+        val kind = DeviceKind.entries.firstOrNull { it.name == detail }
+        return state.copy(kind = if (state.kind == DeviceKind.OTHER && kind != null) kind else state.kind, kindDetail = null)
+    }
 
     /** Serialises the watch's paired devices for [PATH_WATCH_DEVICES]. */
     fun encodeWatchDevices(states: List<BatteryState>): ByteArray = encodeDevices(states)
@@ -154,7 +184,24 @@ object Protocol {
             HEADPHONE_WORDS.any { it in n } -> DeviceKind.HEADPHONES
             SPEAKER_WORDS.any { it in n } -> DeviceKind.SPEAKER
             n.startsWith("car ") || n.endsWith(" car") || "carplay" in n -> DeviceKind.CAR
+            // Checked after every older rule so that no name that matched before changes kind ("Car keys" stays CAR).
+            KEYBOARD_WORDS.any { it in n } -> DeviceKind.KEYBOARD
+            MOUSE_WORDS.any { it in n } -> DeviceKind.MOUSE
             else -> DeviceKind.OTHER
+        }
+    }
+
+    /**
+     * Keyboard or mouse from a Bluetooth class of device: major class PERIPHERAL (0x0500) with the keyboard (0x40) or pointing
+     * (0x80) minor bit; both bits (a keyboard with a touchpad) count as a keyboard. Null for any other class. [deviceClass] is
+     * `BluetoothClass.getDeviceClass()` (major and minor bits).
+     */
+    fun kindFromPeripheralClass(deviceClass: Int): DeviceKind? {
+        if (deviceClass and 0x1F00 != 0x0500) return null
+        return when (deviceClass and 0xC0) {
+            0x40, 0xC0 -> DeviceKind.KEYBOARD
+            0x80 -> DeviceKind.MOUSE
+            else -> null
         }
     }
 
@@ -162,18 +209,34 @@ object Protocol {
     private val CONTROLLER_WORDS = listOf("controller", "gamepad", "joy-con", "dualsense", "dualshock", "xbox")
     private val HEADPHONE_WORDS = listOf("headphone", "headset", "wh-", "xm4", "xm5", "airpods max", "quietcomfort")
     private val SPEAKER_WORDS = listOf("speaker", "soundbar", "boombox", "jbl", "flip", "charge 5")
+    // Not a bare "keys": that is how item trackers are named ("House keys"). Logitech's keyboards are named "... Keys".
+    private val KEYBOARD_WORDS = listOf("keyboard", "keychron", "mx keys", "pop keys", "keys-to-go")
+    private val MOUSE_WORDS = listOf("mouse", "mx master", "mx anywhere", "trackpad", "trackball")
 
     /** Parses bytes written by [encodeDevices]. */
     fun decodeDevices(bytes: ByteArray): List<BatteryState> =
-        runCatching { json.decodeFromString<DeviceList>(bytes.decodeToString()).devices }.getOrDefault(emptyList())
+        runCatching { json.decodeFromString<DeviceList>(bytes.decodeToString()).devices.map(::fromWire) }.getOrDefault(emptyList())
 }
 
 @Serializable
 private data class DeviceList(val devices: List<BatteryState>)
 
-/** The kind of device a battery belongs to; drives icons and which fields are meaningful. */
-@Serializable
-enum class DeviceKind { PHONE, WATCH, EARBUDS, HEADPHONES, SPEAKER, CAR, CONTROLLER, STYLUS, OTHER, LAPTOP }
+/**
+ * The kind of device a battery belongs to; drives icons and which fields are meaningful.
+ *
+ * Decoded leniently ([DeviceKindSerializer]): a name this build doesn't know reads as OTHER instead of failing the whole
+ * payload, so stored data and payloads from a newer build stay readable. Add new kinds at the end and list them in
+ * [Protocol.forWire] so builds before this serializer get OTHER.
+ */
+@Serializable(with = DeviceKindSerializer::class)
+enum class DeviceKind { PHONE, WATCH, EARBUDS, HEADPHONES, SPEAKER, CAR, CONTROLLER, STYLUS, OTHER, LAPTOP, KEYBOARD, MOUSE }
+
+/** [DeviceKind] as its name; an unknown name decodes as [DeviceKind.OTHER]. */
+object DeviceKindSerializer : KSerializer<DeviceKind> {
+    override val descriptor: SerialDescriptor = PrimitiveSerialDescriptor("com.rehansyed.batterysync.shared.DeviceKind", PrimitiveKind.STRING)
+    override fun serialize(encoder: Encoder, value: DeviceKind) = encoder.encodeString(value.name)
+    override fun deserialize(decoder: Decoder): DeviceKind = decoder.decodeString().let { n -> DeviceKind.entries.firstOrNull { it.name == n } } ?: DeviceKind.OTHER
+}
 
 /** Charging state as the user should see it. */
 @Serializable
@@ -323,6 +386,11 @@ data class BatteryState(
      * Null for everything else; older builds ignore the key.
      */
     val haCheckedAtMs: Long? = null,
+    /**
+     * Data Layer only: the real kind name when [kind] went out as OTHER for older builds ([Protocol.forWire]); [Protocol.fromWire]
+     * puts it back into [kind] and clears it. Null everywhere else, including stored rows.
+     */
+    val kindDetail: String? = null,
 ) {
     val isCharging: Boolean get() = chargeState == ChargeState.CHARGING || chargeState == ChargeState.FULL
 }

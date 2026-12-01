@@ -74,6 +74,7 @@ object WatchDeviceReporter {
 
     private fun kindOf(cls: BluetoothClass?, name: String): DeviceKind {
         Protocol.kindFromName(name).takeIf { it != DeviceKind.OTHER }?.let { return it }
+        cls?.let { Protocol.kindFromPeripheralClass(it.deviceClass) }?.let { return it }
         return when (cls?.majorDeviceClass) {
             BluetoothClass.Device.Major.AUDIO_VIDEO -> when (cls.deviceClass) {
                 BluetoothClass.Device.AUDIO_VIDEO_LOUDSPEAKER, BluetoothClass.Device.AUDIO_VIDEO_PORTABLE_AUDIO -> DeviceKind.SPEAKER

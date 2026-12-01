@@ -43,6 +43,14 @@ internal object ComplicationGlyphs {
         "STYLUS_crit" to R.drawable.ic_cs_stylus_crit,
         "STYLUS_chg_b" to R.drawable.ic_cs_stylus_chg_b,
         "STYLUS_full_b" to R.drawable.ic_cs_stylus_full_b,
+        "KEYBOARD_low" to R.drawable.ic_cs_keyboard_low,
+        "KEYBOARD_crit" to R.drawable.ic_cs_keyboard_crit,
+        "KEYBOARD_chg_b" to R.drawable.ic_cs_keyboard_chg_b,
+        "KEYBOARD_full_b" to R.drawable.ic_cs_keyboard_full_b,
+        "MOUSE_low" to R.drawable.ic_cs_mouse_low,
+        "MOUSE_crit" to R.drawable.ic_cs_mouse_crit,
+        "MOUSE_chg_b" to R.drawable.ic_cs_mouse_chg_b,
+        "MOUSE_full_b" to R.drawable.ic_cs_mouse_full_b,
         "OTHER_low" to R.drawable.ic_cs_bluetooth_low,
         "OTHER_crit" to R.drawable.ic_cs_bluetooth_crit,
         "OTHER_chg_b" to R.drawable.ic_cs_bluetooth_chg_b,
@@ -74,6 +82,8 @@ internal object ComplicationGlyphs {
         "CAR" to R.drawable.ic_bs_car,
         "CONTROLLER" to R.drawable.ic_bs_controller,
         "STYLUS" to R.drawable.ic_bs_stylus,
+        "KEYBOARD" to R.drawable.ic_bs_keyboard,
+        "MOUSE" to R.drawable.ic_bs_mouse,
         "OTHER" to R.drawable.ic_bs_bluetooth,
     )
 }

@@ -175,7 +175,12 @@ public struct WidgetItem: Codable, Equatable, Sendable, Identifiable {
         return source.label
     }
 
-    /// The device glyph (SF Symbol).
+    /// The device glyph, as the phone draws it (BSGlyph).
+    public var bsGlyph: BSGlyph {
+        BSGlyph.device(kind: kind, name: name, homeAssistant: source == .homeAssistant)
+    }
+
+    /// The device glyph as an SF Symbol: only for the Control Center control, which can show SF Symbols only.
     public var glyph: String {
         switch kind {
         case "MAC", "LAPTOP": return WidgetSource.isDesktopMac(name) ? "desktopcomputer" : "laptopcomputer"
