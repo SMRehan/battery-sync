@@ -63,23 +63,6 @@ internal object ComplicationGlyphs {
         "generic_full_a" to R.drawable.ic_cs_generic_full_a,
     )
 
-    /** `<DeviceKind name>` to the critical glyph without its disc; the full-colour image draws [critBadge] over it in red. */
-    val critBody: Map<String, Int> = mapOf(
-        "PHONE" to R.drawable.ic_cs_phone_crit_body,
-        "WATCH" to R.drawable.ic_cs_watch_crit_body,
-        "EARBUDS" to R.drawable.ic_cs_buds_crit_body,
-        "LAPTOP" to R.drawable.ic_cs_laptop_crit_body,
-        "HEADPHONES" to R.drawable.ic_cs_headphones_crit_body,
-        "SPEAKER" to R.drawable.ic_cs_speaker_crit_body,
-        "CAR" to R.drawable.ic_cs_car_crit_body,
-        "CONTROLLER" to R.drawable.ic_cs_controller_crit_body,
-        "STYLUS" to R.drawable.ic_cs_stylus_crit_body,
-        "OTHER" to R.drawable.ic_cs_bluetooth_crit_body,
-    )
-
-    /** The critical "!" disc alone (same place as in every `ic_cs_<kind>_crit`). */
-    val critBadge: Int = R.drawable.ic_cs_crit_badge
-
     /** `<DeviceKind name>` to the plain outline icon. */
     val plain: Map<String, Int> = mapOf(
         "PHONE" to R.drawable.ic_bs_phone,

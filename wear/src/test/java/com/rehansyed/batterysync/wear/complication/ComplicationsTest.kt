@@ -103,6 +103,12 @@ class ComplicationsTest {
     private fun tintOf(i: Icon): Int? =
         (Icon::class.java.getDeclaredMethod("getTintList").invoke(i) as android.content.res.ColorStateList?)?.defaultColor
 
+    private fun tintFor(look: State?): Int? = when (look) {
+        State.CHARGING -> WearColors.charging
+        State.CRITICAL -> WearColors.critical
+        else -> null
+    }
+
     private fun expectedWord(look: State) = mapOf(State.CHARGING to "CHG", State.FULL to "FULL", State.LOW to "LOW", State.CRITICAL to "LOW!")[look]
 
     private val types = listOf(
@@ -124,9 +130,8 @@ class ComplicationsTest {
         // Kinds without their own silhouette use the generic one in style A and their own outline in style B.
         assertEquals(R.drawable.ic_cs_generic_chg_a, ComplicationIcons.glyph(DeviceKind.CONTROLLER, State.CHARGING, GlyphStyle.INSIDE))
         assertEquals(R.drawable.ic_cs_controller_chg_b, ComplicationIcons.glyph(DeviceKind.CONTROLLER, State.CHARGING, GlyphStyle.LEFT))
-        // Every kind x state x style resolves (no missing table entry), and every kind has its split critical body.
+        // Every kind x state x style resolves (no missing table entry).
         for (k in DeviceKind.entries) for (s in State.entries) for (g in GlyphStyle.entries) assertTrue(ComplicationIcons.glyph(k, s, g) != 0)
-        for (k in DeviceKind.entries) assertTrue(ComplicationGlyphs.critBody.getValue(k.name) != 0)
     }
 
     @Test fun colourOnlyForChargingAndCritical() {
@@ -144,7 +149,7 @@ class ComplicationsTest {
 
     /**
      * Every complication x state x type x style: colour of ours (full-colour image, monochrome tint, arc colour) only when charging
-     * or critical; charging keeps the green glyph and tint, critical leaves the monochrome untinted (the red is in the badge and arc).
+     * (all green) or critical (all red, as v0.1.9 drew it).
      */
     @Test fun everyStateTypeStyleAndComplication() {
         for ((source, kind) in sources) for (look in State.entries + listOf<State?>(null)) for (style in GlyphStyle.entries) for (type in types) {
@@ -155,10 +160,10 @@ class ComplicationsTest {
             if (look != null) assertEquals(tag, ComplicationIcons.glyph(kind, look, style), res)
             val coloured = look == State.CHARGING || look == State.CRITICAL
 
-            // Monochrome image: the state glyph; tinted only while charging.
+            // Monochrome image: the state glyph; tinted only while charging (green) or critical (red).
             monoOf(d)?.let { mono ->
                 assertEquals(tag, res, mono.resId)
-                assertEquals(tag, if (look == State.CHARGING) WearColors.charging else null, tintOf(mono))
+                assertEquals(tag, tintFor(look), tintOf(mono))
             }
             // Full-colour image: only for the coloured looks (SMALL_IMAGE must always carry one: then it is the neutral white one).
             val small = smallOf(d)
@@ -222,9 +227,9 @@ class ComplicationsTest {
             assertEquals(tag, "﻿${device(pl).level}%", d.text.getTextAt(c.resources, java.time.Instant.EPOCH).toString())
             assertEquals(tag, ComplicationIcons.glyph(DeviceKind.PHONE, pl, style), d.monochromaticImage!!.image.resId)
             assertEquals(tag, ComplicationIcons.glyph(DeviceKind.WATCH, wl, style), d.monochromaticImage!!.ambientImage!!.resId)
-            // Each icon tinted only while its device charges.
-            assertEquals(tag, if (pl == State.CHARGING) WearColors.charging else null, tintOf(d.monochromaticImage!!.image))
-            assertEquals(tag, if (wl == State.CHARGING) WearColors.charging else null, tintOf(d.monochromaticImage!!.ambientImage!!))
+            // Each icon tinted only while its device charges (green) or is critical (red).
+            assertEquals(tag, tintFor(pl), tintOf(d.monochromaticImage!!.image))
+            assertEquals(tag, tintFor(wl), tintOf(d.monochromaticImage!!.ambientImage!!))
             // A full-colour image only while either device is charging or critical; it then carries the watch in its ambient slot.
             val coloured = setOf(State.CHARGING, State.CRITICAL)
             if (pl in coloured || wl in coloured) {
@@ -300,50 +305,30 @@ class ComplicationsTest {
 
     private fun pixels(b: Bitmap): IntArray = IntArray(b.width * b.height).also { b.getPixels(it, 0, b.width, 0, 0, b.width, b.height) }
 
-    /** Pixel at viewport point (x, y) of the 24-unit icon grid. */
-    private fun at(b: Bitmap, x: Double, y: Double): Int = b.getPixel((x * b.width / 24).toInt(), (y * b.height / 24).toInt())
-
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
-    @Test fun criticalBitmapHasOnlyTheBadgeRed() {
-        for (kind in DeviceKind.entries) {
-            val res = ComplicationIcons.glyph(kind, State.CRITICAL, GlyphStyle.INSIDE)
-            val b = lookBitmap(c, kind, State.CRITICAL, res)
-            val px = pixels(b)
-            assertTrue("$kind red badge", px.count(::isRed) > 500)
-            assertTrue("$kind white device", px.count(::isWhite) > 100)
-            assertFalse("$kind no green", px.any(::isGreen))
-            // Disc (centre 16.4, 16.4, radius 7.4) is red away from the "!"; the "!" bar is cut out; the top-left (device) is not red.
-            assertTrue(kind.name, isRed(at(b, 11.0, 16.4)))
-            assertTrue(kind.name, isRed(at(b, 20.5, 16.4)))
-            assertEquals(kind.name, 0, Color.alpha(at(b, 16.4, 15.0)))
-            for (i in 0 until 128) for (j in 0 until 40) assertFalse("$kind red at $i,$j", isRed(b.getPixel(j, i)))
-        }
-    }
-
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
-    @Test fun neutralBitmapsAreWhiteAndChargingIsGreen() {
+    @Test fun bitmapsAreGreenChargingRedCriticalElseWhite() {
         for (kind in DeviceKind.entries) for (style in GlyphStyle.entries) for (look in State.entries) {
-            val b = lookBitmap(c, kind, look, ComplicationIcons.glyph(kind, look, style))
+            val b = lookBitmap(c, look, ComplicationIcons.glyph(kind, look, style))
             val opaque = pixels(b).filter { Color.alpha(it) > 200 }
             val tag = "$kind $look $style"
             assertTrue(tag, opaque.size > 100)
             when (look) {
                 State.CHARGING -> assertTrue(tag, opaque.all(::isGreen))
-                State.CRITICAL -> Unit // criticalBitmapHasOnlyTheBadgeRed
+                State.CRITICAL -> assertTrue(tag, opaque.all(::isRed)) // device and "!" badge alike
                 else -> assertTrue(tag, opaque.all(::isWhite))
             }
         }
     }
 
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
-    @Test fun criticalSmallImageIsTheTwoToneBitmap() {
+    @Test fun criticalSmallImageIsAllRed() {
         val d = build(ComplicationType.SHORT_TEXT, device(State.CRITICAL), GlyphStyle.INSIDE) as ShortTextComplicationData
         val drawable = d.smallImage!!.image.loadDrawable(c)!!
         val b = Bitmap.createBitmap(ColourIcons.SIZE, ColourIcons.SIZE, Bitmap.Config.ARGB_8888)
         drawable.setBounds(0, 0, b.width, b.height)
         drawable.draw(android.graphics.Canvas(b))
-        val px = pixels(b)
-        assertTrue(px.any(::isRed))
-        assertTrue(px.any(::isWhite))
+        val opaque = pixels(b).filter { Color.alpha(it) > 200 }
+        assertTrue(opaque.size > 100)
+        assertTrue(opaque.all(::isRed))
     }
 }

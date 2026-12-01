@@ -41,7 +41,7 @@ internal object WearColors {
     val low = Color.parseColor("#FFB4AB")
     val stale = Color.parseColor("#909284")
 
-    /** The only complication colours of ours: charging green and the critical "!" red. Every other look uses the face's colours. */
+    /** The only complication colours of ours: charging green and critical red. Every other look uses the face's colours. */
     val charging = Color.parseColor("#6FDD8B")
     val critical = Color.parseColor("#FF5449")
 }
@@ -67,7 +67,7 @@ internal fun lookColor(look: ComplicationLook.State): Int? = when {
     else -> WearColors.critical
 }
 
-/** Our colour for a device's complication (its arc, and the badge or glyph of its full-colour image), or null for the face's colours. */
+/** Our colour for a device's complication (its icons and arc), or null for the face's colours. */
 internal fun stateColor(s: BatteryState, now: Long): Int? = lookColor(lookOf(s, now))
 
 /** The device's state icon: its glyph for the look in the chosen [style], or the not-connected glyphs (DESIGN.md "State lives in the icon"). */
@@ -101,12 +101,11 @@ internal fun tileIconRes(s: BatteryState, now: Long): Int {
 }
 
 /**
- * The monochrome icon for a look. Only charging carries a tint (green, the approved look); every other look, critical included,
- * is left untinted so the face draws it in its own colour (a monochrome image is one colour, and only the "!" may be red, so the
- * critical red lives in the full-colour image and the arc).
+ * The monochrome icon for a look: tinted green while charging and red when critical; every other look is left untinted so the
+ * face draws it in its own colour.
  */
 private fun monoIcon(c: Context, res: Int, look: ComplicationLook.State): Icon =
-    Icon.createWithResource(c, res).apply { if (look == ComplicationLook.State.CHARGING) setTint(WearColors.charging) }
+    Icon.createWithResource(c, res).apply { lookColor(look)?.let { setTint(it) } }
 
 /** Monochrome image. [ambient] is the face's ambient image (the combined complication puts the watch icon there). */
 private fun mono(c: Context, res: Int, look: ComplicationLook.State, ambient: Icon? = null): MonochromaticImage =
@@ -114,22 +113,15 @@ private fun mono(c: Context, res: Int, look: ComplicationLook.State, ambient: Ic
         .apply { ambient?.let { setAmbientImage(it) } }
         .build()
 
-/**
- * The full-colour bitmap of a look: the glyph green while charging, the device white with only the "!" disc red when critical,
- * and plain white (neutral) for every other look.
- */
-internal fun lookBitmap(c: Context, kind: DeviceKind, look: ComplicationLook.State, res: Int): Bitmap = when (look) {
-    ComplicationLook.State.CHARGING -> ColourIcons.bitmap(c, res, WearColors.charging)
-    ComplicationLook.State.CRITICAL -> ColourIcons.critical(c, kind, WearColors.critical)
-    else -> ColourIcons.bitmap(c, res, Color.WHITE)
-}
+/** The full-colour bitmap of a look: the whole glyph green while charging, red when critical, and plain white (neutral) otherwise. */
+internal fun lookBitmap(c: Context, look: ComplicationLook.State, res: Int): Bitmap = ColourIcons.bitmap(c, res, lookColor(look) ?: Color.WHITE)
 
 /**
  * Full-colour image for faces that draw a SmallImage (type ICON: drawn as is, never tinted), from [lookBitmap]. [ambient] is the
  * face's ambient image: the same glyph in white by default (ambient screens stay mono).
  */
-private fun colour(c: Context, kind: DeviceKind, look: ComplicationLook.State, res: Int, ambient: Icon? = null): SmallImage =
-    SmallImage.Builder(Icon.createWithBitmap(lookBitmap(c, kind, look, res)), SmallImageType.ICON)
+private fun colour(c: Context, look: ComplicationLook.State, res: Int, ambient: Icon? = null): SmallImage =
+    SmallImage.Builder(Icon.createWithBitmap(lookBitmap(c, look, res)), SmallImageType.ICON)
         .setAmbientImage(ambient ?: Icon.createWithResource(c, res).setTint(Color.WHITE))
         .build()
 
@@ -154,7 +146,7 @@ internal fun buildDeviceData(
     val levelText = text("${s.level}%")
     val res = stateIconRes(s, now, style)
     val color = lookColor(look)
-    val small = if (color != null) colour(c, s.kind, look, res) else null
+    val small = if (color != null) colour(c, look, res) else null
     val tap = ComplicationTap.openApp(c, source, type)
     return when (type) {
         ComplicationType.RANGED_VALUE -> RangedValueComplicationData.Builder(s.level.toFloat(), 0f, 100f, desc)
@@ -176,7 +168,7 @@ internal fun buildDeviceData(
             desc,
         ).setTitle(text(s.name)).setMonochromaticImage(mono(c, res, look)).setSmallImage(small).setTapAction(tap).build()
         ComplicationType.MONOCHROMATIC_IMAGE -> MonochromaticImageComplicationData.Builder(mono(c, res, look), desc).setTapAction(tap).build()
-        ComplicationType.SMALL_IMAGE -> SmallImageComplicationData.Builder(small ?: colour(c, s.kind, look, res), desc).setTapAction(tap).build()
+        ComplicationType.SMALL_IMAGE -> SmallImageComplicationData.Builder(small ?: colour(c, look, res), desc).setTapAction(tap).build()
         else -> null
     }
 }
@@ -242,7 +234,7 @@ internal fun buildCombined(c: Context, phone: BatteryState, watch: BatteryState?
     val desc = "Phone ${phone.level}%${ComplicationLook.spoken(phoneLook)}" +
         (watch?.let { ", watch ${it.level}%${ComplicationLook.spoken(watchLook)}" } ?: "")
     val small = if (ComplicationLook.ownsColour(phoneLook) || ComplicationLook.ownsColour(watchLook)) {
-        colour(c, phone.kind, phoneLook, phoneRes, Icon.createWithBitmap(lookBitmap(c, DeviceKind.WATCH, watchLook, watchRes)))
+        colour(c, phoneLook, phoneRes, Icon.createWithBitmap(lookBitmap(c, watchLook, watchRes)))
     } else {
         null
     }
