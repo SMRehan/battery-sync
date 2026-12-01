@@ -50,6 +50,20 @@ object RatedLifeTable {
 
     private class Entry(val spec: RatedLifeSpec, vararg val aliases: String)
 
+    /** One earbuds model as [DeviceSpecTable] reads it: its spec, the name aliases and literal name texts that find it, and its battery per earbud in mAh when the maker publishes it. */
+    internal class EarbudsEntry(val spec: RatedLifeSpec, val aliases: List<String>, val literals: List<String>, val designMah: Double?)
+
+    // Models whose name has a character [normalize] drops, so the alias would also match their neighbours: found by the literal text instead.
+    // Samsung Galaxy Buds+ (SM-R175), Bluetooth name "Galaxy Buds+ (xxxx)": an alias "galaxybuds" would also match Buds Live and Buds FE.
+    // Earbuds 11 h, 22 h in all with the case, no ANC (one figure); 85 mAh per earbud, 270 mAh case.
+    // https://www.samsung.com/us/mobile/audio/galaxy-buds-plus/specs/ and https://www.samsungmobilepress.com/media-assets/galaxy_budsplus/?tab=specs
+    private val literalEntries = listOf(
+        EarbudsEntry(RatedLifeSpec("Galaxy Buds+", 11.0, 22.0), emptyList(), listOf("galaxy buds+"), 85.0),
+    )
+
+    /** Every earbuds entry, for [DeviceSpecTable]: one table of every device type reads them. */
+    internal val earbudsSpecs: List<EarbudsEntry> get() = entries.map { EarbudsEntry(it.spec, it.aliases.toList(), emptyList(), null) } + literalEntries
+
     // Every figure below was checked against the maker's own page on 2026-11-29. A model is left out rather than guessed.
     private val entries = listOf(
         // Google Pixel Buds Pro 2: 8 h earbuds / 30 h with case, ANC on; 12 h / 48 h, ANC off.
@@ -79,6 +93,8 @@ object RatedLifeTable {
     /** The spec for the Bluetooth [name] of an earbuds model (case, spacing and an owner prefix do not matter), or null. */
     fun lookup(name: String?): RatedLifeSpec? {
         val key = name?.let(::normalize)?.takeIf { it.isNotEmpty() } ?: return null
+        val low = name.lowercase()
+        literalEntries.firstOrNull { e -> e.literals.any { it in low } }?.let { return it.spec }
         var best: RatedLifeSpec? = null
         var bestLen = 0
         for (e in entries) for (a in e.aliases) {

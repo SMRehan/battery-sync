@@ -122,6 +122,8 @@ class BatteryReader(private val context: Context) {
         val profile = cls.getConstructor(Context::class.java).newInstance(context)
         (cls.getMethod("getBatteryCapacity").invoke(profile) as Double).takeIf { it > 500 }
     }.getOrNull()
+        // Android would not say: the maker's spec for this model, when the built-in table has it.
+        ?: com.rehansyed.batterysync.shared.DeviceSpecTable.DEFAULT.lookup(com.rehansyed.batterysync.shared.SpecQuery(model = android.os.Build.MODEL))?.spec?.designCapacityMah
 
     /** Learns units and sign once from the first readings taken while discharging. */
     private fun learnCalibration(raw: Long, state: ChargeState) {

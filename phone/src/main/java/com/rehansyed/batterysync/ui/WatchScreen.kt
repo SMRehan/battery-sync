@@ -46,7 +46,11 @@ fun WatchScreen(vm: AppViewModel, deviceId: String, onBack: () -> Unit, nav: Dev
     val cycles = remember(points) { AccessoryHealth().cycles(points) }
     val monthAgo = now - 30 * 24 * 3_600_000L
     val perCharge = cycles.filter { it.endedAtMs >= monthAgo }.map { it.hoursPerFullCharge }.takeIf { it.isNotEmpty() }?.average()
-    val design = entity?.designCapacityMah
+    // The user's design capacity wins; else the maker's spec for the watch's model.
+    val designFigure = remember(s.name, s.model, entity?.designCapacityMah) {
+        com.rehansyed.batterysync.shared.DeviceSpecTable.DEFAULT.resolve(com.rehansyed.batterysync.shared.SpecQuery.of(s), userMah = entity?.designCapacityMah).mah
+    }
+    val design = designFigure.value
     val capacity = s.capacityMah
     // The watch reports healthPct itself only if it ever learns its design capacity; otherwise the phone divides.
     val health = s.healthPct?.toDouble() ?: if (capacity != null && design != null && design > 0) capacity / design * 100 else null
@@ -124,8 +128,14 @@ fun WatchScreen(vm: AppViewModel, deviceId: String, onBack: () -> Unit, nav: Dev
         item { DeviceSettingsGroup(deviceId, entity, s.kind, week.lastOrNull()?.source, showTypeAndSource = false, onHidden = onBack) }
     }
     if (sheet) DesignCapacitySheet(
+        sourceText = designFigure.sourceText,
         deviceName = s.name, designMah = design,
-        onSave = { mah -> scope.launch { DeviceSettings.get(context).setDesignCapacityMah(deviceId, mah) }; sheet = false },
+        onSave = { mah ->
+            // The spec's own figure keeps following the spec instead of being stored as the user's value.
+            val specMah = com.rehansyed.batterysync.shared.DeviceSpecTable.DEFAULT.lookup(com.rehansyed.batterysync.shared.SpecQuery.of(s))?.spec?.designCapacityMah
+            scope.launch { DeviceSettings.get(context).setDesignCapacityMah(deviceId, mah.takeIf { it != specMah }) }
+            sheet = false
+        },
         onDismiss = { sheet = false },
     )
 }

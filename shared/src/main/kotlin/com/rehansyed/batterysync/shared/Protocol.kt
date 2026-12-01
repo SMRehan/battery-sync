@@ -391,6 +391,12 @@ data class BatteryState(
      * puts it back into [kind] and clears it. Null everywhere else, including stored rows.
      */
     val kindDetail: String? = null,
+    /**
+     * The icon the user picked for this device ([DeviceIcon.key]); null = the icon of [kind]. Set on the phone's device view
+     * ([DeviceLinks.apply]) and carried to the watch and the Mac, so a doorbell icon is the same everywhere. Older builds ignore the key;
+     * a build that does not know the key's icon draws the kind's ([DeviceIcon.resolve]).
+     */
+    val icon: String? = null,
 ) {
     val isCharging: Boolean get() = chargeState == ChargeState.CHARGING || chargeState == ChargeState.FULL
 }

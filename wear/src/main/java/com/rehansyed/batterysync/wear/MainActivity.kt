@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -206,6 +207,11 @@ private fun Row(s: BatteryState, now: Long) {
     ) {
         Column {
             androidx.compose.foundation.layout.Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                // The device's icon, the one the user picked on the phone else its type's, with its state badge (like the tiles and complications).
+                androidx.wear.compose.material3.Icon(
+                    androidx.compose.ui.res.painterResource(com.rehansyed.batterysync.wear.complication.tileIconRes(s, now)), contentDescription = null,
+                    modifier = Modifier.padding(end = 6.dp).size(18.dp), tint = Color.White,
+                )
                 Text(s.name, style = MaterialTheme.typography.titleSmall, maxLines = 1,
                     overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                 Text("${s.level}%", style = MaterialTheme.typography.titleSmall, maxLines = 1, modifier = Modifier.padding(start = 6.dp))

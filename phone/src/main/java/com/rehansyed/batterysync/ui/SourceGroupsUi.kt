@@ -126,7 +126,7 @@ fun SourceGroupRow(row: SourceGroups.Row, now: Long, lastNested: Boolean, onOpen
         if (state == null) MacNoBatteryRow(row)
         else {
             val extra = listOfNotNull(row.sourceLine, row.note, row.asOfText)
-            DeviceListRow(state, now, { onOpen(state) }, row.glyph, extra)
+            DeviceListRow(state, now, { onOpen(state) }, row.glyph, extra, row.lastSeenOn)
         }
     }
 }

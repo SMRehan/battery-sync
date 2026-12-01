@@ -56,6 +56,13 @@ object SourceGroups {
         val emptyText: String? = null,
         /** Home Assistant unreachable: the time of the reading the row shows ("as of 18:10"). */
         val asOfMs: Long? = null,
+        /**
+         * The device is not connected: the row is drawn in the stale family with its last level, and it has no "via MacBook Pro" line
+         * (so it never reads as connected under its source): the status line itself reads "Not connected · last seen on MacBook Pro 1 d ago".
+         */
+        val stale: Boolean = false,
+        /** The source that last saw a device that is not connected ("MacBook Pro"); the status line names it ([DeviceStatusText.head]). Null for a live row and for Home Assistant, whose own line says it. */
+        val lastSeenOn: String? = null,
     ) {
         val nested: Boolean get() = role == RowRole.NESTED
         val asOfText: String? get() = asOfMs?.let { "as of ${UsualTimes.clock(it)}" }
@@ -205,7 +212,14 @@ object SourceGroups {
                     emptyText = "No battery · reports $reported ${if (reported == 1) "device" else "devices"}",
                 )
             }
-            nested.forEach { s -> list += Row(s.deviceId, s, RowRole.NESTED, glyph, sourceLine = "via ${head.name}", note = noteFor(s, key)) }
+            // A device that is not connected stays under the Mac that last saw it, but says so in its status line: stale, "last seen on <Mac> <age>".
+            nested.forEach { s ->
+                list += Row(
+                    s.deviceId, s, RowRole.NESTED, glyph,
+                    sourceLine = if (s.connected) "via ${head.name}" else null,
+                    note = noteFor(s, key), stale = !s.connected, lastSeenOn = head.name.takeIf { !s.connected },
+                )
+            }
             out += Group(Kind.MAC, key, head.name, detail, glyph, false, list, self?.deviceId)
         }
 
@@ -221,7 +235,13 @@ object SourceGroups {
             }
             out += Group(
                 Kind.HOME_ASSISTANT, SRC_HA, "Home Assistant", detail, SourceGlyph.HOME, !reachable,
-                haRows.map { s -> Row(s.deviceId, s, RowRole.DEVICE, SourceGlyph.HOME, note = noteFor(s, SRC_HA), asOfMs = if (reachable) null else DisplayRules.readingMs(s)) },
+                haRows.map { s ->
+                    // Unreachable: "as of 18:10" says it; a sensor Home Assistant marks unavailable says so in its own status line.
+                    Row(
+                        s.deviceId, s, RowRole.DEVICE, SourceGlyph.HOME, note = noteFor(s, SRC_HA), asOfMs = if (reachable) null else DisplayRules.readingMs(s),
+                        stale = !s.connected,
+                    )
+                },
                 null,
             )
         }

@@ -16,6 +16,9 @@ import com.rehansyed.batterysync.wear.WearState
  *     adb shell am broadcast -a com.rehansyed.batterysync.debug.SEED -n com.rehansyed.batterysync/com.rehansyed.batterysync.wear.complication.SeedReceiver \
  *         --ei level 6 --es charge charging|full|discharging --es style a|b --ez connected true --ez stale false
  *
+ * `--es devices icons` also seeds the phone's device list with picked icons (a doorbell, a mouse, a low controller), as the phone sends it:
+ * the watch app's list, the Batteries tile and the ring then draw them. `--es devices none` clears it.
+ *
  * The watch's own state comes from the system battery (on an emulator: `adb shell dumpsys battery set level 6`).
  */
 class SeedReceiver : BroadcastReceiver() {
@@ -33,6 +36,24 @@ class SeedReceiver : BroadcastReceiver() {
             connected = i.getBooleanExtra("connected", true), timestampMs = if (stale) now - 3 * 3_600_000L else now,
         )
         WearState.savePhone(c, Protocol.encode(phone))
+        when (i.getStringExtra("devices")) {
+            "icons" -> {
+                fun dev(id: String, name: String, kind: DeviceKind, level: Int, icon: String?, charge: ChargeState = ChargeState.DISCHARGING) = BatteryState(
+                    deviceId = id, name = name, kind = kind, level = level, chargeState = charge, connected = true, timestampMs = now, icon = icon,
+                )
+                WearState.saveDevices(
+                    c,
+                    Protocol.encodeDevices(
+                        listOf(
+                            dev("00:00:5E:00:53:0D", "Front door", DeviceKind.OTHER, 52, "doorbell"),
+                            dev("00:00:5E:00:53:AC", "MX Master 3", DeviceKind.OTHER, 71, "mouse"),
+                            dev("00:00:5E:00:53:02", "Wireless controller", DeviceKind.CONTROLLER, 12, null),
+                        ),
+                    ),
+                )
+            }
+            "none" -> WearState.saveDevices(c, Protocol.encodeDevices(emptyList()))
+        }
         WearState.setDebugReach(c, !stale && i.getBooleanExtra("connected", true))
         i.getStringExtra("style")?.let { ComplicationStyle.set(c, GlyphStyle.of(it)) } ?: WearState.refreshComplications(c)
     }

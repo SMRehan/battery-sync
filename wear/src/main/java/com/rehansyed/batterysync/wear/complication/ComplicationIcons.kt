@@ -4,6 +4,7 @@ import androidx.annotation.DrawableRes
 import com.rehansyed.batterysync.shared.ChargeDisplay
 import com.rehansyed.batterysync.shared.ComplicationLook
 import com.rehansyed.batterysync.shared.GlyphStyle
+import com.rehansyed.batterysync.shared.DeviceIcon
 import com.rehansyed.batterysync.shared.DeviceKind
 import com.rehansyed.batterysync.shared.IconVariant
 import com.rehansyed.batterysync.shared.IconVariants
@@ -35,6 +36,38 @@ object ComplicationIcons {
                 if (style == GlyphStyle.INSIDE) ComplicationGlyphs.silhouette.getValue("${ComplicationLook.iconKey(kind)}_chg_a") else ComplicationGlyphs.outline.getValue("${k}_chg_b")
             ComplicationLook.State.FULL ->
                 if (style == GlyphStyle.INSIDE) ComplicationGlyphs.silhouette.getValue("${ComplicationLook.iconKey(kind)}_full_a") else ComplicationGlyphs.outline.getValue("${k}_full_b")
+        }
+    }
+
+    /**
+     * The complication icon for the [icon] the user picked: the kind's own looks when the icon is one of the kinds' (headphones, mouse,
+     * laptop...), else the per-icon looks of [IconKeyGlyphs] (doorbell, camera, lock...). Same states and styles as [glyph].
+     */
+    @DrawableRes
+    fun glyph(icon: DeviceIcon, look: ComplicationLook.State, style: GlyphStyle): Int {
+        icon.kind?.let { return glyph(it, look, style) }
+        val k = icon.key
+        return when (look) {
+            ComplicationLook.State.NORMAL -> IconKeyGlyphs.plain.getValue(k)
+            ComplicationLook.State.LOW -> IconKeyGlyphs.low.getValue(k)
+            ComplicationLook.State.CRITICAL -> IconKeyGlyphs.crit.getValue(k)
+            ComplicationLook.State.CHARGING ->
+                if (style == GlyphStyle.INSIDE) ComplicationGlyphs.silhouette.getValue("generic_chg_a") else IconKeyGlyphs.chgB.getValue(k)
+            ComplicationLook.State.FULL ->
+                if (style == GlyphStyle.INSIDE) ComplicationGlyphs.silhouette.getValue("generic_full_a") else IconKeyGlyphs.fullB.getValue(k)
+        }
+    }
+
+    /** The tile and ring icon for the picked [icon] in [display] state: the kind's badge variants, or the per-icon ones. */
+    @DrawableRes
+    fun iconFor(icon: DeviceIcon, display: ChargeDisplay.Kind, low: Boolean): Int {
+        icon.kind?.let { return iconFor(it, display, low) }
+        val k = icon.key
+        return when (IconVariants.of(DeviceKind.OTHER, display, low).badge) {
+            StateBadge.BOLT -> IconKeyGlyphs.charging.getValue(k)
+            StateBadge.FULL -> IconKeyGlyphs.full.getValue(k)
+            StateBadge.LOW -> IconKeyGlyphs.lowBadge.getValue(k)
+            null, StateBadge.UNLINKED, StateBadge.CASE -> IconKeyGlyphs.plain.getValue(k)
         }
     }
 

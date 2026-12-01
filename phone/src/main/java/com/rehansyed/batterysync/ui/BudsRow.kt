@@ -55,7 +55,7 @@ private fun partIcon(part: BudPart): Int = when (part) {
 @Composable
 fun BudsRow(
     state: BatteryState, nowMs: Long, onClick: () -> Unit,
-    glyph: com.rehansyed.batterysync.shared.SourceGlyph? = null, extra: List<String> = emptyList(),
+    glyph: com.rehansyed.batterysync.shared.SourceGlyph? = null, extra: List<String> = emptyList(), lastSeenOn: String? = null,
 ) {
     val model = BudsRow.model(state, nowMs)
     val m = MaterialTheme.colorScheme
@@ -73,7 +73,7 @@ fun BudsRow(
                 Text(state.name, style = BatteryType.titleMedium, color = m.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     if (glyph != null) SourceGlyphMark(glyph, m.onSurfaceVariant) else SourceMark(ReadingSource.of(state), m.onSurfaceVariant)
-                    Text((listOf(withModel(state, withRate(state, nowMs, budsStatus(state, nowMs)))) + extra).joinToString(" · "), style = BatteryType.bodyMedium, color = m.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text((listOf(withModel(state, withRate(state, nowMs, budsStatus(state, nowMs, lastSeenOn)))) + extra).joinToString(" · "), style = BatteryType.bodyMedium, color = m.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
             }
             Icon(painterResource(R.drawable.ic_bs_chevron), null, tint = m.onSurfaceVariant, modifier = Modifier.size(24.dp))
@@ -92,8 +92,8 @@ fun BudsRow(
  * "Connected · Bluetooth level only"; with the link down "In case · updated 8 min ago" or
  * "Nearby · not connected · updated 8 min ago" while a Fast Pair reading is fresh, else "Not connected · 2 h ago".
  */
-internal fun budsStatus(s: BatteryState, nowMs: Long): String {
-    val head = com.rehansyed.batterysync.shared.DeviceStatusText.head(s, nowMs) ?: return "Connected · Bluetooth level only"
+internal fun budsStatus(s: BatteryState, nowMs: Long, lastSeenOn: String? = null): String {
+    val head = com.rehansyed.batterysync.shared.DeviceStatusText.head(s, nowMs, lastSeenOn) ?: return "Connected · Bluetooth level only"
     return if (DisplayRules.linkless(s) && !DisplayRules.isStale(s, nowMs)) head else "$head · Bluetooth level only"
 }
 
@@ -122,8 +122,8 @@ private fun BudsBoxView(box: BudsBox, modifier: Modifier) {
 @Composable
 fun DeviceListRow(
     state: BatteryState, nowMs: Long, onClick: () -> Unit,
-    glyph: com.rehansyed.batterysync.shared.SourceGlyph? = null, extra: List<String> = emptyList(),
+    glyph: com.rehansyed.batterysync.shared.SourceGlyph? = null, extra: List<String> = emptyList(), lastSeenOn: String? = null,
 ) {
-    if (state.kind == com.rehansyed.batterysync.shared.DeviceKind.EARBUDS && BudsRow.hasPartData(state)) BudsRow(state, nowMs, onClick, glyph, extra)
-    else DevicePill(state, nowMs, onClick, glyph, extra)
+    if (state.kind == com.rehansyed.batterysync.shared.DeviceKind.EARBUDS && BudsRow.hasPartData(state)) BudsRow(state, nowMs, onClick, glyph, extra, lastSeenOn)
+    else DevicePill(state, nowMs, onClick, glyph, extra, lastSeenOn)
 }

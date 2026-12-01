@@ -46,6 +46,14 @@ object DemoSeed {
     const val TRACKPAD_ID = "00:00:5E:00:53:07"
     const val GARAGE_ID = "ha:sensor.demo_garage_battery"
 
+    /** The links scenario: a mouse seen by two Macs under two addresses, a keyboard read with and without an address, a device to give an icon. */
+    const val MX_OLD_ID = "00:00:5E:00:53:AB"
+    const val MX_LIVE_ID = "00:00:5E:00:53:AC"
+    const val KB_ADDR_ID = "00:00:5E:00:53:0A"
+    const val KB_NOADDR_ID = "macdev:keychron k6|OTHER"
+    const val FRONT_DOOR_ID = "00:00:5E:00:53:0D"
+    val LINKS_IDS = listOf(WATCH_ID, MAC_ID, MX_OLD_ID, MX_LIVE_ID, KB_ADDR_ID, KB_NOADDR_ID, FRONT_DOOR_ID)
+
     /** The Home Assistant address the sources scenario writes into the settings: .test never resolves, and no token is saved, so nothing syncs. */
     const val DEMO_HA_URL = "http://homeassistant.demo.test:8123"
 
@@ -56,7 +64,7 @@ object DemoSeed {
     val SOURCES_IDS = listOf(WATCH_ID, BUDS_ID, CONTROLLER_ID, MAC_ID, MOUSE_ID, KEYBOARD_ID, DISPLAY_SPEAKER_ID, TRACKPAD_ID, DOORBELL_ID, GARAGE_ID)
 
     /** Everything "clear" removes: the seeded devices and the phone's seeded history. */
-    val CLEAR_IDS = (DEVICE_IDS + SOURCES_IDS + PHONE_ID).distinct()
+    val CLEAR_IDS = (DEVICE_IDS + SOURCES_IDS + LINKS_IDS + PHONE_ID).distinct()
 
     const val MAX_COUNT = 6
     val MAX_SOURCES_COUNT get() = SOURCES_IDS.size
@@ -85,6 +93,13 @@ object DemoSeed {
          */
         HA,
 
+        /**
+         * Linking and icons: the same mouse under two addresses (the old row not connected, last seen 26 h ago under the Mac mini; the live one
+         * under the MacBook Pro), a keyboard listed with an address and again without one, and "Front door", a device to give the doorbell icon.
+         * Nothing is linked: the page offers it.
+         */
+        LINKS,
+
         /** Removes everything seeded. */
         CLEAR;
 
@@ -94,6 +109,7 @@ object DemoSeed {
                 "full" -> FULL
                 "sources" -> SOURCES
                 "ha" -> HA
+                "links" -> LINKS
                 "clear" -> CLEAR
                 else -> null
             }
@@ -132,6 +148,7 @@ object DemoSeed {
     ): Plan {
         val level = (phoneLevel ?: if (chargingPhone) 62 else 54).coerceIn(1, 100)
         if (scenario == Scenario.HA) return haPlan(level, chargingPhone, nowMs, appVersionCode, appVersionName)
+        if (scenario == Scenario.LINKS) return linksPlan(level, chargingPhone, nowMs, appVersionCode, appVersionName)
         if (scenario == Scenario.SOURCES) return sourcesPlan(count, level, chargingPhone, nowMs, appVersionCode, appVersionName)
         val full = scenario == Scenario.FULL
         val n = count.coerceIn(1, MAX_COUNT).let { if (full) maxOf(it, 2) else it }
@@ -144,6 +161,27 @@ object DemoSeed {
             speaker(nowMs),
         )
         return Plan(phoneHistory(nowMs, level, chargingPhone), all.take(n))
+    }
+
+    // ---- Links scenario ----------------------------------------------------------------------------------------------
+
+    private const val MX_VID = 0x4C4C
+    private const val MX_PID = 0x0001
+
+    private fun linksPlan(level: Int, chargingPhone: Boolean, now: Long, code: Long, name: String): Plan {
+        fun withIds(d: Device, connected: Boolean = true) = d.copy(state = d.state.copy(connected = connected, vendorId = MX_VID, productId = MX_PID))
+        val oldMx = withIds(macOnly(now, MX_OLD_ID, "MX Master 3", DeviceKind.OTHER, MINI_SHORT_ID, MINI_NAME, true, 40, 62.0, 26 * 60), connected = false)
+        val liveMx = withIds(macOnly(now, MX_LIVE_ID, "MX Master 3", DeviceKind.OTHER, MAC_SHORT_ID, MAC_NAME, false, 71, 80.0, 1))
+        val kbPhone = Device(
+            BatteryState(deviceId = KB_ADDR_ID, name = "Keychron K6", kind = DeviceKind.KEYBOARD, level = 83, chargeState = ChargeState.UNKNOWN, connected = true, timestampMs = now - 3 * MIN),
+            Source.BLUETOOTH, linear(KB_ADDR_ID, now - 6 * HOUR, now - 3 * MIN, 30 * MIN, 90.0, 83.0, ChargeState.UNKNOWN),
+        )
+        val kbMac = macOnly(now, KB_NOADDR_ID, "Keychron K6", DeviceKind.OTHER, MAC_SHORT_ID, MAC_NAME, false, 82, 90.0, 2)
+        val door = Device(
+            BatteryState(deviceId = FRONT_DOOR_ID, name = "Front door", kind = DeviceKind.OTHER, level = 52, chargeState = ChargeState.DISCHARGING, connected = true, timestampMs = now - 2 * MIN),
+            Source.BLUETOOTH, linear(FRONT_DOOR_ID, now - 6 * HOUR, now - 2 * MIN, 30 * MIN, 58.0, 52.0, ChargeState.DISCHARGING),
+        )
+        return Plan(phoneHistory(now, level, chargingPhone), listOf(sourcesWatch(now, code, name), sourcesMac(now), oldMx, liveMx, kbPhone, kbMac, door))
     }
 
     // ---- Home Assistant scenario -------------------------------------------------------------------------------------

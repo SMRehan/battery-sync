@@ -57,6 +57,7 @@ import com.rehansyed.batterysync.ui.theme.LocalBatteryColors
 import com.rehansyed.batterysync.ui.theme.roles
 import kotlinx.coroutines.launch
 import java.time.Instant
+import kotlin.math.roundToInt
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.TextStyle
@@ -120,8 +121,9 @@ internal fun rememberDeviceEntity(deviceId: String): State<DeviceEntity?> {
     return androidx.compose.runtime.produceState<DeviceEntity?>(null, flow) { flow.collect { value = it } }
 }
 
-/** "26 h 20 m", "45 m". */
+/** "26 h 20 min", "45 min"; from 72 h on in days ("70 d": a mouse rated for 1,680 h, a keyboard for 17,520 h). */
 internal fun hoursMinutes(hours: Double): String {
+    if (hours >= 72) return "${(hours / 24).roundToInt()} d"
     val total = (hours * 60).toLong()
     val h = total / 60
     val m = total % 60
@@ -130,7 +132,7 @@ internal fun hoursMinutes(hours: Double): String {
 
 /** Health of an accessory against its rated battery life, with the method and progress to the first number. */
 @Composable
-internal fun AccessoryHealthCard(points: List<LevelPoint>, ratedHours: Double?, designMah: Double?, onEdit: () -> Unit) {
+internal fun AccessoryHealthCard(points: List<LevelPoint>, ratedHours: Double?, designMah: Double?, source: String? = null, onEdit: () -> Unit) {
     val cycles = remember(points) { AccessoryHealth().cycles(points) }
     val estimate = remember(points, ratedHours) { ratedHours?.let { AccessoryHealth().estimate(points, it) } }
     InfoCard {
@@ -149,7 +151,7 @@ internal fun AccessoryHealthCard(points: List<LevelPoint>, ratedHours: Double?, 
                 Text("$done of 3 full charges", style = BatteryType.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
                 Text("A full charge is 90% or more down to 20% or less, with no charging in between.",
                     style = BatteryType.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                RatedLifeLine(ratedHours, designMah, onEdit)
+                RatedLifeLine(ratedHours, designMah, source, onEdit)
             }
             else -> {
                 Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -159,17 +161,21 @@ internal fun AccessoryHealthCard(points: List<LevelPoint>, ratedHours: Double?, 
                 Text("Use time per full charge ÷ rated life", style = BatteryType.titleMedium, color = MaterialTheme.colorScheme.onSurface)
                 Text("${hoursMinutes(estimate.hoursPerFullCharge)} per charge of a rated ${hoursMinutes(ratedHours)} · ${estimate.cycles} full charges",
                     style = BatteryType.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                RatedLifeLine(ratedHours, designMah, onEdit)
+                RatedLifeLine(ratedHours, designMah, source, onEdit)
             }
         }
     }
 }
 
 @Composable
-private fun RatedLifeLine(ratedHours: Double, designMah: Double?, onEdit: () -> Unit) {
+private fun RatedLifeLine(ratedHours: Double, designMah: Double?, source: String?, onEdit: () -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("Rated ${hoursMinutes(ratedHours)}" + (designMah?.let { " · %.0f mAh".format(it) } ?: ""),
-            style = BatteryType.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+        Column(Modifier.weight(1f)) {
+            Text("Rated ${hoursMinutes(ratedHours)}" + (designMah?.let { " · %.0f mAh".format(it) } ?: ""),
+                style = BatteryType.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            // Where the figure came from: "Your value" or "From the maker's spec (Model)".
+            source?.let { Text(it, style = BatteryType.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        }
         OutlinedButton(onClick = onEdit) { Text("Edit") }
     }
 }

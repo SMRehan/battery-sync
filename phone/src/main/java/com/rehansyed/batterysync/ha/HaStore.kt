@@ -88,6 +88,8 @@ data class HaConfig(
     val lastErrorMs: Long = 0L,
     /** 0 until the sensors ticked before links existed were matched to devices ([HaLinks.migrate]); [HaStore.LINKS_VERSION] after. */
     val linksVersion: Int = 0,
+    /** 0 until the sensors ticked before models were kept had their registry model read once; [HaStore.MODELS_VERSION] after. */
+    val modelsVersion: Int = 0,
 ) {
     val configured: Boolean get() = baseUrl.isNotEmpty()
 }
@@ -107,6 +109,7 @@ class HaStore private constructor(context: Context) {
         lastError = prefs.getString(KEY_ERROR, null),
         lastErrorMs = prefs.getLong(KEY_ERROR_MS, 0L),
         linksVersion = prefs.getInt(KEY_LINKS, 0),
+        modelsVersion = prefs.getInt(KEY_MODELS, 0),
     )
 
     @Synchronized
@@ -119,6 +122,7 @@ class HaStore private constructor(context: Context) {
             .putString(KEY_ERROR, next.lastError)
             .putLong(KEY_ERROR_MS, next.lastErrorMs)
             .putInt(KEY_LINKS, next.linksVersion)
+            .putInt(KEY_MODELS, next.modelsVersion)
             .commit()
         _config.value = next
         return next
@@ -139,9 +143,13 @@ class HaStore private constructor(context: Context) {
         private const val KEY_ERROR = "last_error"
         private const val KEY_ERROR_MS = "last_error_ms"
         private const val KEY_LINKS = "links_version"
+        private const val KEY_MODELS = "models_version"
 
         /** Bumped when the link rules change enough to match the ticked sensors again. */
         const val LINKS_VERSION = 1
+
+        /** Bumped when the registry model is kept on a ticked sensor: older selections read it once. */
+        const val MODELS_VERSION = 1
 
         @Volatile private var instance: HaStore? = null
         fun get(context: Context): HaStore = instance ?: synchronized(this) {

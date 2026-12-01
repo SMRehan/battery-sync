@@ -72,6 +72,8 @@ class DemoSeedReceiver : BroadcastReceiver() {
             if (id != DemoSeed.PHONE_ID) dao.deleteDevice(id)
         }
         clearOutsideTheDatabase(context)
+        // The links scenario starts without links, picked icons or turned-down suggestions of an earlier run (a debug build on an emulator).
+        if (scenario == DemoSeed.Scenario.LINKS || scenario == DemoSeed.Scenario.CLEAR) { dao.deleteAllLinks(); dao.deleteAllIcons(); dao.deleteAllDismissed() }
         var seeded = 0
         if (scenario != DemoSeed.Scenario.CLEAR) {
             val plan = DemoSeed.plan(scenario, count, chargingPhone, phoneLevel, System.currentTimeMillis(), BuildConfig.VERSION_CODE.toLong(), BuildConfig.VERSION_NAME)

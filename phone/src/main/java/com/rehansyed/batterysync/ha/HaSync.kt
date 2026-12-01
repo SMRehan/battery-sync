@@ -80,7 +80,7 @@ object HaSync {
         if (!config0.configured || token == null || config0.selections.isEmpty()) return@withLock Outcome.NotSetUp
         val client = HaClient(config0.baseUrl, token)
         val repo = Repository.get(app)
-        val config = migrateLinks(client, repo, store, config0)
+        val config = fillModels(client, store, migrateLinks(client, repo, store, config0))
 
         fun fail(message: String): Outcome {
             store.update { it.copy(lastError = message, lastErrorMs = nowMs) }
@@ -121,7 +121,7 @@ object HaSync {
                 HomeAssistant.rows(it[sel.entityId].orEmpty(), sel.chargingEntityId?.let { c -> it[c] }, start, keepStart = !sel.backfilled)
             }.orEmpty()
             val last = repo.lastReading(target)?.let { Triple(it.timestampMs, it.level, it.chargeState) }
-            rows += repo.recordHomeAssistant(target, sel.name, level, charging, fromHistory + HomeAssistant.currentRows(level, charging, last), nowMs)
+            rows += repo.recordHomeAssistant(target, sel.name, level, charging, fromHistory + HomeAssistant.currentRows(level, charging, last), nowMs, model = sel.model)
             devices++
         }
         val backfilled = history != null
@@ -164,6 +164,20 @@ object HaSync {
                 selections = migrated.map { m -> if (m.entityId in moved) m.copy(backfilled = false) else m },
                 linksVersion = HaStore.LINKS_VERSION,
             )
+        }
+    }
+
+    /**
+     * One-time read of the registry model of the sensors ticked before models were kept ([HomeAssistant.Selection.model]), so their rows can find
+     * their rated figures. Needs the registry: without it nothing changes and the next sync tries again. Returns the config as it is afterwards.
+     */
+    private suspend fun fillModels(client: HaClient, store: HaStore, config: HaConfig): HaConfig {
+        if (config.modelsVersion >= HaStore.MODELS_VERSION) return config
+        val states = (client.states() as? HaClient.Result.Ok)?.value ?: return config
+        val registry = client.registry() ?: return config
+        val models = HomeAssistant.listing(states, registry).all.associate { it.entityId to it.model?.trim()?.takeIf { m -> m.isNotEmpty() } }
+        return store.update { c ->
+            c.copy(selections = c.selections.map { s -> s.copy(model = models[s.entityId] ?: s.model) }, modelsVersion = HaStore.MODELS_VERSION)
         }
     }
 
