@@ -107,11 +107,11 @@ func printStatus() -> Never {
     lines.append(contentsOf: peerStatusLines(dir: dir))
     lines.append("Low device notifications: " + (stored == nil ? "off" : (AppState(directory: dir).lowAlerts ? "on" : "off")))
     lines.append("Open at login: " + {
-        switch LoginItem.state(registeredBuild: AppState.existingLoginAgentBuild(directory: dir)) {
-        case .on: return "on"
-        case .needsReregister: return "needs re-registering after the update (the app does it when it starts; or turn it off and on)"
+        // From the plist and launchd's job itself: never "on" for a job launchd cannot start.
+        switch LoginItem.state() {
+        case .on: return "on (launchd job \(LoginAgent.label): \(LoginItem.jobState()))"
         case .off: return "off"
-        case .needsApproval: return "waiting for approval in System Settings > General > Login Items"
+        case .broken(let why): return "not working: \(why)"
         case .unavailable(let why): return "unavailable (\(why))"
         }
     }())

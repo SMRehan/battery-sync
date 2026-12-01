@@ -5,11 +5,11 @@ import BatterySyncWidgetData
 import ServiceManagement
 import SwiftUI
 
-/// Whether the app starts at login (SMAppService agent, see LoginItem).
+/// Whether the app starts at login (a plain launch agent, see LoginItem).
 enum LoginState: Equatable {
-    case on, off, needsApproval, unavailable(String)
-    /// On, but registered by an earlier build: launchd will not start this one at login until it is registered again.
-    case needsReregister
+    case on, off, unavailable(String)
+    /// The switch is on but the app would not start at login (launchd cannot start the job, or it starts another copy).
+    case broken(String)
 }
 
 @MainActor
@@ -327,43 +327,28 @@ final class AppModel: ObservableObject {
 
     // MARK: Login item
 
-    func refreshLogin() { login = LoginItem.state(registeredBuild: state.loginAgentBuild) }
+    func refreshLogin() { login = LoginItem.state() }
 
-    /// After an update: the agent is on but was registered by another build, so register it again (LoginAgentRepair).
-    func repairLoginItemAfterUpdate() {
-        guard Bundle.main.bundleIdentifier == Self.bundleId else { return }
-        let current = BuildIdentity.currentCDHash()
-        let wanted = LoginItem.service.status == .enabled || LoginItem.service.status == .requiresApproval
-        switch LoginAgentRepair.decide(wanted: wanted, registeredBuild: state.loginAgentBuild, currentBuild: current,
-                                       isAgentJob: LoginAgentRepair.isAgentJob()) {
-        case .none: break
-        case .recordOnly: state.setLoginAgentBuild(current)
-        case .reregister:
-            do {
-                try? LoginItem.service.unregister()
-                try LoginItem.service.register()
-                state.setLoginAgentBuild(current)
-                loginError = nil
-                Logger(subsystem: Self.bundleId, category: "login").notice("login agent registered again for this build")
-            } catch {
-                loginError = "Open at login needs re-registering after the update: turn it off and on. (\(error.localizedDescription))"
-                Logger(subsystem: Self.bundleId, category: "login").error("login agent re-registration failed: \(error.localizedDescription, privacy: .public)")
-            }
+    /// At launch, once: the SMAppService agent of 0.1.7 to 0.1.10 goes (launchd refuses new builds through it) and, when it was on,
+    /// or on the very first launch, the plain launch agent takes its place.
+    func migrateLoginItem() {
+        guard LoginItem.bundled else { return }
+        let m = LoginAgent.migration(oldRegistered: LoginItem.oldRegistered, plistExists: FileManager.default.fileExists(atPath: LoginAgent.plistURL().path),
+                                     firstLaunch: !state.loginItemSet)
+        let log = Logger(subsystem: Self.bundleId, category: "login")
+        if m.unregisterOld {
+            do { try LoginItem.oldService.unregister(); log.notice("old SMAppService login agent unregistered") }
+            catch { log.error("old login agent unregister failed: \(error.localizedDescription, privacy: .public)") }
         }
+        if SMAppService.mainApp.status == .enabled { try? SMAppService.mainApp.unregister() }  // 0.1.6
+        if m.install { setLogin(true); log.notice("plain login agent installed") }
+        state.markLoginItemSet()
         refreshLogin()
-    }
-
-    /// First launch only: start at login from now on (later the user's choice, here or in System Settings, stands).
-    func registerLoginItemOnce() {
-        guard !state.loginItemSet, Bundle.main.bundleIdentifier == Self.bundleId else { return }
-        setLogin(true)
-        if login == .on || login == .needsApproval { state.markLoginItemSet() }
     }
 
     func setLogin(_ on: Bool) {
         do {
-            try LoginItem.set(on)
-            state.setLoginAgentBuild(on ? BuildIdentity.currentCDHash() : nil)
+            if on { try LoginItem.enable() } else { try LoginItem.disable() }
             loginError = nil
         } catch {
             loginError = "Could not change Open at login: \(error.localizedDescription)"
@@ -372,33 +357,63 @@ final class AppModel: ObservableObject {
     }
 }
 
-/// The login item: a launch agent inside the bundle (`Contents/Library/LaunchAgents`, written by build.sh) that starts the app with
-/// `--background` at login, so it runs without opening its window, and restarts it if it crashes (not after Quit).
+/// The login item: ~/Library/LaunchAgents/com.rehansyed.batterysync.mac.login.plist (LoginAgent), loaded into the user's GUI
+/// domain with launchctl. Its state is read from launchd itself, so "on" means launchd can start this very app.
 enum LoginItem {
-    static let plistName = "com.rehansyed.batterysync.mac.agent.plist"
-    static var service: SMAppService { SMAppService.agent(plistName: plistName) }
+    struct Failure: LocalizedError { let errorDescription: String? }
 
-    /// `registeredBuild`: the code hash stored when the agent was registered (state.json).
-    static func state(registeredBuild: String?) -> LoginState {
-        guard Bundle.main.bundleIdentifier == AppModel.bundleId else { return .unavailable("Only the app bundle can start at login") }
-        switch service.status {
-        case .enabled:
-            return LoginAgentRepair.isStale(wanted: true, registeredBuild: registeredBuild, currentBuild: BuildIdentity.currentCDHash()) ? .needsReregister : .on
-        case .requiresApproval: return .needsApproval
-        case .notRegistered: return .off
-        case .notFound:
-            // An agent that was never registered reports notFound too; only a bundle without the plist is a real problem.
-            let plist = Bundle.main.bundleURL.appendingPathComponent("Contents/Library/LaunchAgents/\(plistName)")
-            return FileManager.default.fileExists(atPath: plist.path) ? .off : .unavailable("The login agent is missing from the app bundle (build with mac/build.sh)")
-        @unknown default: return .off
+    static var bundled: Bool { Bundle.main.bundleIdentifier == AppModel.bundleId }
+    static var executable: String? { Bundle.main.executableURL?.resolvingSymlinksInPath().path }
+    static var domain: String { "gui/\(getuid())" }
+    static var oldService: SMAppService { SMAppService.agent(plistName: LoginAgent.oldAgentPlistName) }
+    static var oldRegistered: Bool { oldService.status == .enabled || oldService.status == .requiresApproval }
+
+    @discardableResult
+    static func launchctl(_ args: [String]) -> (status: Int32, output: String) {
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/bin/launchctl")
+        p.arguments = args
+        let pipe = Pipe()
+        p.standardOutput = pipe; p.standardError = pipe
+        do { try p.run() } catch { return (-1, error.localizedDescription) }
+        let data = pipe.fileHandleForReading.readDataToEndOfFile()
+        p.waitUntilExit()
+        return (p.terminationStatus, String(decoding: data, as: UTF8.self))
+    }
+
+    static func jobState() -> LoginAgent.JobState {
+        LoginAgent.parse(launchctlPrint: launchctl(["print", "\(domain)/\(LoginAgent.label)"]).output)
+    }
+
+    static func state() -> LoginState {
+        guard bundled, let exe = executable else { return .unavailable("Only the app bundle can start at login") }
+        let data = try? Data(contentsOf: LoginAgent.plistURL())
+        switch LoginAgent.status(plistExecutable: LoginAgent.executable(inPlist: data), currentExecutable: exe, job: jobState()) {
+        case .on: return .on
+        case .off: return .off
+        case .broken(let why): return .broken(why)
         }
     }
 
-    static func openSettings() { SMAppService.openSystemSettingsLoginItems() }
+    /// Writes the plist for this copy of the app and loads it (again). Loading runs it once (RunAtLoad); with the app already
+    /// running that copy finds the instance lock taken and exits cleanly.
+    static func enable() throws {
+        guard bundled, let exe = executable else { throw Failure(errorDescription: "only the app bundle can start at login") }
+        let url = LoginAgent.plistURL()
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try LoginAgent.plistData(executable: exe, bundleId: AppModel.bundleId).write(to: url, options: .atomic)
+        // Never boot out the job this process runs in: launchd would stop the app.
+        if !LoginAgent.isOwnJob(), jobState() != .notLoaded { launchctl(["bootout", "\(domain)/\(LoginAgent.label)"]) }
+        if jobState() == .notLoaded {
+            let r = launchctl(["bootstrap", domain, url.path])
+            if r.status != 0, jobState() == .notLoaded { throw Failure(errorDescription: "launchctl bootstrap failed: \(r.output.trimmingCharacters(in: .whitespacesAndNewlines))") }
+        }
+    }
 
-    static func set(_ on: Bool) throws {
-        if on { try service.register() } else { try service.unregister() }
-        // The 0.1.6 build registered the app itself; one way to start is enough.
-        if SMAppService.mainApp.status == .enabled { try? SMAppService.mainApp.unregister() }
+    /// Unloads the job (unless this process is it) and removes the plist, so nothing starts the app at login.
+    static func disable() throws {
+        if !LoginAgent.isOwnJob() { launchctl(["bootout", "\(domain)/\(LoginAgent.label)"]) }
+        let url = LoginAgent.plistURL()
+        if FileManager.default.fileExists(atPath: url.path) { try FileManager.default.removeItem(at: url) }
     }
 }

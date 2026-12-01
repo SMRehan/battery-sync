@@ -99,7 +99,7 @@ struct StatusView: View {
 
     @ViewBuilder private var settings: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Toggle(isOn: Binding(get: { model.login == .on || model.login == .needsApproval || model.login == .needsReregister }, set: { model.setLogin($0) })) {
+            Toggle(isOn: Binding(get: { switch model.login { case .on, .broken: return true; case .off, .unavailable: return false } }, set: { model.setLogin($0) })) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Open at login").font(Brand.bodyMedium)
                     Text(loginNote).font(Brand.labelMedium).foregroundStyle(Brand.onSurfaceVariant)
@@ -107,9 +107,6 @@ struct StatusView: View {
             }
             .toggleStyle(.switch)
             .disabled({ if case .unavailable = model.login { return true } else { return false } }())
-            if model.login == .needsApproval {
-                Button("Open Login Items settings") { LoginItem.openSettings() }.buttonStyle(SecondaryButton())
-            }
             if let e = model.loginError { notice(e) }
             Toggle(isOn: Binding(get: { model.lowAlerts }, set: { model.setLowAlerts($0) })) {
                 VStack(alignment: .leading, spacing: 2) {
@@ -145,8 +142,7 @@ struct StatusView: View {
         switch model.login {
         case .on: return "Runs in the background, with no menu bar icon."
         case .off: return "Starts only when you open it."
-        case .needsApproval: return "Allow battery-sync in System Settings > General > Login Items."
-        case .needsReregister: return "Needs re-registering after the update: turn it off and on."
+        case .broken(let why): return "On, but battery-sync would not start at login: \(why)."
         case .unavailable(let why): return why
         }
     }
