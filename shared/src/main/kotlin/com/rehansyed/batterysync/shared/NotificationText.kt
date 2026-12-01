@@ -289,6 +289,16 @@ object NotificationText {
         }
     }
 
+    /**
+     * The other connected devices as a count only, "+3 devices" or "+1 device", for the lock screen and the
+     * always-on display, which must never show a device name. Null when none is connected.
+     */
+    fun deviceCountText(rows: List<NotifRow>): String? = when (val n = connectedCount(rows)) {
+        0 -> null
+        1 -> "+1 device"
+        else -> "+$n devices"
+    }
+
     /** The target of a prediction text such as "30% at 23:40", or null. */
     fun targetOf(prediction: String?): Int? =
         prediction?.let { Regex("^(\\d{1,3})%").find(it)?.groupValues?.get(1)?.toIntOrNull() }

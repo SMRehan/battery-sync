@@ -305,6 +305,18 @@ class NotificationTextTest {
         assertTrue(!NotificationText.connectedText(listOf(row("Pixel Watch 2", 70))).contains("Pixel"))
     }
 
+    @Test fun theLockScreenCountIsANumberOnly() {
+        val away = row("Away", 40, "3h ago", stale = true, family = DisplayRules.Family.STALE)
+        assertNull(NotificationText.deviceCountText(emptyList()))
+        assertNull(NotificationText.deviceCountText(listOf(away)))
+        assertEquals("+1 device", NotificationText.deviceCountText(listOf(row("Orbit Watch 5", 70), away)))
+        assertEquals("+3 devices", NotificationText.deviceCountText(listOf(row("Orbit Watch 5", 70), row("Studio Desk Mac", 61), row("Clacky Keys K2", 69))))
+        // The charging line built with the count carries no name.
+        val (title, text) = NotificationText.chargingLive(37, 462, "+3 devices", null, null, null, true, now, { "17:35" })
+        assertEquals("Charging · 37%", title)
+        assertEquals("+462 mA · +3 devices", text)
+    }
+
     @Test fun headerSubTextIsTheConnectedCountNeverADeviceName() {
         val low = row("Wireless controller", 12, family = DisplayRules.Family.LOW)
         val lower = row("Stylus", 5, family = DisplayRules.Family.LOW)
