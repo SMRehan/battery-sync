@@ -44,12 +44,24 @@ fun MacDeviceScreen(vm: AppViewModel, deviceId: String, onBack: () -> Unit, nav:
         item { MacPowerTiles(s) }
         item { DeviceSection("Health") }
         item { MacHealthTiles(s) }
+        item { MacRatedLife(s) }
         item { MacHealthHistory(daily) }
         item { DeviceSection("Last 7 days") }
         item { WeekLows(week) }
         item { DeviceSection("Settings for this device") }
         item { DeviceSettingsGroup(deviceId, entity, s.kind, week.lastOrNull()?.source, showTypeAndSource = true, onHidden = onBack) }
     }
+}
+
+/** The maker's rated battery life for this Mac's model (web browsing), when the built-in table has it; nothing otherwise. */
+@Composable
+private fun MacRatedLife(s: BatteryState) {
+    val hours = remember(s.model) { com.rehansyed.batterysync.shared.DeviceSpecTable.DEFAULT.resolve(com.rehansyed.batterysync.shared.SpecQuery.of(s)).hours }
+    val value = hours.value ?: return
+    Text(
+        "Rated ${com.rehansyed.batterysync.shared.RatedLifeTable.hoursText(value)} h of web browsing" + (hours.sourceText?.let { " · $it" } ?: ""),
+        style = BatteryType.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
 }
 
 /** Health %, cycles, full charge of design capacity and temperature, as the Mac read them. */

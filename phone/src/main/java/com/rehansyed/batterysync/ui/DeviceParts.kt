@@ -57,6 +57,7 @@ import com.rehansyed.batterysync.ui.theme.LocalBatteryColors
 import com.rehansyed.batterysync.ui.theme.roles
 import kotlinx.coroutines.launch
 import java.time.Instant
+import kotlin.math.roundToInt
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.TextStyle
@@ -120,8 +121,9 @@ internal fun rememberDeviceEntity(deviceId: String): State<DeviceEntity?> {
     return androidx.compose.runtime.produceState<DeviceEntity?>(null, flow) { flow.collect { value = it } }
 }
 
-/** "26 h 20 m", "45 m". */
+/** "26 h 20 min", "45 min"; from 72 h on in days ("70 d": a mouse rated for 1,680 h, a keyboard for 17,520 h). */
 internal fun hoursMinutes(hours: Double): String {
+    if (hours >= 72) return "${(hours / 24).roundToInt()} d"
     val total = (hours * 60).toLong()
     val h = total / 60
     val m = total % 60

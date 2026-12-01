@@ -59,7 +59,7 @@ fun RatedLifeSheet(
     var hours by remember { mutableStateOf(ratedHours.field()) }
     var mah by remember { mutableStateOf(designMah.field()) }
     val hoursValue = hours.number()
-    val hoursOk = hoursValue != null && hoursValue in 0.5..200.0
+    val hoursOk = hoursValue != null && hoursValue in 0.5..30_000.0
     val mahValue = mah.number()
     val mahOk = mah.isBlank() || (mahValue != null && mahValue in 10.0..20_000.0)
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
