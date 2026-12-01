@@ -99,7 +99,7 @@ struct StatusView: View {
 
     @ViewBuilder private var settings: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Toggle(isOn: Binding(get: { model.login == .on || model.login == .needsApproval }, set: { model.setLogin($0) })) {
+            Toggle(isOn: Binding(get: { model.login == .on || model.login == .needsApproval || model.login == .needsReregister }, set: { model.setLogin($0) })) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Open at login").font(Brand.bodyMedium)
                     Text(loginNote).font(Brand.labelMedium).foregroundStyle(Brand.onSurfaceVariant)
@@ -146,6 +146,7 @@ struct StatusView: View {
         case .on: return "Runs in the background, with no menu bar icon."
         case .off: return "Starts only when you open it."
         case .needsApproval: return "Allow battery-sync in System Settings > General > Login Items."
+        case .needsReregister: return "Needs re-registering after the update: turn it off and on."
         case .unavailable(let why): return why
         }
     }

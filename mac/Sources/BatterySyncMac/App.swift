@@ -46,6 +46,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         model.keyNotificationShown = { await Self.keyNotificationDelivered() }
         model.onKeyWarning = { [weak self] d in self?.keyWarning(d) }
         model.registerLoginItemOnce()
+        model.repairLoginItemAfterUpdate()
         setUpNotifications()
         DistributedNotificationCenter.default().addObserver(forName: InstanceLock.showStatusNotification, object: nil, queue: .main) { [weak self] _ in
             Task { @MainActor in self?.showStatus() }

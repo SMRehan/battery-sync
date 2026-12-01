@@ -107,8 +107,9 @@ func printStatus() -> Never {
     lines.append(contentsOf: peerStatusLines(dir: dir))
     lines.append("Low device notifications: " + (stored == nil ? "off" : (AppState(directory: dir).lowAlerts ? "on" : "off")))
     lines.append("Open at login: " + {
-        switch LoginItem.state {
+        switch LoginItem.state(registeredBuild: AppState.existingLoginAgentBuild(directory: dir)) {
         case .on: return "on"
+        case .needsReregister: return "needs re-registering after the update (the app does it when it starts; or turn it off and on)"
         case .off: return "off"
         case .needsApproval: return "waiting for approval in System Settings > General > Login Items"
         case .unavailable(let why): return "unavailable (\(why))"

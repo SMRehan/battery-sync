@@ -1,4 +1,5 @@
 import AppKit
+import os
 import BatterySyncMacCore
 import BatterySyncWidgetData
 import ServiceManagement
@@ -7,6 +8,8 @@ import SwiftUI
 /// Whether the app starts at login (SMAppService agent, see LoginItem).
 enum LoginState: Equatable {
     case on, off, needsApproval, unavailable(String)
+    /// On, but registered by an earlier build: launchd will not start this one at login until it is registered again.
+    case needsReregister
 }
 
 @MainActor
@@ -324,7 +327,31 @@ final class AppModel: ObservableObject {
 
     // MARK: Login item
 
-    func refreshLogin() { login = LoginItem.state }
+    func refreshLogin() { login = LoginItem.state(registeredBuild: state.loginAgentBuild) }
+
+    /// After an update: the agent is on but was registered by another build, so register it again (LoginAgentRepair).
+    func repairLoginItemAfterUpdate() {
+        guard Bundle.main.bundleIdentifier == Self.bundleId else { return }
+        let current = BuildIdentity.currentCDHash()
+        let wanted = LoginItem.service.status == .enabled || LoginItem.service.status == .requiresApproval
+        switch LoginAgentRepair.decide(wanted: wanted, registeredBuild: state.loginAgentBuild, currentBuild: current,
+                                       isAgentJob: LoginAgentRepair.isAgentJob()) {
+        case .none: break
+        case .recordOnly: state.setLoginAgentBuild(current)
+        case .reregister:
+            do {
+                try? LoginItem.service.unregister()
+                try LoginItem.service.register()
+                state.setLoginAgentBuild(current)
+                loginError = nil
+                Logger(subsystem: Self.bundleId, category: "login").notice("login agent registered again for this build")
+            } catch {
+                loginError = "Open at login needs re-registering after the update: turn it off and on. (\(error.localizedDescription))"
+                Logger(subsystem: Self.bundleId, category: "login").error("login agent re-registration failed: \(error.localizedDescription, privacy: .public)")
+            }
+        }
+        refreshLogin()
+    }
 
     /// First launch only: start at login from now on (later the user's choice, here or in System Settings, stands).
     func registerLoginItemOnce() {
@@ -336,6 +363,7 @@ final class AppModel: ObservableObject {
     func setLogin(_ on: Bool) {
         do {
             try LoginItem.set(on)
+            state.setLoginAgentBuild(on ? BuildIdentity.currentCDHash() : nil)
             loginError = nil
         } catch {
             loginError = "Could not change Open at login: \(error.localizedDescription)"
@@ -350,10 +378,12 @@ enum LoginItem {
     static let plistName = "com.rehansyed.batterysync.mac.agent.plist"
     static var service: SMAppService { SMAppService.agent(plistName: plistName) }
 
-    static var state: LoginState {
+    /// `registeredBuild`: the code hash stored when the agent was registered (state.json).
+    static func state(registeredBuild: String?) -> LoginState {
         guard Bundle.main.bundleIdentifier == AppModel.bundleId else { return .unavailable("Only the app bundle can start at login") }
         switch service.status {
-        case .enabled: return .on
+        case .enabled:
+            return LoginAgentRepair.isStale(wanted: true, registeredBuild: registeredBuild, currentBuild: BuildIdentity.currentCDHash()) ? .needsReregister : .on
         case .requiresApproval: return .needsApproval
         case .notRegistered: return .off
         case .notFound:

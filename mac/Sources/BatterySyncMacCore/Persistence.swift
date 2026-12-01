@@ -8,6 +8,7 @@ public final class AppState: @unchecked Sendable {
         var historyAckMs: Int64?; var loginItemSet: Bool?
         var lowAlerts: Bool?; var lowAlertLevel: Int?
         var keyWarningSnoozedUntilMs: Int64?
+        var loginAgentBuild: String?
     }
 
     private let url: URL
@@ -66,6 +67,17 @@ public final class AppState: @unchecked Sendable {
     }
     public func setKeyWarningSnoozedUntil(_ d: Date?) {
         lock.withLock { stored.keyWarningSnoozedUntilMs = d.map { Int64($0.timeIntervalSince1970 * 1000) }; save() }
+    }
+
+    /// The code hash of the build that last registered the login agent (LoginAgentRepair); nil before this was kept or when off.
+    public var loginAgentBuild: String? { lock.withLock { stored.loginAgentBuild } }
+    public func setLoginAgentBuild(_ build: String?) { lock.withLock { stored.loginAgentBuild = build; save() } }
+
+    /// The stored login agent build without creating any state (for `--status`).
+    public static func existingLoginAgentBuild(directory: URL) -> String? {
+        guard let data = try? Data(contentsOf: directory.appendingPathComponent("state.json")),
+              let s = try? JSONDecoder().decode(Stored.self, from: data) else { return nil }
+        return s.loginAgentBuild
     }
 
     /// The stored snooze without creating any state (for `--status`).
