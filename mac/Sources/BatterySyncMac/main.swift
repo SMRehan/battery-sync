@@ -109,7 +109,7 @@ func printStatus() -> Never {
     lines.append("Open at login: " + {
         // From the plist and launchd's job itself: never "on" for a job launchd cannot start.
         switch LoginItem.state() {
-        case .on: return "on (launchd job \(LoginAgent.label): \(LoginItem.jobState()))"
+        case .on: return "on (launchd job \(LoginAgent.label): \(LoginAgent.describe(LoginItem.jobState())))"
         case .off: return "off"
         case .broken(let why): return "not working: \(why)"
         case .unavailable(let why): return "unavailable (\(why))"

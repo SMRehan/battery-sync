@@ -415,11 +415,22 @@ public enum PhoneMerge {
         if let v = d.vendorId, let w = p.vid, v != w { return 0 }
         if let v = d.productId, let w = p.pid, v != w { return 0 }
         let sameName = !name(d.name).isEmpty && name(d.name) == name(p.name)
-        if let key = d.macdevKey, let other = p.macdevKey, key == other || (sameMacdevName(key, other) && (d.kind == .other || p.kind == DeviceKind.other.rawValue)) { return 3 }
+        if let key = d.macdevKey, let other = p.macdevKey, key == other || (sameMacdevName(key, other) && kindsCompatible(d.kind.rawValue, p.kind, otherMatchesAny: true)) { return 3 }
         guard sameName else { return 0 }
         if d.vendorId != nil, p.vid != nil, d.productId != nil, p.pid != nil { return 2 }
         // Name and kind: only when one side has no address to join by.
-        return p.kind == nil || p.kind == d.kind.rawValue ? 1 : 0
+        return p.kind == nil || kindsCompatible(d.kind.rawValue, p.kind) ? 1 : 0
+    }
+
+    /// Whether two kind names can be the same device: the same kind, or any two of OTHER, KEYBOARD and MOUSE. The phone (v0.1.12)
+    /// keeps the id of a device it first stored as OTHER (`macdev:<name>|OTHER`) and only changes its kind, while this Mac maps the
+    /// same device to KEYBOARD or MOUSE, so neither the keys nor the kinds agree. With `otherMatchesAny` (the `macdev:` key rule)
+    /// OTHER is also compatible with every other kind, as one side only guessed.
+    static func kindsCompatible(_ a: String, _ b: String?, otherMatchesAny: Bool = false) -> Bool {
+        let x = a.uppercased(), y = (b ?? DeviceKind.other.rawValue).uppercased()
+        let loose: Set<String> = [DeviceKind.other.rawValue, DeviceKind.keyboard.rawValue, DeviceKind.mouse.rawValue]
+        if x == y || (loose.contains(x) && loose.contains(y)) { return true }
+        return otherMatchesAny && (x == DeviceKind.other.rawValue || y == DeviceKind.other.rawValue)
     }
 
     private static func name(_ n: String?) -> String { (n ?? "").trimmingCharacters(in: .whitespaces).lowercased() }
