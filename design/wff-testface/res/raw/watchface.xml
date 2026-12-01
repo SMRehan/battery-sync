@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- One slot (LONG_TEXT), four images side by side, then the text:
+       A  "either/or": SMALL_IMAGE when the data has one (untinted), else MONOCHROMATIC_IMAGE tinted blue by the face (the pattern the combined
+          complication meets on Rehan's face)
+       B  MONOCHROMATIC_IMAGE, always, tinted blue by the face
+       C  SMALL_IMAGE, whenever the data has one (nothing otherwise)
+       D  MONOCHROMATIC_IMAGE_AMBIENT tinted blue (the watch icon of the combined complication)
+     Syntax as in the stock faces: Image resource="[COMPLICATION.X]", tintColor on the PartImage, Condition on "!= null". -->
+<WatchFace width="450" height="450">
+  <Scene backgroundColor="#ff000000">
+    <PartText x="0" y="40" width="450" height="60">
+      <Text align="CENTER"><Font family="SYNC_TO_DEVICE" size="34" color="#ffffffff"><Template>BS test face</Template></Font></Text>
+    </PartText>
+    <ComplicationSlot slotId="0" name="Combined" supportedTypes="LONG_TEXT SHORT_TEXT" x="5" y="150" width="440" height="110">
+      <DefaultProviderPolicy defaultSystemProvider="WATCH_BATTERY" defaultSystemProviderType="SHORT_TEXT"/>
+      <BoundingBox x="0" y="0" width="440" height="110"/>
+      <Complication type="LONG_TEXT">
+        <Condition>
+          <Expressions>
+            <Expression name="has_small"><![CDATA[[COMPLICATION.SMALL_IMAGE] != null]]></Expression>
+            <Expression name="has_mono"><![CDATA[[COMPLICATION.MONOCHROMATIC_IMAGE] != null]]></Expression>
+          </Expressions>
+          <Compare expression="has_small">
+            <PartImage x="0" y="0" width="70" height="70"><Image resource="[COMPLICATION.SMALL_IMAGE]"/></PartImage>
+          </Compare>
+          <Compare expression="has_mono">
+            <PartImage x="0" y="0" width="70" height="70" tintColor="#ff4c9aff"><Image resource="[COMPLICATION.MONOCHROMATIC_IMAGE]"/></PartImage>
+          </Compare>
+        </Condition>
+        <Condition>
+          <Expressions><Expression name="b_mono"><![CDATA[[COMPLICATION.MONOCHROMATIC_IMAGE] != null]]></Expression></Expressions>
+          <Compare expression="b_mono">
+            <PartImage x="85" y="0" width="70" height="70" tintColor="#ff4c9aff"><Image resource="[COMPLICATION.MONOCHROMATIC_IMAGE]"/></PartImage>
+          </Compare>
+        </Condition>
+        <Condition>
+          <Expressions><Expression name="c_small"><![CDATA[[COMPLICATION.SMALL_IMAGE] != null]]></Expression></Expressions>
+          <Compare expression="c_small">
+            <PartImage x="170" y="0" width="70" height="70"><Image resource="[COMPLICATION.SMALL_IMAGE]"/></PartImage>
+          </Compare>
+        </Condition>
+        <Condition>
+          <Expressions><Expression name="d_amb"><![CDATA[[COMPLICATION.MONOCHROMATIC_IMAGE_AMBIENT] != null]]></Expression></Expressions>
+          <Compare expression="d_amb">
+            <PartImage x="255" y="0" width="70" height="70" tintColor="#ff4c9aff"><Image resource="[COMPLICATION.MONOCHROMATIC_IMAGE_AMBIENT]"/></PartImage>
+          </Compare>
+        </Condition>
+        <PartText x="335" y="5" width="105" height="60">
+          <Text align="START"><Font family="SYNC_TO_DEVICE" size="30" color="#ffffffff"><Template>%s<Parameter expression="[COMPLICATION.TEXT]"/></Template></Font></Text>
+        </PartText>
+        <PartText x="0" y="72" width="70" height="30"><Text align="CENTER"><Font family="SYNC_TO_DEVICE" size="20" color="#ff999999"><Template>A either</Template></Font></Text></PartText>
+        <PartText x="85" y="72" width="70" height="30"><Text align="CENTER"><Font family="SYNC_TO_DEVICE" size="20" color="#ff999999"><Template>B mono</Template></Font></Text></PartText>
+        <PartText x="170" y="72" width="70" height="30"><Text align="CENTER"><Font family="SYNC_TO_DEVICE" size="20" color="#ff999999"><Template>C small</Template></Font></Text></PartText>
+        <PartText x="255" y="72" width="70" height="30"><Text align="CENTER"><Font family="SYNC_TO_DEVICE" size="20" color="#ff999999"><Template>D amb</Template></Font></Text></PartText>
+      </Complication>
+      <Complication type="SHORT_TEXT">
+        <PartText x="0" y="0" width="440" height="70">
+          <Text align="CENTER"><Font family="SYNC_TO_DEVICE" size="34" color="#ffffffff"><Template>%s<Parameter expression="[COMPLICATION.TEXT]"/></Template></Font></Text>
+        </PartText>
+      </Complication>
+    </ComplicationSlot>
+  </Scene>
+</WatchFace>

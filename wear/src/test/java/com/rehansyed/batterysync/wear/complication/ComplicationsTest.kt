@@ -331,4 +331,65 @@ class ComplicationsTest {
         assertTrue(opaque.size > 100)
         assertTrue(opaque.all(::isRed))
     }
+
+    // ---- The neutral SmallImage: a face that kept the last SmallImage (Analog M4) kept the green one after the phone was unplugged ----
+
+    private val replacing = listOf(NeutralImage.ICON_RES, NeutralImage.PHOTO_RES, NeutralImage.TRANSPARENT, NeutralImage.WHITE)
+
+    @Test fun theDefaultKeepsTodaysDataUntilTheChoiceIsMade() {
+        assertEquals(NeutralImage.NONE, NEUTRAL_IMAGE)
+    }
+
+    @Test fun aStrategyThatAttachesASmallImageAttachesOneInEveryState() {
+        // Charging, critical and neutral alike: each update then carries its own SmallImage, so none can be left over from an earlier one.
+        for (mode in replacing) for (pl in State.entries) for (wl in State.entries) {
+            val tag = "$mode $pl $wl"
+            val d = buildCombined(c, device(pl), device(wl, DeviceKind.WATCH), GlyphStyle.INSIDE, now, mode) as LongTextComplicationData
+            assertNotNull(tag, d.smallImage)
+            assertNotNull(tag, d.smallImage!!.ambientImage)
+            assertEquals(tag, if (mode == NeutralImage.PHOTO_RES && pl !in setOf(State.CHARGING, State.CRITICAL) && wl !in setOf(State.CHARGING, State.CRITICAL)) SmallImageType.PHOTO else SmallImageType.ICON, d.smallImage!!.type)
+        }
+    }
+
+    @Test fun neverAttachesNoSmallImageInAnyStateAndTheStateStaysInTheMonochromeImage() {
+        for (pl in State.entries) for (wl in State.entries) {
+            val tag = "$pl $wl"
+            val d = buildCombined(c, device(pl), device(wl, DeviceKind.WATCH), GlyphStyle.INSIDE, now, NeutralImage.NEVER) as LongTextComplicationData
+            assertNull(tag, d.smallImage)
+            assertEquals(tag, tintFor(pl), tintOf(d.monochromaticImage!!.image))
+            assertEquals(tag, ComplicationIcons.glyph(DeviceKind.PHONE, pl, GlyphStyle.INSIDE), d.monochromaticImage!!.image.resId)
+        }
+    }
+
+    @Test fun noneAttachesOnlyWhileColouredWhichIsWhatCanStick() {
+        val charging = buildCombined(c, device(State.CHARGING), device(State.NORMAL, DeviceKind.WATCH), GlyphStyle.INSIDE, now, NeutralImage.NONE) as LongTextComplicationData
+        val neutral = buildCombined(c, device(State.NORMAL), device(State.NORMAL, DeviceKind.WATCH), GlyphStyle.INSIDE, now, NeutralImage.NONE) as LongTextComplicationData
+        assertNotNull(charging.smallImage); assertNull(neutral.smallImage)
+    }
+
+    /** The watch's icon (the monochromatic image's ambient image: the slot Analog M4 reads for it) is the same whatever the neutral strategy. */
+    @Test fun theWatchIconDoesNotChangeWithTheStrategy() {
+        for (pl in State.entries) for (wl in State.entries) {
+            val base = buildCombined(c, device(pl), device(wl, DeviceKind.WATCH), GlyphStyle.INSIDE, now, NeutralImage.NONE) as LongTextComplicationData
+            for (mode in NeutralImage.entries) {
+                val d = buildCombined(c, device(pl), device(wl, DeviceKind.WATCH), GlyphStyle.INSIDE, now, mode) as LongTextComplicationData
+                val tag = "$mode $pl $wl"
+                assertEquals(tag, base.monochromaticImage!!.ambientImage!!.resId, d.monochromaticImage!!.ambientImage!!.resId)
+                assertEquals(tag, tintOf(base.monochromaticImage!!.ambientImage!!), tintOf(d.monochromaticImage!!.ambientImage!!))
+            }
+        }
+    }
+
+    @Test fun deviceDataFollowsTheSameStrategies() {
+        val types = listOf(ComplicationType.SHORT_TEXT, ComplicationType.RANGED_VALUE, ComplicationType.LONG_TEXT)
+        for (type in types) for (look in listOf(State.CHARGING, State.NORMAL, State.CRITICAL)) {
+            for (mode in replacing) assertNotNull("$type $look $mode", smallOf(buildDeviceData(c, type, device(look), "Phone", ComplicationSource.PHONE, GlyphStyle.INSIDE, now, mode)!!))
+            assertNull("$type $look NEVER", smallOf(buildDeviceData(c, type, device(look), "Phone", ComplicationSource.PHONE, GlyphStyle.INSIDE, now, NeutralImage.NEVER)!!))
+        }
+        // A SMALL_IMAGE complication must carry an image: it gets the neutral white one, whatever the strategy.
+        for (mode in NeutralImage.entries) for (look in State.entries) {
+            val d = buildDeviceData(c, ComplicationType.SMALL_IMAGE, device(look), "Phone", ComplicationSource.PHONE, GlyphStyle.INSIDE, now, mode)
+            assertNotNull("$mode $look", smallOf(d!!))
+        }
+    }
 }
