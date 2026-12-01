@@ -158,9 +158,9 @@ class DeviceSpecTable(private val entries: List<Entry>) {
             // https://www.keychron.com/products/keychron-k6-wireless-mechanical-keyboard
             Entry(DeviceSpec("Keychron K6", ratedHours = 72.0, designCapacityMah = 4000.0), usbIds = setOf(0x05AC to 0x024F), rules = listOf(Rule("keychron", "k6", without = setOf("pro")))),
             // Reolink Video Doorbell (Battery), the original: 7,000 mAh, up to 5 months = 3,650 h. Found by the Home Assistant device's model text only,
-            // and only when it names this model: a model that does not say which doorbell it is gets no figure.
+            // and only when it names this model (Home Assistant shows it as "Reolink Video Doorbell Battery"): a model that does not say which doorbell it is gets no figure.
             // https://reolink.com/product/reolink-doorbell-battery/
-            Entry(DeviceSpec("Reolink Video Doorbell (Battery)", ratedHours = 3650.0, designCapacityMah = 7000.0), models = listOf("Reolink Video Doorbell (Battery)", "Reolink Doorbell Battery")),
+            Entry(DeviceSpec("Reolink Video Doorbell (Battery)", ratedHours = 3650.0, designCapacityMah = 7000.0), models = listOf("Reolink Video Doorbell Battery", "Reolink Video Doorbell (Battery)", "Reolink Doorbell Battery")),
             // Reolink Battery Video Doorbell (2nd Gen): up to 300 days = 7,200 h at 5 min of recording a day; the capacity is not published.
             // https://reolink.com/product/reolink-video-doorbell-2nd-gen/
             Entry(DeviceSpec("Reolink Battery Video Doorbell (2nd Gen)", ratedHours = 7200.0), models = listOf("Reolink Battery Video Doorbell (2nd Gen)", "Reolink Video Doorbell 2nd Gen")),

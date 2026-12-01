@@ -161,7 +161,7 @@ fun HomeAssistantScreen() {
                     ?.let { HomeAssistant.selectionOf(it, link).copy(backfilled = k.backfilled && link == k.linkedDeviceId) }
                     ?: k.copy(linkedDeviceId = link, backfilled = k.backfilled && link == k.linkedDeviceId)
             }
-            store.update { it.copy(selections = refreshed + added, linksVersion = HaStore.LINKS_VERSION) }
+            store.update { it.copy(selections = refreshed + added, linksVersion = HaStore.LINKS_VERSION, modelsVersion = HaStore.MODELS_VERSION) }
             HaSync.schedule(context)
             listing = null
             when (val o = HaSync.syncNow(context)) {

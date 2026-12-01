@@ -280,6 +280,8 @@ class Repository private constructor(context: Context) {
     suspend fun recordHomeAssistant(
         id: String, name: String, level: HomeAssistant.HaState, charging: HomeAssistant.HaState?, rows: List<HomeAssistant.Row>,
         checkedAtMs: Long = System.currentTimeMillis(),
+        /** The registry device's model of the sensor (its own row only): what the built-in spec lookup finds the rated figures by. */
+        model: String? = null,
     ): Int {
         val existing = dao.device(id)
         val old = existing?.let(::decodeState)
@@ -296,7 +298,7 @@ class Repository private constructor(context: Context) {
             // TODO(ha-power): when a power or current sensor of the same Home Assistant device is mapped (see HomeAssistant.chargingFor for the
             // way the charging sensor is matched), put its value in currentMa/voltageMv here: RateText then shows it as a real rate and
             // withRate below stands down. Nothing maps a power entity yet, so every Home Assistant rate is an estimate from level rows.
-            val next = HomeAssistant.toState(id, name, level, charging, old, checkedAtMs)?.let { n ->
+            val next = HomeAssistant.toState(id, name, level, charging, old, checkedAtMs, model)?.let { n ->
                 withRate(n, old, rows.map { RatePoint(it.atMs, it.level, it.chargeState == ChargeState.CHARGING || it.chargeState == ChargeState.FULL) } +
                     RateEstimator.pointOf(n.timestampMs, n.level, n.chargeState.name))
             }

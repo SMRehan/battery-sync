@@ -154,4 +154,15 @@ class DeviceSpecTableTest {
         assertNull(mah(SpecQuery(model = "Mac14,5"))) // the Mac sends its own design capacity
         assertNull(built.lookup(SpecQuery(model = "Mac14,9")))
     }
+
+    @Test fun theExactTextHomeAssistantShowsFindsTheOriginalDoorbellAndNotTheSecondGen() {
+        val q = SpecQuery(name = "Front door", model = "Reolink Video Doorbell Battery")
+        val m = built.lookup(q)
+        assertEquals("Reolink Video Doorbell (Battery)", m?.spec?.model); assertEquals(SpecVia.MODEL, m?.via)
+        assertEquals(3650.0, hours(q)); assertEquals(7000.0, mah(q))
+        assertEquals(7200.0, hours(SpecQuery(model = "Reolink Battery Video Doorbell (2nd Gen)")))
+        // A model text that is only part of either name does not pick one.
+        assertNull(built.lookup(SpecQuery(model = "Reolink Video Doorbell")))
+        assertNull(built.lookup(SpecQuery(model = "Reolink Battery Video Doorbell")))
+    }
 }
