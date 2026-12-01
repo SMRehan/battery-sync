@@ -120,7 +120,15 @@ object Notifications {
     const val CHANNEL_ALERTS = "alerts"
     const val ONGOING_ID = 1
 
-    /** Explicit groups (no summary) so Android never auto-groups the ongoing notification under the alerts. */
+    /** The [GROUP_STATUS] summary; the system shows a group with one child as that child alone. */
+    const val STATUS_SUMMARY_ID = 2
+
+    /**
+     * The ongoing notification's own group, with a summary ([statusSummary]). Android 16 force-groups a group child
+     * without a summary like an ungrouped notification, so without one it was aggregated with the update notice and
+     * the alerts: the lock screen and the always-on display showed only the group's header, and snoozing another
+     * notice took it along. The alerts keep their summary-less group and are still auto-grouped as before.
+     */
     const val GROUP_STATUS = "bs.status"
     const val GROUP_ALERTS = "bs.alerts"
 
@@ -293,13 +301,21 @@ object Notifications {
             .setOnlyAlertOnce(true)
             .setShowWhen(false)
             .setCategory(Notification.CATEGORY_STATUS)
+            // Private: with "hide sensitive content" the lock screen and the always-on display show the public
+            // version instead, which carries the phone line and a device count but no device names.
+            .setVisibility(Notification.VISIBILITY_PRIVATE)
             .setContentIntent(openApp(context))
             .addAction(action(context, R.drawable.ic_bs_refresh, "Refresh", ACTION_REFRESH))
 
-        if (!plan.customView && Build.VERSION.SDK_INT >= 36) {
-            if (m.charging) charging(context, b, m) else standard(context, b, m)
+        val live = !plan.customView && Build.VERSION.SDK_INT >= 36
+        b.setPublicVersion(publicVersion(context, m, smallIcon, live))
+        if (live) {
+            // The full line names the other devices; the public version swaps them for a count.
+            val devices = if (m.charging) m.text.takeIf { m.rows.isNotEmpty() } else m.text
+            val sub = if (m.charging) m.markEnd else m.subText
+            applyLive(context, b, m, phoneLine(m, devices), sub.ifEmpty { null })
         } else {
-            // The standard fields are set in every state: the one-line (minimized) form, TalkBack and the lock screen use them.
+            // The standard fields are set in every state: the one-line (minimized) form and TalkBack use them (the lock screen shows the public version).
             b.setContentTitle(m.minimizedTitle).setContentText(m.collapsedText).setSubText(m.subText)
                 .setStyle(Notification.DecoratedCustomViewStyle())
                 .setCustomContentView(collapsedView(context, m))
@@ -314,38 +330,112 @@ object Notifications {
         return b.build()
     }
 
-    /** Charging on Android 16+: no custom view; a ProgressStyle Live Update with a point at the alarm level. */
-    @RequiresApi(36)
-    private fun charging(context: Context, b: Notification.Builder, m: NotifModel) {
-        val phone = m.phone ?: return
-        val alarm = m.alarmLevel
+    /** Title and text of the phone's line: the Live Update's title and text, and all the lock screen shows. */
+    internal data class PhoneLine(val title: String, val text: String?)
+
+    /**
+     * The phone's line, shared by the ongoing notification and its public version so the two never disagree.
+     * Charging: "Charging · 37%" and "+462 mA", then [devicesText] (see [NotificationText.chargingLive]).
+     * Otherwise the one-line title ("82% · 30% at 23:40") and [devicesText]. Before the first reading, "Monitoring".
+     * The notification passes the devices by name; the public version passes only their count.
+     */
+    internal fun phoneLine(m: NotifModel, devicesText: String?): PhoneLine {
+        val phone = m.phone ?: return PhoneLine(m.minimizedTitle, "Monitoring")
+        if (!m.charging) return PhoneLine(m.minimizedTitle, devicesText)
         val at = m.minutesToTarget?.let { time(m.nowMs + it * 60_000L) }
         val (title, text) = NotificationText.chargingLive(
-            phone.level, phone.currentMa, m.text.takeIf { m.rows.isNotEmpty() }, alarm, at, m.fullEtaMs, m.fullApprox, m.nowMs, ::time,
+            phone.level, phone.currentMa, devicesText, m.alarmLevel, at, m.fullEtaMs, m.fullApprox, m.nowMs, ::time,
         )
-        b.setContentTitle(title).setContentText(text)
-            .setSubText(m.markEnd.ifEmpty { null })
-            .setStyle(progressStyle(context, phone.level, alarm))
-            .addExtras(android.os.Bundle().apply { putBoolean(EXTRA_REQUEST_PROMOTED_ONGOING, true) })
-        // The chip keeps the alarm time while the alarm is armed, else the full time.
-        NotificationText.shortCriticalText(true, m.minutesToTarget, alarm, m.fullEtaMs, m.nowMs, ::time)?.let { b.setShortCriticalText(it) }
+        return PhoneLine(title, text)
     }
 
-    /** Live notification "Always", not charging: no custom view; title and text, progress = the battery level, chip "82%". */
+    /**
+     * What the lock screen and the always-on display show while "hide sensitive content" is on: the phone's
+     * line ([phoneLine]) with the other devices as a count ("+3 devices"), never a device name. Same channel,
+     * small icon, category, progress and Live Update request as the notification itself.
+     */
+    private fun publicVersion(context: Context, m: NotifModel, smallIcon: Int, live: Boolean): Notification {
+        val p = Notification.Builder(context, CHANNEL_STATUS)
+            .setSmallIcon(smallIcon)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setShowWhen(false)
+            .setCategory(Notification.CATEGORY_STATUS)
+            .setVisibility(Notification.VISIBILITY_PUBLIC)
+            .setContentIntent(openApp(context))
+        val line = phoneLine(m, NotificationText.deviceCountText(m.rows))
+        val phone = m.phone
+        if (live && Build.VERSION.SDK_INT >= 36 && phone != null) {
+            applyLive(context, p, m, line, null)
+        } else {
+            p.setContentTitle(line.title).setContentText(line.text)
+            if (phone != null) p.setProgress(100, phone.level.coerceIn(0, 100), false)
+        }
+        return p.build()
+    }
+
+    /**
+     * Android 16+ Live Update, no custom view: [line] as title and text, a ProgressStyle bar at the level and the
+     * status-bar chip. Charging: a point at the alarm level, the chip shows the alarm time, else the full time.
+     * Otherwise (Live notification "Always"): the bar in the phone's (or the low) colour, chip "82%".
+     */
     @RequiresApi(36)
-    private fun standard(context: Context, b: Notification.Builder, m: NotifModel) {
+    private fun applyLive(context: Context, b: Notification.Builder, m: NotifModel, line: PhoneLine, subText: String?) {
         val phone = m.phone ?: return
-        val low = m.phoneState == PhoneState.LOW
-        val fill = context.getColor(if (low) R.color.notif_low_fill else R.color.notif_phone_fill)
-        b.setContentTitle(m.minimizedTitle).setContentText(m.text).setSubText(m.subText.ifEmpty { null })
-            .setStyle(
-                Notification.ProgressStyle()
-                    .setStyledByProgress(true)
-                    .setProgressSegments(listOf(Notification.ProgressStyle.Segment(100).setColor(fill)))
-                    .setProgress(phone.level.coerceIn(0, 100)),
-            )
+        b.setContentTitle(line.title).setContentText(line.text).setSubText(subText)
+            .setStyle(if (m.charging) progressStyle(context, phone.level, m.alarmLevel) else standardStyle(context, phone.level, m.phoneState == PhoneState.LOW))
             .addExtras(android.os.Bundle().apply { putBoolean(EXTRA_REQUEST_PROMOTED_ONGOING, true) })
-            .setShortCriticalText("${phone.level}%")
+        val chip = if (m.charging) NotificationText.shortCriticalText(true, m.minutesToTarget, m.alarmLevel, m.fullEtaMs, m.nowMs, ::time)
+        else "${phone.level}%"
+        chip?.let { b.setShortCriticalText(it) }
+    }
+
+    /** Not charging: the bar is the battery level in the phone's colour, or the low colour. */
+    @RequiresApi(36)
+    private fun standardStyle(context: Context, level: Int, low: Boolean): Notification.ProgressStyle {
+        val fill = context.getColor(if (low) R.color.notif_low_fill else R.color.notif_phone_fill)
+        return Notification.ProgressStyle()
+            .setStyledByProgress(true)
+            .setProgressSegments(listOf(Notification.ProgressStyle.Segment(100).setColor(fill)))
+            .setProgress(level.coerceIn(0, 100))
+    }
+
+    /**
+     * The summary of [GROUP_STATUS], on [channelId] (the ongoing notification's channel, so both sit in the same shade
+     * section). Silent and ongoing, with nothing sensitive in it; it is never drawn while the group has its one child.
+     */
+    fun statusSummary(context: Context, channelId: String): Notification =
+        Notification.Builder(context, channelId)
+            .setSmallIcon(R.drawable.ic_stat_phone)
+            .setGroup(GROUP_STATUS)
+            .setGroupSummary(true)
+            .setGroupAlertBehavior(Notification.GROUP_ALERT_CHILDREN)
+            .setSortKey("0")
+            .setContentTitle("battery-sync")
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setShowWhen(false)
+            .setCategory(Notification.CATEGORY_STATUS)
+            .setVisibility(Notification.VISIBILITY_PUBLIC)
+            .setContentIntent(openApp(context))
+            .build()
+
+    /**
+     * Posts the [GROUP_STATUS] summary for [ongoing] unless it is already showing on the same channel. Called right
+     * before every post of the ongoing notification, so a summary that went missing comes back with the next update.
+     */
+    fun ensureStatusSummary(context: Context, ongoing: Notification) {
+        val nm = context.getSystemService(NotificationManager::class.java)
+        val channel = ongoing.channelId ?: CHANNEL_STATUS
+        val showing = runCatching {
+            nm.activeNotifications.any { it.id == STATUS_SUMMARY_ID && it.notification.channelId == channel }
+        }.getOrDefault(false)
+        if (!showing) runCatching { nm.notify(STATUS_SUMMARY_ID, statusSummary(context, channel)) }
+    }
+
+    /** Removes the [GROUP_STATUS] summary once the ongoing notification is gone (the service stopped). */
+    fun cancelStatusSummary(context: Context) {
+        runCatching { context.getSystemService(NotificationManager::class.java).cancel(STATUS_SUMMARY_ID) }
     }
 
     /** Whether Android lets the app post Live Updates (API 36+); true where the question does not exist. */

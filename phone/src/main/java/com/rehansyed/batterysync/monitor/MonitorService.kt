@@ -202,6 +202,7 @@ class MonitorService : LifecycleService() {
         runCatching { unregisterReceiver(receiver) }
         if (::bluetooth.isInitialized) bluetooth.stop()
         if (::inputDevices.isInitialized) inputDevices.stop()
+        Notifications.cancelStatusSummary(this)
         instance = null
         super.onDestroy()
     }
@@ -209,6 +210,7 @@ class MonitorService : LifecycleService() {
     private fun startInForeground() {
         val n = Notifications.ongoing(this, null, emptyList(), null, settings.chargeAlarmLevel, System.currentTimeMillis())
         val type = if (Build.VERSION.SDK_INT >= 34) ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE else 0
+        Notifications.ensureStatusSummary(this, n)
         ServiceCompat.startForeground(this, Notifications.ONGOING_ID, n, type)
         Notifications.deleteLegacyChannel(this)
     }
@@ -495,6 +497,7 @@ class MonitorService : LifecycleService() {
         val n = Notifications.ongoing(this, phone, others, predictionText, alarm, now, fullEta, hideUntilMs, notifHistory, predictionCertainty, settings.liveMode,
             settings.units(settings.designCapacityMah.takeIf { it > 0 } ?: systemCapacity), phone?.fullApprox ?: true,
             signals = prioritySignals)
+        Notifications.ensureStatusSummary(this, n)
         runCatching { getSystemService(NotificationManager::class.java).notify(Notifications.ONGOING_ID, n) }
     }
 
