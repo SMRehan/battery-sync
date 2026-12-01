@@ -150,6 +150,24 @@ func peerStatusLines(dir: URL, now: Int64 = Int64(Date().timeIntervalSince1970 *
         try? png.write(to: URL(fileURLWithPath: path))
         exit(0)
     }
+    // `glyphs`: the doorbell next to the speaker (and the other new device glyphs), as badges in one row, to compare art.
+    if mode == "glyphs" {
+        let keys = ["doorbell", "speaker", "camera", "lock", "thermostat", "light"]
+        let side = 240, gap = 24
+        let out = NSImage(size: NSSize(width: keys.count * (side + gap) + gap, height: side + 2 * gap))
+        out.lockFocus()
+        (dark ? NSColor.black : NSColor.white).setFill()
+        NSRect(origin: .zero, size: out.size).fill()
+        for (i, k) in keys.enumerated() {
+            guard let g = BSGlyph(rawValue: k), let png = g.badgePNG(pixels: side), let img = NSImage(data: png) else { continue }
+            img.draw(in: NSRect(x: gap + i * (side + gap), y: gap, width: side, height: side))
+        }
+        out.unlockFocus()
+        if let tiff = out.tiffRepresentation, let rep = NSBitmapImageRep(data: tiff), let png = rep.representation(using: .png, properties: [:]) {
+            try? png.write(to: URL(fileURLWithPath: path))
+        }
+        exit(0)
+    }
     let model = AppModel(live: false)
     model.macName = "MacBook Pro"  // a sample, never this Mac's own name
     let now = Int64(Date().timeIntervalSince1970 * 1000)
@@ -249,7 +267,7 @@ if let i = args.firstIndex(of: "--fixture-status") { fixtureStatus(count: (i + 1
 if args.contains("--hid-battery") { hidBatteryWatch(arguments: args) }
 if args.contains("--peer-loopback-demo") { peerLoopbackDemo() }
 if let i = args.firstIndex(of: "--render-preview"), i + 1 < args.count {
-    let mode = ["pair", "waiting", "unpaired", "peers", "keyblocked", "keysnoozed", "noicons", "badge"].first { args.contains($0) }
+    let mode = ["pair", "waiting", "unpaired", "peers", "keyblocked", "keysnoozed", "noicons", "badge", "glyphs"].first { args.contains($0) }
     MainActor.assumeIsolated { renderPreview(path: args[i + 1], dark: args.contains("dark"), mode: mode) }
 }
 
