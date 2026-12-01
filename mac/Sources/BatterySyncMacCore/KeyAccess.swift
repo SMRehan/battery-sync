@@ -166,24 +166,62 @@ public enum KeyReadReporter {
     }
 }
 
-/// When to show and clear the "Allow battery-sync to use its pairing key" notification: once when the problem is first seen,
-/// again only if it is still there after `repeatAfter`, and cleared as soon as the keys read.
-public struct KeyAccessAlertPolicy: Equatable, Sendable {
-    public enum Action: Equatable, Sendable { case none, notify, clear }
-    public static let repeatAfter: TimeInterval = 6 * 3600
-    public private(set) var lastNotified: Date?
+/// What the app shows while this build may not read its pairing keys, decided on every check (launch, each minute while
+/// blocked, after a blocked read, after the window's button, at a snooze's end):
+/// - a menu bar item (the app has none otherwise) while blocked and not snoozed;
+/// - a notification that stays in Notification Centre: posted when blocked, re-posted only if it was dismissed and the last post
+///   is `repostAfter` old, and right away when a snooze ends; removed when snoozed and when the keys read;
+/// - "Snooze for a day" hides both for `snoozeFor`; the window's notice stays, with "Snoozed until ...".
+/// Keys that read again clear everything, the snooze too. The snooze end is stored by the app (state.json) and handed back here.
+public struct KeyWarningPolicy: Equatable, Sendable {
+    public static let repostAfter: TimeInterval = 6 * 3600
+    public static let snoozeFor: TimeInterval = 24 * 3600
 
-    public init() {}
+    public enum NotificationAction: Equatable, Sendable { case none, post, remove }
 
-    public mutating func update(needsAllow: Bool, now: Date) -> Action {
+    public struct Decision: Equatable, Sendable {
+        public var menuBarItem: Bool
+        public var notification: NotificationAction
+        /// The snooze changed (set, ended or cleared): store `snoozedUntil`.
+        public var snoozeChanged: Bool
+    }
+
+    public private(set) var lastPosted: Date?
+    public private(set) var snoozedUntil: Date?
+
+    public init(snoozedUntil: Date? = nil) { self.snoozedUntil = snoozedUntil }
+
+    public func isSnoozed(now: Date) -> Bool { snoozedUntil.map { now < $0 } ?? false }
+
+    /// `notificationShown`: whether the notification is still in Notification Centre (not dismissed).
+    public mutating func update(needsAllow: Bool, notificationShown: Bool, now: Date) -> Decision {
+        var changed = false
         if !needsAllow {
-            guard lastNotified != nil else { return .none }
-            lastNotified = nil
-            return .clear
+            changed = snoozedUntil != nil
+            snoozedUntil = nil
+            let remove = lastPosted != nil || notificationShown
+            lastPosted = nil
+            return Decision(menuBarItem: false, notification: remove ? .remove : .none, snoozeChanged: changed)
         }
-        if let last = lastNotified, now.timeIntervalSince(last) < Self.repeatAfter { return .none }
-        lastNotified = now
-        return .notify
+        if let until = snoozedUntil {
+            if now < until {
+                return Decision(menuBarItem: false, notification: notificationShown ? .remove : .none, snoozeChanged: false)
+            }
+            snoozedUntil = nil   // the snooze is over and the keys are still blocked: both come back now
+            lastPosted = nil
+            changed = true
+        }
+        let due: Bool
+        if let last = lastPosted { due = !notificationShown && now.timeIntervalSince(last) >= Self.repostAfter } else { due = !notificationShown }
+        if due { lastPosted = now }
+        if lastPosted == nil && notificationShown { lastPosted = now }  // posted by an earlier run of the app
+        return Decision(menuBarItem: true, notification: due ? .post : .none, snoozeChanged: changed)
+    }
+
+    /// "Snooze for a day": hides the menu bar item and the notification until `now + snoozeFor`.
+    public mutating func snooze(now: Date) -> Decision {
+        snoozedUntil = now.addingTimeInterval(Self.snoozeFor)
+        return Decision(menuBarItem: false, notification: .remove, snoozeChanged: true)
     }
 }
 
@@ -191,4 +229,7 @@ public enum KeyAccessText {
     public static let title = "Allow battery-sync to use its pairing key"
     public static let body = "macOS asks again after each update of the app. Until you choose Always Allow, your phone and other Macs can't connect."
     public static let button = "Allow access…"
+    public static let menuHeader = "battery-sync can't use its pairing key"
+    public static let snooze = "Snooze for a day"
+    public static let open = "Open battery-sync"
 }

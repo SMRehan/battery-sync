@@ -77,17 +77,72 @@ final class FakeKeychain: KeychainSecretReader, @unchecked Sendable {
         #expect(box.got == [errSecInteractionNotAllowed, errSecAuthFailed])
     }
 
-    @Test func notificationOnceThenAfterSixHoursAndClearedWhenAllowed() {
-        var p = KeyAccessAlertPolicy()
-        let t0 = Date(timeIntervalSince1970: 1_800_000_000)
-        #expect(p.update(needsAllow: false, now: t0) == .none)
-        #expect(p.update(needsAllow: true, now: t0) == .notify)
-        #expect(p.update(needsAllow: true, now: t0 + 60) == .none)
-        #expect(p.update(needsAllow: true, now: t0 + KeyAccessAlertPolicy.repeatAfter - 1) == .none)
-        #expect(p.update(needsAllow: true, now: t0 + KeyAccessAlertPolicy.repeatAfter) == .notify)
-        #expect(p.update(needsAllow: false, now: t0 + KeyAccessAlertPolicy.repeatAfter + 60) == .clear)
-        #expect(p.update(needsAllow: false, now: t0 + KeyAccessAlertPolicy.repeatAfter + 120) == .none)
-        #expect(p.update(needsAllow: true, now: t0 + KeyAccessAlertPolicy.repeatAfter + 180) == .notify)
+    // MARK: Warning policy (injected clock)
+
+    let t0 = Date(timeIntervalSince1970: 1_800_000_000)
+    typealias D = KeyWarningPolicy.Decision
+
+    @Test func blockedShowsMenuItemAndPostsOnceWhileTheNotificationStays() {
+        var p = KeyWarningPolicy()
+        #expect(p.update(needsAllow: false, notificationShown: false, now: t0) == D(menuBarItem: false, notification: .none, snoozeChanged: false))
+        #expect(p.update(needsAllow: true, notificationShown: false, now: t0) == D(menuBarItem: true, notification: .post, snoozeChanged: false))
+        // Still in Notification Centre: never posted again, however long it stays blocked.
+        #expect(p.update(needsAllow: true, notificationShown: true, now: t0 + 60) == D(menuBarItem: true, notification: .none, snoozeChanged: false))
+        #expect(p.update(needsAllow: true, notificationShown: true, now: t0 + 2 * KeyWarningPolicy.repostAfter) == D(menuBarItem: true, notification: .none, snoozeChanged: false))
+    }
+
+    @Test func aDismissedNotificationComesBackAfterSixHours() {
+        var p = KeyWarningPolicy()
+        _ = p.update(needsAllow: true, notificationShown: false, now: t0)
+        #expect(p.update(needsAllow: true, notificationShown: false, now: t0 + KeyWarningPolicy.repostAfter - 1).notification == .none)
+        #expect(p.update(needsAllow: true, notificationShown: false, now: t0 + KeyWarningPolicy.repostAfter).notification == .post)
+        #expect(p.update(needsAllow: true, notificationShown: false, now: t0 + KeyWarningPolicy.repostAfter + 60).notification == .none)
+    }
+
+    @Test func keysThatReadClearEverythingTheSnoozeToo() {
+        var p = KeyWarningPolicy()
+        _ = p.update(needsAllow: true, notificationShown: false, now: t0)
+        _ = p.snooze(now: t0 + 10)
+        #expect(p.update(needsAllow: false, notificationShown: false, now: t0 + 20) == D(menuBarItem: false, notification: .remove, snoozeChanged: true))
+        #expect(p.snoozedUntil == nil)
+        #expect(p.update(needsAllow: false, notificationShown: false, now: t0 + 30) == D(menuBarItem: false, notification: .none, snoozeChanged: false))
+        // Blocked again later: a fresh warning.
+        #expect(p.update(needsAllow: true, notificationShown: false, now: t0 + 40).notification == .post)
+    }
+
+    @Test func snoozeHidesBothForADayThenBothComeBack() {
+        var p = KeyWarningPolicy()
+        _ = p.update(needsAllow: true, notificationShown: false, now: t0)
+        #expect(p.snooze(now: t0 + 60) == D(menuBarItem: false, notification: .remove, snoozeChanged: true))
+        #expect(p.snoozedUntil == t0 + 60 + KeyWarningPolicy.snoozeFor && p.isSnoozed(now: t0 + 120))
+        #expect(p.update(needsAllow: true, notificationShown: false, now: t0 + 3600) == D(menuBarItem: false, notification: .none, snoozeChanged: false))
+        // A notification still showing while snoozed is taken away.
+        #expect(p.update(needsAllow: true, notificationShown: true, now: t0 + 7200).notification == .remove)
+        // The snooze ends: menu bar item and notification right away, and the stored snooze goes.
+        let end = t0 + 60 + KeyWarningPolicy.snoozeFor
+        #expect(p.update(needsAllow: true, notificationShown: false, now: end) == D(menuBarItem: true, notification: .post, snoozeChanged: true))
+        #expect(p.snoozedUntil == nil && !p.isSnoozed(now: end))
+    }
+
+    @Test func aStoredSnoozeSurvivesARestartAndAnEarlierPostIsKept() {
+        var p = KeyWarningPolicy(snoozedUntil: t0 + 3600)
+        #expect(p.update(needsAllow: true, notificationShown: false, now: t0).menuBarItem == false)
+        var q = KeyWarningPolicy()
+        // The previous run's notification is still there after a restart: not posted twice.
+        #expect(q.update(needsAllow: true, notificationShown: true, now: t0) == D(menuBarItem: true, notification: .none, snoozeChanged: false))
+        #expect(q.update(needsAllow: true, notificationShown: false, now: t0 + 60).notification == .none)
+        #expect(q.update(needsAllow: true, notificationShown: false, now: t0 + KeyWarningPolicy.repostAfter).notification == .post)
+    }
+
+    @Test func snoozeIsStoredInState() {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("bs-snooze-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let a = AppState(directory: dir)
+        #expect(a.keyWarningSnoozedUntil == nil && AppState.existingKeySnooze(directory: dir) == nil)
+        a.setKeyWarningSnoozedUntil(t0)
+        #expect(AppState(directory: dir).keyWarningSnoozedUntil == t0 && AppState.existingKeySnooze(directory: dir) == t0)
+        a.setKeyWarningSnoozedUntil(nil)
+        #expect(AppState(directory: dir).keyWarningSnoozedUntil == nil)
     }
 
     /// The real reader on a service nobody uses: no items, no prompt, "not found".

@@ -80,7 +80,12 @@ func printStatus() -> Never {
     lines.append("Paired phones: \(phones)")
     // Reads every key with prompts off: shows nothing, prints no key bytes.
     let services = PeerLinkModel.keyServices()
-    lines.append(KeyAccessCheck.run(reader: SystemKeychainReader(), phoneService: services.phone, peerService: services.peers, allowUI: false).statusLine)
+    let keys = KeyAccessCheck.run(reader: SystemKeychainReader(), phoneService: services.phone, peerService: services.peers, allowUI: false)
+    var keyLine = keys.statusLine
+    if keys.needsAllow, let until = AppState.existingKeySnooze(directory: dir), until > Date() {
+        keyLine = keyLine.replacingOccurrences(of: "(macOS asks after each update)", with: "(macOS asks after each update) (snoozed until \(Format.stamp(Int64(until.timeIntervalSince1970 * 1000))))")
+    }
+    lines.append(keyLine)
     lines.append("Last sync: " + (stored?.lastSyncMs.map { "\(Format.stamp($0)) (\(Format.ago(from: $0)))" } ?? "never"))
     let h = HistorySummary.read(directory: dir, ackMs: stored?.historyAckMs)
     var hist = "History: \(h.count) readings"
@@ -133,7 +138,7 @@ func peerStatusLines(dir: URL, now: Int64 = Int64(Date().timeIntervalSince1970 *
     return lines
 }
 
-/// `--render-preview <out.png> [dark] [pair|waiting|unpaired|peers|keyblocked]`: dev aid, renders the status window (or with `pair`/`waiting` the
+/// `--render-preview <out.png> [dark] [pair|waiting|unpaired|peers|keyblocked|keysnoozed]`: dev aid, renders the status window (or with `pair`/`waiting` the
 /// pairing panel) with sample devices to a PNG and exits. Touches no Bluetooth and records nothing.
 @MainActor func renderPreview(path: String, dark: Bool, mode: String?) -> Never {
     NSApplication.shared.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
@@ -188,6 +193,7 @@ func peerStatusLines(dir: URL, now: Int64 = Int64(Date().timeIntervalSince1970 *
     model.login = .on
     if mode == "pair" { model.link.pairing = .awaitingUser(code: "482913") }
     if mode == "keyblocked" { model.keyAccess = KeyAccessReport(phone: .needsAllow, peers: .noKeys) }
+    if mode == "keysnoozed" { model.keyAccess = KeyAccessReport(phone: .needsAllow, peers: .noKeys); model.keySnoozedUntil = Date().addingTimeInterval(KeyWarningPolicy.snoozeFor) }
     if mode == "waiting" { model.link.pairing = .awaitingPhone(code: "482913") }
     let view: AnyView = (mode == "pair" || mode == "waiting") ? AnyView(PairingView(model: model)) : AnyView(StatusView(model: model, scrolls: false).fixedSize(horizontal: false, vertical: true))
     let renderer = ImageRenderer(content: view.environment(\.colorScheme, dark ? .dark : .light))
@@ -225,7 +231,7 @@ if let i = args.firstIndex(of: "--fixture-status") { fixtureStatus(count: (i + 1
 if args.contains("--hid-battery") { hidBatteryWatch(arguments: args) }
 if args.contains("--peer-loopback-demo") { peerLoopbackDemo() }
 if let i = args.firstIndex(of: "--render-preview"), i + 1 < args.count {
-    let mode = ["pair", "waiting", "unpaired", "peers", "keyblocked"].first { args.contains($0) }
+    let mode = ["pair", "waiting", "unpaired", "peers", "keyblocked", "keysnoozed"].first { args.contains($0) }
     MainActor.assumeIsolated { renderPreview(path: args[i + 1], dark: args.contains("dark"), mode: mode) }
 }
 

@@ -7,6 +7,7 @@ public final class AppState: @unchecked Sendable {
         var macId: String; var lastSeq: UInt64; var lastSyncMs: Int64?
         var historyAckMs: Int64?; var loginItemSet: Bool?
         var lowAlerts: Bool?; var lowAlertLevel: Int?
+        var keyWarningSnoozedUntilMs: Int64?
     }
 
     private let url: URL
@@ -58,6 +59,21 @@ public final class AppState: @unchecked Sendable {
     /// "Notify when a device is low" (off by default) and its level (20 % by default).
     public var lowAlerts: Bool { lock.withLock { stored.lowAlerts ?? false } }
     public var lowAlertLevel: Int { lock.withLock { stored.lowAlertLevel ?? 20 } }
+
+    /// "Snooze for a day" on the pairing key warning (KeyWarningPolicy); nil when not snoozed.
+    public var keyWarningSnoozedUntil: Date? {
+        lock.withLock { stored.keyWarningSnoozedUntilMs.map { Date(timeIntervalSince1970: Double($0) / 1000) } }
+    }
+    public func setKeyWarningSnoozedUntil(_ d: Date?) {
+        lock.withLock { stored.keyWarningSnoozedUntilMs = d.map { Int64($0.timeIntervalSince1970 * 1000) }; save() }
+    }
+
+    /// The stored snooze without creating any state (for `--status`).
+    public static func existingKeySnooze(directory: URL) -> Date? {
+        guard let data = try? Data(contentsOf: directory.appendingPathComponent("state.json")),
+              let s = try? JSONDecoder().decode(Stored.self, from: data), let ms = s.keyWarningSnoozedUntilMs else { return nil }
+        return Date(timeIntervalSince1970: Double(ms) / 1000)
+    }
     public func setLowAlerts(_ on: Bool, level: Int) { lock.withLock { stored.lowAlerts = on; stored.lowAlertLevel = level; save() } }
 
     /// The stored state without creating any (for `--status`).

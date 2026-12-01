@@ -22,8 +22,13 @@ final class AppModel: ObservableObject {
     @Published var loginError: String?
     /// Whether this build may read its pairing keys (KeyAccess.swift); nil until the first check.
     @Published var keyAccess: KeyAccessReport?
-    /// Called on every key access check result.
-    var onKeyAccess: ((KeyAccessReport) -> Void)?
+    /// "Snooze for a day" on the warning: the menu bar item and notification are hidden until then (state.json).
+    @Published var keySnoozedUntil: Date?
+    /// What to show for the warning (menu bar item, notification), after every check; set by the app delegate.
+    var onKeyWarning: ((KeyWarningPolicy.Decision) -> Void)?
+    /// Whether the warning notification is still in Notification Centre; set by the app delegate.
+    var keyNotificationShown: () async -> Bool = { false }
+    private var keyPolicy = KeyWarningPolicy()
     private var keyRecheck: Timer?
     private var lastKeyCheck = Date.distantPast
     @Published var historyCount = 0
@@ -80,6 +85,8 @@ final class AppModel: ObservableObject {
         link.pairedPhones = keys.allPhoneIds().count
         link.lastSyncMs = state.lastSyncMs
         lowAlerts = state.lowAlerts
+        keyPolicy = KeyWarningPolicy(snoozedUntil: state.keyWarningSnoozedUntil)
+        keySnoozedUntil = keyPolicy.snoozedUntil
         lowAlertLevel = state.lowAlertLevel
         phone = phones.document?.phone
         phoneReceivedAtMs = phones.receivedAtMs
@@ -277,7 +284,7 @@ final class AppModel: ObservableObject {
 
     private func applyKeyAccess(_ report: KeyAccessReport) {
         keyAccess = report
-        onKeyAccess?(report)
+        evaluateKeyWarning()
         // While blocked, look again every minute so the warning goes as soon as Always Allow was chosen in the system prompt.
         if report.needsAllow {
             if keyRecheck == nil {
@@ -286,6 +293,28 @@ final class AppModel: ObservableObject {
         } else {
             keyRecheck?.invalidate(); keyRecheck = nil
         }
+    }
+
+    /// Runs the warning policy on the last check: menu bar item, notification, snooze end.
+    func evaluateKeyWarning(now: Date = Date()) {
+        guard let report = keyAccess else { return }
+        Task { @MainActor in
+            let shown = await keyNotificationShown()
+            apply(keyDecision: keyPolicy.update(needsAllow: report.needsAllow, notificationShown: shown, now: now))
+        }
+    }
+
+    /// "Snooze for a day" (menu bar item or notification).
+    func snoozeKeyWarning(now: Date = Date()) {
+        apply(keyDecision: keyPolicy.snooze(now: now))
+    }
+
+    private func apply(keyDecision d: KeyWarningPolicy.Decision) {
+        if d.snoozeChanged {
+            keySnoozedUntil = keyPolicy.snoozedUntil
+            state.setKeyWarningSnoozedUntil(keyPolicy.snoozedUntil)
+        }
+        onKeyWarning?(d)
     }
 
     private func keyReadBlocked() {

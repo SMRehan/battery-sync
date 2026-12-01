@@ -396,6 +396,9 @@ struct KeyAccessNotice: View {
             }
             Text(KeyAccessText.body).font(Brand.bodyMedium).fixedSize(horizontal: false, vertical: true)
             Text("Click the button, then choose Always Allow in the macOS prompt.").font(Brand.bodyMedium).fixedSize(horizontal: false, vertical: true)
+            if let until = model.keySnoozedUntil, until > Date() {
+                Text("Snoozed until \(Format.clock(until)): no menu bar item or notification till then.").font(Brand.labelMedium).fixedSize(horizontal: false, vertical: true)
+            }
             Button(KeyAccessText.button) { model.checkKeyAccess(allowUI: true) }.buttonStyle(PrimaryButton())
         }
         .foregroundStyle(Brand.onErrorContainer)
