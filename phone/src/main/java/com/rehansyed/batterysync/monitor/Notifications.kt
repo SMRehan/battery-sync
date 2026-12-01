@@ -120,7 +120,15 @@ object Notifications {
     const val CHANNEL_ALERTS = "alerts"
     const val ONGOING_ID = 1
 
-    /** Explicit groups (no summary) so Android never auto-groups the ongoing notification under the alerts. */
+    /** The [GROUP_STATUS] summary; the system shows a group with one child as that child alone. */
+    const val STATUS_SUMMARY_ID = 2
+
+    /**
+     * The ongoing notification's own group, with a summary ([statusSummary]). Android 16 force-groups a group child
+     * without a summary like an ungrouped notification, so without one it was aggregated with the update notice and
+     * the alerts: the lock screen and the always-on display showed only the group's header, and snoozing another
+     * notice took it along. The alerts keep their summary-less group and are still auto-grouped as before.
+     */
     const val GROUP_STATUS = "bs.status"
     const val GROUP_ALERTS = "bs.alerts"
 
@@ -390,6 +398,44 @@ object Notifications {
             .setStyledByProgress(true)
             .setProgressSegments(listOf(Notification.ProgressStyle.Segment(100).setColor(fill)))
             .setProgress(level.coerceIn(0, 100))
+    }
+
+    /**
+     * The summary of [GROUP_STATUS], on [channelId] (the ongoing notification's channel, so both sit in the same shade
+     * section). Silent and ongoing, with nothing sensitive in it; it is never drawn while the group has its one child.
+     */
+    fun statusSummary(context: Context, channelId: String): Notification =
+        Notification.Builder(context, channelId)
+            .setSmallIcon(R.drawable.ic_stat_phone)
+            .setGroup(GROUP_STATUS)
+            .setGroupSummary(true)
+            .setGroupAlertBehavior(Notification.GROUP_ALERT_CHILDREN)
+            .setSortKey("0")
+            .setContentTitle("battery-sync")
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setShowWhen(false)
+            .setCategory(Notification.CATEGORY_STATUS)
+            .setVisibility(Notification.VISIBILITY_PUBLIC)
+            .setContentIntent(openApp(context))
+            .build()
+
+    /**
+     * Posts the [GROUP_STATUS] summary for [ongoing] unless it is already showing on the same channel. Called right
+     * before every post of the ongoing notification, so a summary that went missing comes back with the next update.
+     */
+    fun ensureStatusSummary(context: Context, ongoing: Notification) {
+        val nm = context.getSystemService(NotificationManager::class.java)
+        val channel = ongoing.channelId ?: CHANNEL_STATUS
+        val showing = runCatching {
+            nm.activeNotifications.any { it.id == STATUS_SUMMARY_ID && it.notification.channelId == channel }
+        }.getOrDefault(false)
+        if (!showing) runCatching { nm.notify(STATUS_SUMMARY_ID, statusSummary(context, channel)) }
+    }
+
+    /** Removes the [GROUP_STATUS] summary once the ongoing notification is gone (the service stopped). */
+    fun cancelStatusSummary(context: Context) {
+        runCatching { context.getSystemService(NotificationManager::class.java).cancel(STATUS_SUMMARY_ID) }
     }
 
     /** Whether Android lets the app post Live Updates (API 36+); true where the question does not exist. */
