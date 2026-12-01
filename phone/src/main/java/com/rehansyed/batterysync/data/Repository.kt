@@ -247,11 +247,17 @@ class Repository private constructor(context: Context) {
         sentAtMs: Long = System.currentTimeMillis(),
         nowMs: Long = System.currentTimeMillis(),
     ): MacRecordResult {
-        val r = MacStore(dao).record(snapshot, sentAtMs, nowMs)
+        val store = MacStore(dao)
+        val r = store.record(snapshot, sentAtMs, nowMs)
+        // A Mac that now sends a device with its address leaves the old address-less row behind: fold it into the addressed one.
+        store.foldAddressless()
         // The Mac's cycles and health as of today, for its daily series (its history adds the days the phone was away).
         snapshot.mac?.let { MacMerge.macState(it, sentAtMs, nowMs) }?.let { s -> MacHealth.pointOf(s)?.let { macHealth.add(s.deviceId, listOf(it)) } }
         return r
     }
+
+    /** Folds old address-less Mac rows into their addressed twins ([MacStore.foldAddressless]); a startup pass for rows made before the Mac fixed its list. */
+    suspend fun foldAddresslessMacRows(): Int = MacStore(dao).foldAddressless()
 
     /**
      * Stores one page of the Mac's own history ([MacStore.recordHistory]): rows under their original times and the daily health

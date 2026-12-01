@@ -2,6 +2,9 @@ package com.rehansyed.batterysync.mac
 
 import com.rehansyed.batterysync.data.BatteryDao
 import com.rehansyed.batterysync.data.DeviceEntity
+import com.rehansyed.batterysync.data.DeviceLinkEntity
+import com.rehansyed.batterysync.shared.DeviceLinks
+import com.rehansyed.batterysync.shared.MacFold
 import com.rehansyed.batterysync.data.ReadingEntity
 import com.rehansyed.batterysync.data.Source
 import com.rehansyed.batterysync.shared.BatteryState
@@ -158,6 +161,30 @@ class MacStore(private val dao: BatteryDao) {
         }
         if (rows.isNotEmpty()) dao.insertReadings(rows)
         return MacHistoryResult(macRows, rows.size - macRows, valid.mapNotNull(MacHealth::pointOf))
+    }
+
+    /**
+     * Folds the address-less rows an older Mac build left behind (`macdev:<name>|<KIND>`) into the addressed row the same Mac sends now
+     * ([MacFold]): the readings move onto the addressed row, which keeps its own state and takes the old row's settings where it has none,
+     * a link the user made follows, and the old row is deleted. Runs at start and after every Mac snapshot; a pass with nothing to fold
+     * changes nothing. Returns how many rows folded.
+     */
+    suspend fun foldAddressless(): Int {
+        val states = dao.devices().mapNotNull(::decode)
+        var links = dao.links().associate { it.deviceId to it.leadId }
+        var folded = 0
+        for (f in MacFold.plan(states)) {
+            val from = dao.device(f.fromId) ?: continue
+            val to = dao.device(f.intoId) ?: continue
+            links = DeviceLinks.replaceRow(links, f.fromId, f.intoId)
+            val target = to.copy(
+                ratedHours = to.ratedHours ?: from.ratedHours, designCapacityMah = to.designCapacityMah ?: from.designCapacityMah,
+                alertLevel = to.alertLevel ?: from.alertLevel, alertEnabled = to.alertEnabled && from.alertEnabled,
+            )
+            dao.foldRow(f.fromId, f.intoId, target, links.map { (m, lead) -> DeviceLinkEntity(m, lead) })
+            folded++
+        }
+        return folded
     }
 
     /** A row the user hid is not in the visible list but must still absorb the Mac's reading instead of being added a second time. */

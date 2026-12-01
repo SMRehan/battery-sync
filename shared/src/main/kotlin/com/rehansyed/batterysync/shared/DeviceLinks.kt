@@ -55,6 +55,17 @@ object DeviceLinks {
         return out
     }
 
+    /**
+     * [links] after the row [old] went away into the row [new] (two rows folded into one): [old] leaves its group, and [new] joins the group
+     * [old] was in, so a link the user made on the old row is not lost.
+     */
+    fun replaceRow(links: Links, old: String, new: String): Links {
+        val others = membersOf(old, links).filter { it != old }
+        val without = unlink(links, old)
+        val anchor = others.firstOrNull() ?: return without
+        return if (leadOf(new, without) == leadOf(anchor, without)) without else link(without, new, anchor)
+    }
+
     /** [links] with a row's id changed from [old] to [new] (the row's id updated, e.g. a device that got a Bluetooth address): the link follows it, as member or lead. */
     fun rename(links: Links, old: String, new: String): Links {
         if (old == new) return links

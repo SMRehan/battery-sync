@@ -233,6 +233,28 @@ interface BatteryDao {
         insertLinks(links)
     }
 
+    /** Readings of [from] that [to] already has a row for (same time) go; the rest are [moveReadings]'s. */
+    @Query("DELETE FROM reading WHERE deviceId = :from AND timestampMs IN (SELECT timestampMs FROM reading WHERE deviceId = :to)")
+    suspend fun dropReadingsAlreadyOn(from: String, to: String)
+
+    @Query("UPDATE reading SET deviceId = :to WHERE deviceId = :from")
+    suspend fun moveReadings(from: String, to: String)
+
+    /**
+     * Folds the row [from] into [to] in one transaction: its readings move across (a time [to] already has is not doubled), [target] (the
+     * addressed row with the settings the old row had, if it had none) is stored, the old row is deleted, [links] is the new set of links
+     * and a picked icon moves with it.
+     */
+    @androidx.room.Transaction
+    suspend fun foldRow(from: String, to: String, target: DeviceEntity, links: List<DeviceLinkEntity>) {
+        dropReadingsAlreadyOn(from, to)
+        moveReadings(from, to)
+        upsertDevice(target)
+        deleteDevice(from)
+        replaceLinks(links)
+        icon(from)?.let { if (icon(to) == null) setIcon(DeviceIconEntity(to, it.icon)); deleteIcon(from) }
+    }
+
     /** A row's id updated: its link follows it, as a member and as a lead. */
     @androidx.room.Transaction
     suspend fun renameLinkedId(old: String, new: String) {
