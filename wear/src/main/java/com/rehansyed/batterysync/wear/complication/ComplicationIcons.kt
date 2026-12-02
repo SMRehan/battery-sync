@@ -22,7 +22,7 @@ import com.rehansyed.batterysync.wear.R
 object ComplicationIcons {
     /**
      * The complication icon for a [kind] in a [look] drawn in [style]: the plain icon when nothing is notable, the outline with a
-     * large "!" for low and critical, and for charging / full-on-charger a solid silhouette with the bolt / plug cut out (style A)
+     * large "!" for low, a solid silhouette with the "!" cut out for critical (style A), and for charging / full-on-charger a solid silhouette with the bolt / plug cut out (style A)
      * or the outline with the bolt / plug beside it (style B). Never a bare bolt: every look carries its device.
      */
     @DrawableRes
@@ -31,7 +31,8 @@ object ComplicationIcons {
         return when (look) {
             ComplicationLook.State.NORMAL -> ComplicationGlyphs.plain.getValue(k)
             ComplicationLook.State.LOW -> ComplicationGlyphs.outline.getValue("${k}_low")
-            ComplicationLook.State.CRITICAL -> ComplicationGlyphs.outline.getValue("${k}_crit")
+            ComplicationLook.State.CRITICAL ->
+                if (style == GlyphStyle.INSIDE) ComplicationGlyphs.silhouette.getValue("${ComplicationLook.iconKey(kind)}_crit_a") else ComplicationGlyphs.outline.getValue("${k}_crit")
             ComplicationLook.State.CHARGING ->
                 if (style == GlyphStyle.INSIDE) ComplicationGlyphs.silhouette.getValue("${ComplicationLook.iconKey(kind)}_chg_a") else ComplicationGlyphs.outline.getValue("${k}_chg_b")
             ComplicationLook.State.FULL ->
@@ -50,7 +51,8 @@ object ComplicationIcons {
         return when (look) {
             ComplicationLook.State.NORMAL -> IconKeyGlyphs.plain.getValue(k)
             ComplicationLook.State.LOW -> IconKeyGlyphs.low.getValue(k)
-            ComplicationLook.State.CRITICAL -> IconKeyGlyphs.crit.getValue(k)
+            ComplicationLook.State.CRITICAL ->
+                if (style == GlyphStyle.INSIDE) ComplicationGlyphs.silhouette.getValue("generic_crit_a") else IconKeyGlyphs.crit.getValue(k)
             ComplicationLook.State.CHARGING ->
                 if (style == GlyphStyle.INSIDE) ComplicationGlyphs.silhouette.getValue("generic_chg_a") else IconKeyGlyphs.chgB.getValue(k)
             ComplicationLook.State.FULL ->

@@ -34,11 +34,28 @@ class TestVariantComplicationService : SuspendingComplicationDataSourceService()
             return NoDataComplicationData()
         }
         prefs.edit().putBoolean(KEY_SENT_NODATA, false).apply()
+        if (variant == "GATE" || variant == "GATE_EMPTY") {
+            // The production path: today's data (SmallImage only while coloured) behind SmallImageGate, which answers once between a
+            // coloured and a neutral state. GATE_EMPTY answers EmptyComplicationData instead of NoData, to compare what a face drops.
+            val data = buildCombined(this, phone.withReach(true), watch, ComplicationStyle.get(this), now, NeutralImage.NONE)
+            val key = "TestVariant:${request.complicationInstanceId}"
+            return SmallImageGate.answer(Store(this), key, data) {
+                ComplicationDataSourceUpdateRequester.create(this, ComponentName(this, TestVariantComplicationService::class.java)).requestUpdate(request.complicationInstanceId)
+            }.let { if (variant == "GATE_EMPTY" && it is NoDataComplicationData) androidx.wear.watchface.complications.data.EmptyComplicationData() else it }
+        }
         val mode = NeutralImage.entries.firstOrNull { it.name == variant } ?: NeutralImage.NONE
         return buildCombined(this, phone.withReach(true), watch, ComplicationStyle.get(this), now, mode)
     }
 
     override fun getPreviewData(type: ComplicationType): ComplicationData? = null
+
+    private class Store(c: Context) : SmallImageGate.Store {
+        private val p = c.getSharedPreferences("test-gate", Context.MODE_PRIVATE)
+        override fun had(key: String) = p.getBoolean("had:$key", false)
+        override fun setHad(key: String, value: Boolean) = p.edit().putBoolean("had:$key", value).apply()
+        override fun pending(key: String) = p.getBoolean("pending:$key", false)
+        override fun setPending(key: String, value: Boolean) = p.edit().putBoolean("pending:$key", value).apply()
+    }
 
     companion object {
         const val PREFS = "test-variant"

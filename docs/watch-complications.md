@@ -39,3 +39,16 @@ fails), and `<Condition>` on `[COMPLICATION.SMALL_IMAGE] != null` picks between 
 
 A slot that was ever given a SmallImage keeps that state until the face reloads, so `NEVER` and `NONE` need a face reload on a watch that already ran an
 older build; `WHITE` works at once.
+
+## SmallImageGate (what the app does now)
+
+Leaving charging or critical (data with a SmallImage, then data without) first answers `NoDataComplicationData` once, asks for an update at once, and sends the
+real data on that request (`SmallImageGate`, state kept per complication instance). `EmptyComplicationData` is not an option: the library rejects it
+("Cannot send data of TYPE_NOT_CONFIGURED or TYPE_EMPTY") and the provider process dies.
+
+On the test face, after the NoData the stale green bolt is gone and the monochromatic pattern (B) shows the plain icon in the face colour. The either/or
+pattern (A) and the SmallImage pattern (C) draw nothing, because the face still counts a SmallImage as present (it never reads as null again until the
+face reloads). A face that draws the SmallImage whenever present would therefore show nothing instead of the old green bolt. Analog M4 is not checked.
+Test with `--es variant GATE` (and `GATE_EMPTY`, which crashes the provider on purpose).
+
+Critical is a solid silhouette with the "!" cut out (`ic_cs_<key>_crit_a`, style A), matching the charging one; low stays the outline with the "!" disc.

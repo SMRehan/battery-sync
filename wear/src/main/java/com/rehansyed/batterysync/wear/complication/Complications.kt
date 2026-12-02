@@ -228,7 +228,8 @@ class PhoneComplicationService : SuspendingComplicationDataSourceService() {
     override suspend fun onComplicationRequest(request: ComplicationRequest): ComplicationData? {
         val phone = WearState.phone(this) ?: return NoDataComplicationData()
         val reachable = WearState.phoneReachable(this)
-        return buildDeviceData(this, request.complicationType, phone.withReach(reachable), "Phone", ComplicationSource.PHONE)
+        val data = buildDeviceData(this, request.complicationType, phone.withReach(reachable), "Phone", ComplicationSource.PHONE) ?: return null
+        return SmallImageGate.answer(this, PhoneComplicationService::class.java, request.complicationInstanceId, data)
     }
 
     override fun getPreviewData(type: ComplicationType): ComplicationData? =
@@ -239,7 +240,8 @@ class PhoneComplicationService : SuspendingComplicationDataSourceService() {
 class WatchComplicationService : SuspendingComplicationDataSourceService() {
     override suspend fun onComplicationRequest(request: ComplicationRequest): ComplicationData? {
         val watch = WearState.watchState(this) ?: return NoDataComplicationData()
-        return buildDeviceData(this, request.complicationType, watch, "Watch", ComplicationSource.WATCH)
+        val data = buildDeviceData(this, request.complicationType, watch, "Watch", ComplicationSource.WATCH) ?: return null
+        return SmallImageGate.answer(this, WatchComplicationService::class.java, request.complicationInstanceId, data)
     }
 
     override fun getPreviewData(type: ComplicationType): ComplicationData? =
@@ -256,7 +258,8 @@ class CombinedComplicationService : SuspendingComplicationDataSourceService() {
         if (request.complicationType != ComplicationType.LONG_TEXT) return null
         val phone = WearState.phone(this)?.withReach(WearState.phoneReachable(this)) ?: return NoDataComplicationData()
         val watch = WearState.watchState(this)
-        return buildCombined(this, phone, watch, ComplicationStyle.get(this), System.currentTimeMillis())
+        val data = buildCombined(this, phone, watch, ComplicationStyle.get(this), System.currentTimeMillis())
+        return SmallImageGate.answer(this, CombinedComplicationService::class.java, request.complicationInstanceId, data)
     }
 
     override fun getPreviewData(type: ComplicationType): ComplicationData? =
@@ -299,7 +302,8 @@ class LowestComplicationService : SuspendingComplicationDataSourceService() {
         val now = System.currentTimeMillis()
         val lowest = WearState.devices(this).filter { !DisplayRules.isStale(it, now) }.minByOrNull { it.level }
             ?: return NoDataComplicationData()
-        return buildDeviceData(this, request.complicationType, lowest, lowest.kind.name.lowercase(), ComplicationSource.LOWEST)
+        val data = buildDeviceData(this, request.complicationType, lowest, lowest.kind.name.lowercase(), ComplicationSource.LOWEST) ?: return null
+        return SmallImageGate.answer(this, LowestComplicationService::class.java, request.complicationInstanceId, data)
     }
 
     override fun getPreviewData(type: ComplicationType): ComplicationData? =
