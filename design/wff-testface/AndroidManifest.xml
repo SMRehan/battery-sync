@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A Watch Face Format face with one LONG_TEXT slot that draws every image the combined complication supplies, side by side, so what a
+     face does with SmallImage and MonochromaticImage after a state change can be seen on an emulator. Not shipped. See README.md. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.rehansyed.batterysync.testface">
+    <uses-feature android:name="android.hardware.type.watch" />
+    <application android:label="BS complication test face" android:hasCode="false">
+        <property android:name="com.google.wear.watchface.format.version" android:value="2" />
+        <meta-data android:name="com.google.android.wearable.standalone" android:value="true" />
+        <meta-data android:name="com.google.android.wearable.watchface.preview" android:resource="@drawable/preview" />
+        <meta-data android:name="com.google.android.wearable.watchface.preview_circular" android:resource="@drawable/preview" />
+    </application>
+</manifest>

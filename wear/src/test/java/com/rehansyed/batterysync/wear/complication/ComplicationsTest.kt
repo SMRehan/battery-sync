@@ -123,7 +123,9 @@ class ComplicationsTest {
         assertEquals(R.drawable.ic_cs_phone_full_a, ComplicationIcons.glyph(DeviceKind.PHONE, State.FULL, GlyphStyle.INSIDE))
         assertEquals(R.drawable.ic_cs_phone_full_b, ComplicationIcons.glyph(DeviceKind.PHONE, State.FULL, GlyphStyle.LEFT))
         assertEquals(R.drawable.ic_cs_phone_low, ComplicationIcons.glyph(DeviceKind.PHONE, State.LOW, GlyphStyle.LEFT))
-        assertEquals(R.drawable.ic_cs_phone_crit, ComplicationIcons.glyph(DeviceKind.PHONE, State.CRITICAL, GlyphStyle.INSIDE))
+        assertEquals(R.drawable.ic_cs_phone_crit_a, ComplicationIcons.glyph(DeviceKind.PHONE, State.CRITICAL, GlyphStyle.INSIDE))
+        assertEquals(R.drawable.ic_cs_phone_crit, ComplicationIcons.glyph(DeviceKind.PHONE, State.CRITICAL, GlyphStyle.LEFT))
+        assertEquals(R.drawable.ic_cs_generic_crit_a, ComplicationIcons.glyph(DeviceKind.MOUSE, State.CRITICAL, GlyphStyle.INSIDE))
         assertEquals(R.drawable.ic_cs_watch_chg_a, ComplicationIcons.glyph(DeviceKind.WATCH, State.CHARGING, GlyphStyle.INSIDE))
         assertEquals(R.drawable.ic_cs_buds_full_b, ComplicationIcons.glyph(DeviceKind.EARBUDS, State.FULL, GlyphStyle.LEFT))
         assertEquals(R.drawable.ic_cs_laptop_chg_a, ComplicationIcons.glyph(DeviceKind.LAPTOP, State.CHARGING, GlyphStyle.INSIDE))
@@ -330,5 +332,140 @@ class ComplicationsTest {
         val opaque = pixels(b).filter { Color.alpha(it) > 200 }
         assertTrue(opaque.size > 100)
         assertTrue(opaque.all(::isRed))
+    }
+
+    // ---- The neutral SmallImage: a face that kept the last SmallImage (Analog M4) kept the green one after the phone was unplugged ----
+
+    private val replacing = listOf(NeutralImage.ICON_RES, NeutralImage.PHOTO_RES, NeutralImage.TRANSPARENT, NeutralImage.WHITE)
+
+    @Test fun theDefaultKeepsTodaysDataUntilTheChoiceIsMade() {
+        assertEquals(NeutralImage.NONE, NEUTRAL_IMAGE)
+    }
+
+    @Test fun aStrategyThatAttachesASmallImageAttachesOneInEveryState() {
+        // Charging, critical and neutral alike: each update then carries its own SmallImage, so none can be left over from an earlier one.
+        for (mode in replacing) for (pl in State.entries) for (wl in State.entries) {
+            val tag = "$mode $pl $wl"
+            val d = buildCombined(c, device(pl), device(wl, DeviceKind.WATCH), GlyphStyle.INSIDE, now, mode) as LongTextComplicationData
+            assertNotNull(tag, d.smallImage)
+            assertNotNull(tag, d.smallImage!!.ambientImage)
+            assertEquals(tag, if (mode == NeutralImage.PHOTO_RES && pl !in setOf(State.CHARGING, State.CRITICAL) && wl !in setOf(State.CHARGING, State.CRITICAL)) SmallImageType.PHOTO else SmallImageType.ICON, d.smallImage!!.type)
+        }
+    }
+
+    @Test fun neverAttachesNoSmallImageInAnyStateAndTheStateStaysInTheMonochromeImage() {
+        for (pl in State.entries) for (wl in State.entries) {
+            val tag = "$pl $wl"
+            val d = buildCombined(c, device(pl), device(wl, DeviceKind.WATCH), GlyphStyle.INSIDE, now, NeutralImage.NEVER) as LongTextComplicationData
+            assertNull(tag, d.smallImage)
+            assertEquals(tag, tintFor(pl), tintOf(d.monochromaticImage!!.image))
+            assertEquals(tag, ComplicationIcons.glyph(DeviceKind.PHONE, pl, GlyphStyle.INSIDE), d.monochromaticImage!!.image.resId)
+        }
+    }
+
+    @Test fun noneAttachesOnlyWhileColouredWhichIsWhatCanStick() {
+        val charging = buildCombined(c, device(State.CHARGING), device(State.NORMAL, DeviceKind.WATCH), GlyphStyle.INSIDE, now, NeutralImage.NONE) as LongTextComplicationData
+        val neutral = buildCombined(c, device(State.NORMAL), device(State.NORMAL, DeviceKind.WATCH), GlyphStyle.INSIDE, now, NeutralImage.NONE) as LongTextComplicationData
+        assertNotNull(charging.smallImage); assertNull(neutral.smallImage)
+    }
+
+    /** The watch's icon (the monochromatic image's ambient image: the slot Analog M4 reads for it) is the same whatever the neutral strategy. */
+    @Test fun theWatchIconDoesNotChangeWithTheStrategy() {
+        for (pl in State.entries) for (wl in State.entries) {
+            val base = buildCombined(c, device(pl), device(wl, DeviceKind.WATCH), GlyphStyle.INSIDE, now, NeutralImage.NONE) as LongTextComplicationData
+            for (mode in NeutralImage.entries) {
+                val d = buildCombined(c, device(pl), device(wl, DeviceKind.WATCH), GlyphStyle.INSIDE, now, mode) as LongTextComplicationData
+                val tag = "$mode $pl $wl"
+                assertEquals(tag, base.monochromaticImage!!.ambientImage!!.resId, d.monochromaticImage!!.ambientImage!!.resId)
+                assertEquals(tag, tintOf(base.monochromaticImage!!.ambientImage!!), tintOf(d.monochromaticImage!!.ambientImage!!))
+            }
+        }
+    }
+
+    @Test fun deviceDataFollowsTheSameStrategies() {
+        val types = listOf(ComplicationType.SHORT_TEXT, ComplicationType.RANGED_VALUE, ComplicationType.LONG_TEXT)
+        for (type in types) for (look in listOf(State.CHARGING, State.NORMAL, State.CRITICAL)) {
+            for (mode in replacing) assertNotNull("$type $look $mode", smallOf(buildDeviceData(c, type, device(look), "Phone", ComplicationSource.PHONE, GlyphStyle.INSIDE, now, mode)!!))
+            assertNull("$type $look NEVER", smallOf(buildDeviceData(c, type, device(look), "Phone", ComplicationSource.PHONE, GlyphStyle.INSIDE, now, NeutralImage.NEVER)!!))
+        }
+        // A SMALL_IMAGE complication must carry an image: it gets the neutral white one, whatever the strategy.
+        for (mode in NeutralImage.entries) for (look in State.entries) {
+            val d = buildDeviceData(c, ComplicationType.SMALL_IMAGE, device(look), "Phone", ComplicationSource.PHONE, GlyphStyle.INSIDE, now, mode)
+            assertNotNull("$mode $look", smallOf(d!!))
+        }
+    }
+
+    // ---- SmallImageGate: a face keeps the last SmallImage, so leaving charging / critical answers "no data" once first ----
+
+    private class MemStore : SmallImageGate.Store {
+        val had = HashMap<String, Boolean>()
+        val pending = HashMap<String, Boolean>()
+        override fun had(key: String) = had[key] ?: false
+        override fun setHad(key: String, value: Boolean) { had[key] = value }
+        override fun pending(key: String) = pending[key] ?: false
+        override fun setPending(key: String, value: Boolean) { pending[key] = value }
+    }
+
+    private fun combined(look: State, watch: State = State.NORMAL, mode: NeutralImage = NeutralImage.NONE) =
+        buildCombined(c, device(look), device(watch, DeviceKind.WATCH), GlyphStyle.INSIDE, now, mode)
+
+    @Test fun leavingChargingAnswersNoDataOnceThenTheRealData() {
+        val store = MemStore()
+        var asked = 0
+        fun ask(d: ComplicationData) = SmallImageGate.answer(store, "k", d) { asked++ }
+        assertTrue(ask(combined(State.CHARGING)) is LongTextComplicationData)
+        val dropped = ask(combined(State.NORMAL))
+        assertTrue(dropped is androidx.wear.watchface.complications.data.NoDataComplicationData)
+        assertEquals(1, asked)
+        val real = ask(combined(State.NORMAL))
+        assertTrue(real is LongTextComplicationData)
+        assertNull(smallOf(real))
+        assertEquals(1, asked)
+        // Settled neutral: no more resets.
+        assertTrue(ask(combined(State.NORMAL)) is LongTextComplicationData)
+        assertEquals(1, asked)
+    }
+
+    @Test fun leavingCriticalAndTheWatchChargingAreGatedToo() {
+        for ((from, to) in listOf(State.CRITICAL to State.NORMAL, State.CHARGING to State.LOW, State.CRITICAL to State.FULL)) {
+            val store = MemStore()
+            SmallImageGate.answer(store, "k", combined(from)) {}
+            assertTrue("$from -> $to", SmallImageGate.answer(store, "k", combined(to)) {} is androidx.wear.watchface.complications.data.NoDataComplicationData)
+        }
+        val store = MemStore()
+        SmallImageGate.answer(store, "k", combined(State.NORMAL, State.CHARGING)) {}
+        assertTrue(SmallImageGate.answer(store, "k", combined(State.NORMAL, State.NORMAL)) {} is androidx.wear.watchface.complications.data.NoDataComplicationData)
+    }
+
+    @Test fun otherChangesPassStraightThrough() {
+        val store = MemStore()
+        var asked = 0
+        fun ask(d: ComplicationData) = SmallImageGate.answer(store, "k", d) { asked++ }
+        // neutral -> charging -> critical (still a SmallImage) -> charging: nothing to drop each time.
+        for (look in listOf(State.NORMAL, State.CHARGING, State.CRITICAL, State.CHARGING, State.CRITICAL)) assertTrue(ask(combined(look)) is LongTextComplicationData)
+        assertEquals(0, asked)
+    }
+
+    @Test fun eachComplicationInstanceHasItsOwnState() {
+        val store = MemStore()
+        SmallImageGate.answer(store, "a", combined(State.CHARGING)) {}
+        assertTrue(SmallImageGate.answer(store, "b", combined(State.NORMAL)) {} is LongTextComplicationData)
+        assertTrue(SmallImageGate.answer(store, "a", combined(State.NORMAL)) {} is androidx.wear.watchface.complications.data.NoDataComplicationData)
+    }
+
+    @Test fun deviceDataTypesAreGatedTheSame() {
+        for (type in listOf(ComplicationType.RANGED_VALUE, ComplicationType.SHORT_TEXT, ComplicationType.LONG_TEXT)) {
+            val store = MemStore()
+            fun data(look: State) = buildDeviceData(c, type, device(look), "Phone", ComplicationSource.PHONE, GlyphStyle.INSIDE, now, NeutralImage.NONE)!!
+            SmallImageGate.answer(store, "k", data(State.CHARGING)) {}
+            assertTrue("$type", SmallImageGate.answer(store, "k", data(State.NORMAL)) {} is androidx.wear.watchface.complications.data.NoDataComplicationData)
+            assertTrue("$type", SmallImageGate.answer(store, "k", data(State.NORMAL)) {} !is androidx.wear.watchface.complications.data.NoDataComplicationData)
+        }
+    }
+
+    @Test fun criticalIsAFilledGlyphLikeCharging() {
+        for (kind in DeviceKind.entries) {
+            assertTrue("$kind", ComplicationIcons.glyph(kind, State.CRITICAL, GlyphStyle.INSIDE) != ComplicationIcons.glyph(kind, State.LOW, GlyphStyle.INSIDE))
+        }
     }
 }

@@ -55,6 +55,9 @@ class SeedReceiver : BroadcastReceiver() {
             "none" -> WearState.saveDevices(c, Protocol.encodeDevices(emptyList()))
         }
         WearState.setDebugReach(c, !stale && i.getBooleanExtra("connected", true))
+        i.getStringExtra("variant")?.let { TestVariantComplicationService.setVariant(c, it.uppercase()) }
+        androidx.wear.watchface.complications.datasource.ComplicationDataSourceUpdateRequester
+            .create(c, android.content.ComponentName(c, TestVariantComplicationService::class.java)).requestUpdateAll()
         i.getStringExtra("style")?.let { ComplicationStyle.set(c, GlyphStyle.of(it)) } ?: WearState.refreshComplications(c)
     }
 }

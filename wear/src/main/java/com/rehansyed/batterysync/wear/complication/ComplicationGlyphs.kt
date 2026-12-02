@@ -57,18 +57,23 @@ internal object ComplicationGlyphs {
         "OTHER_full_b" to R.drawable.ic_cs_bluetooth_full_b,
     )
 
-    /** `<key>_<chg_a|full_a>`: the solid silhouettes, per [com.rehansyed.batterysync.shared.ComplicationLook.iconKey]. */
+    /** `<key>_<chg_a|full_a|crit_a>`: the solid silhouettes, per [com.rehansyed.batterysync.shared.ComplicationLook.iconKey]. */
     val silhouette: Map<String, Int> = mapOf(
         "phone_chg_a" to R.drawable.ic_cs_phone_chg_a,
         "phone_full_a" to R.drawable.ic_cs_phone_full_a,
+        "phone_crit_a" to R.drawable.ic_cs_phone_crit_a,
         "watch_chg_a" to R.drawable.ic_cs_watch_chg_a,
         "watch_full_a" to R.drawable.ic_cs_watch_full_a,
+        "watch_crit_a" to R.drawable.ic_cs_watch_crit_a,
         "buds_chg_a" to R.drawable.ic_cs_buds_chg_a,
         "buds_full_a" to R.drawable.ic_cs_buds_full_a,
+        "buds_crit_a" to R.drawable.ic_cs_buds_crit_a,
         "laptop_chg_a" to R.drawable.ic_cs_laptop_chg_a,
         "laptop_full_a" to R.drawable.ic_cs_laptop_full_a,
+        "laptop_crit_a" to R.drawable.ic_cs_laptop_crit_a,
         "generic_chg_a" to R.drawable.ic_cs_generic_chg_a,
         "generic_full_a" to R.drawable.ic_cs_generic_full_a,
+        "generic_crit_a" to R.drawable.ic_cs_generic_crit_a,
     )
 
     /** `<DeviceKind name>` to the plain outline icon. */
