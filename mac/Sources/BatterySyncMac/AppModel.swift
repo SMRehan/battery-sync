@@ -206,7 +206,8 @@ final class AppModel: ObservableObject {
         guard devicesLoaded else { return }  // the first battery read comes before the first device read; wait for both
         // Low = the alert level when alerts are on, else the window's 15 % (same as its colours).
         widgets.publish(battery: battery, shown: shown, phoneOnly: phoneOnly,
-                        otherMacs: otherMacs + peerSections.flatMap { ($0.battery.map { [$0] } ?? []) + $0.devices.map(\.shown) }, phone: phone,
+                        otherMacs: otherMacs + peerSections.flatMap { ($0.battery.map { [$0] } ?? []) + $0.devices.map(\.shown) },
+                        directMacs: Set(peerSections.map(\.name)), phone: phone,
                         phoneReceivedAtMs: phoneReceivedAtMs, phonePaired: link.pairedPhones > 0, macName: macName,
                         lowLevel: lowAlerts ? lowAlertLevel : WidgetPriority.defaultLowLevel, nowMs: Self.nowMs())
     }

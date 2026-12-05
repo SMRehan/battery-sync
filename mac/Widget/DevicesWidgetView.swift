@@ -60,7 +60,7 @@ struct WidgetPalette {
             return Family(fill: pick(0x8EACE3, 0x415F91), track: pick(0xD6E3FF, 0x0A305F), content: pick(0x001B3E, 0xD6E3FF),
                           chargeFill: pick(0x7491C6, 0x274777), chargeStripe: pick(0x8EACE3, 0x415F91), statusGlyph: pick(0xD6E3FF, 0x0A305F))
         }
-        if !item.source.viaPhone {
+        if item.hasDirectLink {
             return Family(fill: pick(0xC29DDA, 0x715188), track: pick(0xF3DAFF, 0x412357), content: pick(0x2A0C40, 0xF3DAFF),
                           chargeFill: pick(0xA683BE, 0x583A6F), chargeStripe: pick(0xC29DDA, 0x715188), statusGlyph: pick(0xF3DAFF, 0x412357))
         }

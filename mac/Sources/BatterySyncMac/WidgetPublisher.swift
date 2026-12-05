@@ -21,7 +21,7 @@ final class WidgetPublisher {
     /// Builds the widget items from the app's model: this Mac's battery, the merged device list (`shown`: what this Mac reads, with
     /// fresher phone values filled in), the devices only the phone knows (`phoneOnly`), the other Macs it relays (`otherMacs`) and the
     /// phone itself. Writes the snapshot and reloads if due.
-    func publish(battery: MacBattery?, shown: [ShownDevice], phoneOnly: [ShownDevice], otherMacs: [ShownDevice], phone: PhoneInfo?,
+    func publish(battery: MacBattery?, shown: [ShownDevice], phoneOnly: [ShownDevice], otherMacs: [ShownDevice], directMacs: Set<String> = [], phone: PhoneInfo?,
                  phoneReceivedAtMs: Int64?, phonePaired: Bool, macName: String, lowLevel: Int, nowMs: Int64) {
         var items: [WidgetItem] = []
         if let b = battery {
@@ -34,11 +34,13 @@ final class WidgetPublisher {
         }
         for s in shown + phoneOnly + otherMacs {
             let d = s.device
-            if let item = WidgetItemBuilder.shown(addr: d.addr, name: d.name, kind: d.kind.rawValue, minorType: d.minorType, level: d.level,
+            if var item = WidgetItemBuilder.shown(addr: d.addr, name: d.name, kind: d.kind.rawValue, minorType: d.minorType, level: d.level,
                                                   left: d.left, right: d.right, caseLevel: d.caseLevel,
                                                   partCharging: d.charging == true || d.leftCharging == true || d.rightCharging == true, state: s.state,
                                                   connected: s.connected, readingAtMs: s.readingAtMs, macSrc: d.src,
                                                   phoneSource: s.phoneSource, via: s.via, icon: s.icon, tracker: tracker) {
+                // A Mac this Mac is paired with directly: its own battery row is a link of this Mac's own.
+                if item.kind == "MAC", let v = s.via, directMacs.contains(v) { item.direct = true }
                 items.append(item)
             }
         }
