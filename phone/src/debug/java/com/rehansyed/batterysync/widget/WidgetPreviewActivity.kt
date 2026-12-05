@@ -19,7 +19,6 @@ import com.rehansyed.batterysync.shared.DeviceKind
 import com.rehansyed.batterysync.shared.EarbudsMode
 import com.rehansyed.batterysync.shared.PhonePolicy
 import com.rehansyed.batterysync.shared.WidgetSettings
-import com.rehansyed.batterysync.shared.WidgetSlots
 import kotlinx.coroutines.runBlocking
 import java.util.Locale
 
@@ -28,22 +27,18 @@ import java.util.Locale
  * placing them on a launcher.
  *
  *   adb shell am start -n com.rehansyed.batterysync/.widget.WidgetPreviewActivity \
- *       --es kinds one,small,pair,row,row4,row5,hero,wide --ez night true --ef font 1.0 --es data demo|charging|worst|one|real --ez rtl true \
- *       --es earbuds combined|split --es phone room|always|never --es units ma|w
+ *       --es cells 1x1,2x1,3x1,4x1,5x1,2x2,2x3,4x2,4x3 --ez night true --ef font 1.0 --es data demo|charging|worst|one|real --ez rtl true \
+ *       --es earbuds combined|split --es phone room|always|never --es units ma|w --ez hide true
  *
- * `row4` / `row5` draw the 4x1 at four and five slots; `charging` has the phone and the watch charging with a real current.
+ * The one widget at launcher sizes (columns x rows; about 86n-8 by 100m-16 dp), drawn by the same `renderFor` the launcher update uses.
+ * `charging` has the phone and the watch charging with a real current; `hide` is the "hide disconnected devices" setting.
  */
 class WidgetPreviewActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         intent.getStringExtra("pin")?.let { pin ->
             // Asks the launcher to place this size's real widget (the launcher shows a confirmation).
-            val cls = when (pin) {
-                "one" -> OneWidgetProvider::class.java; "small" -> SmallWidgetProvider::class.java
-                "pair" -> PairWidgetProvider::class.java; "row" -> RowWidgetProvider::class.java
-                "grid" -> GridWidgetProvider::class.java; "hero" -> HeroWidgetProvider::class.java; "wide" -> WideWidgetProvider::class.java
-                else -> TallWidgetProvider::class.java
-            }
+            val cls = BatteryWidgetProvider::class.java
             val ok = android.appwidget.AppWidgetManager.getInstance(this).requestPinAppWidget(android.content.ComponentName(this, cls), null, null)
             android.util.Log.i("WidgetPreview", "requestPin $pin -> $ok")
             finish(); return
@@ -52,7 +47,7 @@ class WidgetPreviewActivity : Activity() {
         val font = intent.getFloatExtra("font", 1f)
         val rtl = intent.getBooleanExtra("rtl", false)
         val data = intent.getStringExtra("data") ?: "demo"
-        val kinds = (intent.getStringExtra("kinds") ?: "one,small,pair,row,hero,wide,grid,tall").split(',')
+        val cells = (intent.getStringExtra("cells") ?: "1x1,2x1,4x1,2x2,4x2,2x3,4x3").split(',')
 
         val cfg = Configuration(resources.configuration).apply {
             uiMode = (uiMode and Configuration.UI_MODE_NIGHT_MASK.inv()) or
@@ -77,18 +72,24 @@ class WidgetPreviewActivity : Activity() {
             setPadding(px(14), px(40), px(14), px(14))
             layoutDirection = if (rtl) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
         }
-        val sizes = mapOf(
-            "one" to (88 to 88), "small" to (184 to 84), "pair" to (184 to 88), "row" to (384 to 84),
-            "grid" to (184 to 184), "hero" to (384 to 184), "tall" to (184 to 280), "wide" to (384 to 184),
-            "row4" to (WidgetSlots.rowWidthDp(4) to 84), "row5" to (WidgetSlots.rowWidthDp(5) to 84),
-        )
-        for (name in kinds) {
-            val kind = WidgetKind.valueOf(name.removeSuffix("4").removeSuffix("5").uppercase())
-            val (w, h) = sizes.getValue(name)
-            column.addView(TextView(ctx).apply { text = "$name  ${w}x$h dp"; setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f); setTextColor(if (night) Color.WHITE else Color.BLACK) })
+        val hide = intent.getBooleanExtra("hide", false)
+        for (name in cells) {
+            if (name == "picker") {
+                // The picker's preview layout (previewLayout, and the source of widget_preview.png) at 384 x 184 dp; the PNG is this at 2x (768 x 368).
+                val w = 384
+                val h = 184
+                column.addView(TextView(ctx).apply { text = "picker ${w}x$h dp" ; setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f) })
+                column.addView(layoutInflater.cloneInContext(ctx).inflate(com.rehansyed.batterysync.R.layout.widget_preview, null), LinearLayout.LayoutParams(px(w), px(h)))
+                continue
+            }
+            val (c, r) = name.split('x').map { it.toInt() }
+            // A launcher never reports a widget wider than the screen: cap the frame at it.
+            val w = com.rehansyed.batterysync.shared.WidgetBuckets.widthOf(c).coerceAtMost(resources.configuration.screenWidthDp - 28)
+            val h = com.rehansyed.batterysync.shared.WidgetBuckets.heightOf(r)
+            val bucket = com.rehansyed.batterysync.shared.WidgetBuckets.of(w, h)
+            column.addView(TextView(ctx).apply { text = "$name  ${w}x$h dp  ${bucket.size}"; setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f); setTextColor(if (night) Color.WHITE else Color.BLACK) })
             val frame = FrameLayout(ctx)
-            val rv = WidgetRenderer.render(ctx, kind, states, settings = settings, widthDp = w, now = now, forceRowPills = WidgetSlots.rowSlotsFor(w), units = units)
-            // Android 12+ responsive views: pick the entry for this size, as the launcher would.
+            val rv = WidgetRenderer.renderFor(ctx, listOf(android.util.SizeF(w.toFloat(), h.toFloat())), states, settings = settings, now = now, units = units, hideDisconnected = hide)
             frame.addView(rv.apply(ctx, frame))
             column.addView(frame, LinearLayout.LayoutParams(px(w), px(h)).apply { bottomMargin = px(8) })
         }

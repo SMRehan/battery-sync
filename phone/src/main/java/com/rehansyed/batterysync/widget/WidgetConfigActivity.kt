@@ -1,6 +1,7 @@
 package com.rehansyed.batterysync.widget
 
 import android.appwidget.AppWidgetManager
+import android.util.SizeF
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
@@ -104,12 +105,14 @@ class WidgetConfigActivity : ComponentActivity() {
             return
         }
         setResult(RESULT_OK, Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId))
-        val kind = kindOf(info?.provider?.className)
+        // The widget's own size (what the launcher reports for it) so the preview is drawn as it will look; a 4x2 before it has reported one.
+        val size = WidgetSizes.of(AppWidgetManager.getInstance(this).getAppWidgetOptions(appWidgetId), resources.configuration.orientation).firstOrNull()
+            ?: SizeF(WidgetSizes.DEFAULT_WIDTH_DP.toFloat(), WidgetSizes.DEFAULT_HEIGHT_DP.toFloat())
         val config = WidgetConfig.of(this)
         val initial = config.settings(appWidgetId)
         setContent {
             BatterySyncTheme {
-                WidgetConfigScreen(kind, initial, onClose = { finish() }, onDone = { settings ->
+                WidgetConfigScreen(size, initial, onClose = { finish() }, onDone = { settings ->
                     config.save(appWidgetId, settings)
                     finish()
                 })
@@ -121,41 +124,19 @@ class WidgetConfigActivity : ComponentActivity() {
         if (valid) WidgetUpdater.updateFromSystem(this, null)
         super.finish()
     }
-
-    private companion object {
-        /** The size of the widget this screen is for, from its provider class (the tall list when it cannot tell). */
-        fun kindOf(className: String?): WidgetKind = when (className?.substringAfterLast('.')) {
-            "OneWidgetProvider" -> WidgetKind.ONE
-            "SmallWidgetProvider" -> WidgetKind.SMALL
-            "PairWidgetProvider" -> WidgetKind.PAIR
-            "RowWidgetProvider" -> WidgetKind.ROW
-            "GridWidgetProvider" -> WidgetKind.GRID
-            "HeroWidgetProvider" -> WidgetKind.HERO
-            "WideWidgetProvider" -> WidgetKind.WIDE
-            else -> WidgetKind.TALL
-        }
-    }
 }
 
 /** A device in the Choose checklist: the id the choice stores, and its alias. */
 private data class KnownDevice(val id: String, val name: String)
 
 /** What the screen needs from the app: the states widgets draw from, the units, and the devices to choose from. */
-private class ConfigData(val states: List<BatteryState>, val units: DisplayUnits, val devices: List<KnownDevice>, val signals: DevicePriority.Signals = DevicePriority.Signals.NONE, val links: Map<String, String> = emptyMap())
+/** The preview never grows past this height, dp (a full-screen widget is previewed at a screen's worth). */
+private const val PREVIEW_MAX_HEIGHT_DP = 420
 
-/** Preview size per widget (dp), as on the boards; the width is capped to the screen. */
-private fun previewSize(kind: WidgetKind): Pair<Int, Int> = when (kind) {
-    WidgetKind.ONE -> 88 to 88
-    WidgetKind.SMALL -> 184 to 84
-    WidgetKind.PAIR -> 184 to 88
-    WidgetKind.ROW -> 384 to 84
-    WidgetKind.GRID -> 184 to 184
-    WidgetKind.HERO, WidgetKind.WIDE -> 384 to 184
-    WidgetKind.TALL -> 184 to 264
-}
+private class ConfigData(val states: List<BatteryState>, val units: DisplayUnits, val devices: List<KnownDevice>, val signals: DevicePriority.Signals = DevicePriority.Signals.NONE, val links: Map<String, String> = emptyMap(), val hideDisconnected: Boolean = false)
 
 @Composable
-private fun WidgetConfigScreen(kind: WidgetKind, initial: WidgetSettings, onClose: () -> Unit, onDone: (WidgetSettings) -> Unit) {
+private fun WidgetConfigScreen(size: SizeF, initial: WidgetSettings, onClose: () -> Unit, onDone: (WidgetSettings) -> Unit) {
     val ctx = LocalContext.current
     val data by produceState<ConfigData?>(null) {
         value = withContext(Dispatchers.IO) { loadConfigData(ctx) }
@@ -192,7 +173,7 @@ private fun WidgetConfigScreen(kind: WidgetKind, initial: WidgetSettings, onClos
             Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Preview(kind, data, settings)
+            Preview(size, data, settings)
             Text(
                 stringResource(R.string.widget_config_preview_caption), style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
@@ -234,9 +215,9 @@ private fun WidgetConfigScreen(kind: WidgetKind, initial: WidgetSettings, onClos
 
 /** The live preview: the widget's real RemoteViews at its own size, in a rounded frame standing in for the home screen. */
 @Composable
-private fun Preview(kind: WidgetKind, data: ConfigData?, settings: WidgetSettings) {
-    val (w, h) = previewSize(kind)
-    val width = minOf(w, LocalConfiguration.current.screenWidthDp - 32 - 24)
+private fun Preview(size: SizeF, data: ConfigData?, settings: WidgetSettings) {
+    val width = minOf(size.width.toInt(), LocalConfiguration.current.screenWidthDp - 32 - 24)
+    val h = minOf(size.height.toInt(), PREVIEW_MAX_HEIGHT_DP)
     Box(
         Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerHigh, RoundedCornerShape(28.dp)).padding(vertical = 12.dp),
         contentAlignment = Alignment.Center,
@@ -248,9 +229,9 @@ private fun Preview(kind: WidgetKind, data: ConfigData?, settings: WidgetSetting
                 update = { frame ->
                     frame.removeAllViews()
                     val ctx = frame.context
-                    val rv = WidgetRenderer.render(
-                        ctx, kind, data.states, WidgetUpdater.lowLevel(ctx), settings, width, System.currentTimeMillis(),
-                        forceRowPills = WidgetSlots.rowSlotsFor(width), units = data.units, signals = data.signals,
+                    val rv = WidgetRenderer.renderFor(
+                        ctx, listOf(SizeF(width.toFloat(), h.toFloat())), data.states, WidgetUpdater.lowLevel(ctx), settings, System.currentTimeMillis(),
+                        units = data.units, signals = data.signals, hideDisconnected = data.hideDisconnected,
                     )
                     frame.addView(rv.apply(ctx, frame))
                 },
@@ -338,5 +319,5 @@ private suspend fun loadConfigData(ctx: Context): ConfigData {
     }.getOrDefault(emptyList())
     val links = runCatching { repo.links.first() }.getOrDefault(emptyMap())
     val signals = runCatching { PrioritySignals.load(ctx, states, System.currentTimeMillis()) }.getOrDefault(DevicePriority.Signals.NONE)
-    return ConfigData(states, runCatching { loadDisplayUnits(ctx) }.getOrDefault(DisplayUnits()), devices, signals, links)
+    return ConfigData(states, runCatching { loadDisplayUnits(ctx) }.getOrDefault(DisplayUnits()), devices, signals, links, runCatching { com.rehansyed.batterysync.data.SettingsStore(ctx).current().hideDisconnectedOnWidget }.getOrDefault(false))
 }

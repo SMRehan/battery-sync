@@ -1,21 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="widget_label_one">Phone battery</string>
-    <string name="widget_label_small">Phone battery pill</string>
-    <string name="widget_label_pair">Phone and watch</string>
-    <string name="widget_label_row">Batteries row</string>
-    <string name="widget_label_grid">Batteries grid</string>
-    <string name="widget_label_hero">Batteries hero</string>
-    <string name="widget_label_wide">Batteries wide</string>
-    <string name="widget_label_tall">Batteries list</string>
-    <string name="widget_desc_one">Your phone as one filled square</string>
-    <string name="widget_desc_small">Your phone as a pill</string>
-    <string name="widget_desc_pair">Phone and watch side by side</string>
-    <string name="widget_desc_row">Up to five devices, the ones that need you first</string>
-    <string name="widget_desc_grid">Four devices, the ones that need you first</string>
-    <string name="widget_desc_hero">Phone with when it runs out, plus three accessories</string>
-    <string name="widget_desc_wide">Up to six devices in two columns, each with why it is here</string>
-    <string name="widget_desc_tall">Up to six devices, each with why it is here</string>
+    <string name="widget_label">Batteries</string>
+    <string name="widget_desc">Your phone and every device, resizable from one tile to a full list</string>
 
     <!-- Widget settings screen (AWidgetConfig) -->
     <string name="widget_config_title">Widget settings</string>

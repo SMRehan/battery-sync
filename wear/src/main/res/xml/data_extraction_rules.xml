@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The watch's own settings and history, backed up through the watch's Google account. No keys live here (the phone link is Wear OS's
+     own pairing). Keep in step with backup_rules.xml and AutoBackupLogic.WEAR_EXCLUDED_PREFS. -->
+<data-extraction-rules>
+    <cloud-backup>
+        <include domain="sharedpref" path="." />
+        <include domain="file" path="datastore" />
+        <exclude domain="sharedpref" path="watch-update.xml" />
+        <exclude domain="sharedpref" path="watch-backup.xml" />
+        <exclude domain="sharedpref" path="test-variant.xml" />
+        <exclude domain="sharedpref" path="watch-backlog-sync.xml" />
+    </cloud-backup>
+    <device-transfer>
+        <include domain="sharedpref" path="." />
+        <include domain="file" path="datastore" />
+        <exclude domain="sharedpref" path="watch-update.xml" />
+        <exclude domain="sharedpref" path="watch-backup.xml" />
+        <exclude domain="sharedpref" path="test-variant.xml" />
+        <exclude domain="sharedpref" path="watch-backlog-sync.xml" />
+    </device-transfer>
+</data-extraction-rules>

@@ -70,6 +70,8 @@ data class AppSettings(
     val healthMethodOverride: String = "",
     /** Watch charging screen turn ([com.rehansyed.batterysync.shared.ChargingRotation.Mode] name), sent to the watch. */
     val watchChargingRotation: String = com.rehansyed.batterysync.shared.ChargingRotation.Mode.DEFAULT.name,
+    /** Leave devices that are not connected out of the home-screen widget (the app's lists keep them); off shows them greyed. */
+    val hideDisconnectedOnWidget: Boolean = false,
 ) {
     /** Quiet window start, minutes of the day. */
     val quietStartMin: Int get() = QuietHours.minutes(quietStartHour, quietStartMinute)
@@ -108,6 +110,7 @@ class SettingsStore(private val context: Context) {
         val historyKeep = stringPreferencesKey("history_keep")
         val healthMethod = stringPreferencesKey("health_method_override")
         val watchChargingRotation = stringPreferencesKey("watch_charging_rotation")
+        val hideDisconnectedOnWidget = booleanPreferencesKey("hide_disconnected_on_widget")
     }
 
     val settings: Flow<AppSettings> = context.dataStore.data.map { it.toSettings() }
@@ -145,6 +148,7 @@ class SettingsStore(private val context: Context) {
             prefs[Keys.historyKeep] = next.historyKeep.name
             prefs[Keys.healthMethod] = next.healthMethodOverride
             prefs[Keys.watchChargingRotation] = next.watchChargingRotation
+            prefs[Keys.hideDisconnectedOnWidget] = next.hideDisconnectedOnWidget
         }
     }
 
@@ -179,6 +183,7 @@ class SettingsStore(private val context: Context) {
             historyKeep = HistoryKeep.parse(this[Keys.historyKeep]),
             healthMethodOverride = this[Keys.healthMethod] ?: d.healthMethodOverride,
             watchChargingRotation = this[Keys.watchChargingRotation] ?: d.watchChargingRotation,
+            hideDisconnectedOnWidget = this[Keys.hideDisconnectedOnWidget] ?: d.hideDisconnectedOnWidget,
         )
     }
 }

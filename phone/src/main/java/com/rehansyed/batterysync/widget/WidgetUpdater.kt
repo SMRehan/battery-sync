@@ -55,17 +55,6 @@ object WidgetUpdater {
     private var lastDrawn: WidgetRefreshRule.Drawn? = null
     private var observingUnits = false
 
-    private val providers: List<Pair<WidgetKind, Class<out BaseWidgetProvider>>> = listOf(
-        WidgetKind.ONE to OneWidgetProvider::class.java,
-        WidgetKind.SMALL to SmallWidgetProvider::class.java,
-        WidgetKind.PAIR to PairWidgetProvider::class.java,
-        WidgetKind.ROW to RowWidgetProvider::class.java,
-        WidgetKind.GRID to GridWidgetProvider::class.java,
-        WidgetKind.HERO to HeroWidgetProvider::class.java,
-        WidgetKind.WIDE to WideWidgetProvider::class.java,
-        WidgetKind.TALL to TallWidgetProvider::class.java,
-    )
-
     /** Debounced redraw; safe to call on every recorded reading. */
     fun update(context: Context) {
         val app = context.applicationContext
@@ -81,12 +70,12 @@ object WidgetUpdater {
         }
     }
 
-    /** The units setting changes what the phone tile prints: redraw at once when it does. */
+    /** The units setting changes what the phone tile prints, and "hide disconnected" what the widget lists: redraw at once when either does. */
     private fun observeUnits(app: Context) {
         synchronized(lock) { if (observingUnits) return; observingUnits = true }
         scope.launch {
             runCatching {
-                SettingsStore(app).settings.map { it.currentUnit to it.designCapacityMah }.distinctUntilChanged().drop(1).collect {
+                SettingsStore(app).settings.map { Triple(it.currentUnit, it.designCapacityMah, it.hideDisconnectedOnWidget) }.distinctUntilChanged().drop(1).collect {
                     runCatching { redraw(app, throttled = false) }.onFailure { e -> Log.w(TAG, "redraw failed: ${e.message}") }
                 }
             }.onFailure { synchronized(lock) { observingUnits = false } }
@@ -109,10 +98,9 @@ object WidgetUpdater {
         }
     }
 
-    /** Whether any widget of ours is on a home screen. */
-    private fun placed(manager: AppWidgetManager, ctx: Context): List<Triple<WidgetKind, Class<*>, IntArray>> =
-        providers.map { (kind, cls) -> Triple(kind, cls, manager.getAppWidgetIds(ComponentName(ctx, cls))) }
-            .filter { it.third.isNotEmpty() }
+    /** The ids of the widgets of ours on a home screen. */
+    private fun placed(manager: AppWidgetManager, ctx: Context): IntArray =
+        manager.getAppWidgetIds(ComponentName(ctx, BatteryWidgetProvider::class.java))
 
     /** Draws every placed widget; [throttled] applies [WidgetRefreshRule] and, when it says wait, schedules one trailing draw. */
     private suspend fun redraw(ctx: Context, throttled: Boolean) {
@@ -123,6 +111,7 @@ object WidgetUpdater {
         val states = loadStates(ctx, now)
         val low = lowLevel(ctx)
         val units = loadDisplayUnits(ctx)
+        val hideDisconnected = SettingsStore(ctx).current().hideDisconnectedOnWidget
         // The change check covers what either earbuds setting would draw, so a part that starts or stops reporting redraws.
         val drawn = WidgetRefreshRule.drawn(
             WidgetRows.build(states, now, low, EarbudsMode.COMBINED) + WidgetRows.build(states, now, low, EarbudsMode.SPLIT), units, now,
@@ -138,13 +127,13 @@ object WidgetUpdater {
         val config = WidgetConfig.of(ctx)
         val links = runCatching { Repository.get(ctx).links.first() }.getOrDefault(emptyMap())
         val signals = runCatching { PrioritySignals.load(ctx, states, now) }.getOrDefault(DevicePriority.Signals.NONE)
-        for ((kind, _, ids) in targets) {
-            for (id in ids) {
-                val width = manager.getAppWidgetOptions(id).getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0).takeIf { it > 0 }
-                val rv = runCatching { WidgetRenderer.render(ctx, kind, states, low, config.settings(id).let { it.copy(devices = it.devices.followingLinks(links)) }, width, now, units = units, signals = signals) }
-                    .onFailure { Log.w(TAG, "render $kind failed", it) }.getOrNull() ?: continue
-                manager.updateAppWidget(id, rv)
-            }
+        val orientation = ctx.resources.configuration.orientation
+        for (id in targets) {
+            val sizes = WidgetSizes.of(manager.getAppWidgetOptions(id), orientation)
+            val widgetSettings = config.settings(id).let { it.copy(devices = it.devices.followingLinks(links)) }
+            val rv = runCatching { WidgetRenderer.renderFor(ctx, sizes, states, low, widgetSettings, now, units, signals, hideDisconnected) }
+                .onFailure { Log.w(TAG, "render failed", it) }.getOrNull() ?: continue
+            manager.updateAppWidget(id, rv)
         }
     }
 

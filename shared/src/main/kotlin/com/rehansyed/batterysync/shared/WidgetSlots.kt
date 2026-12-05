@@ -116,19 +116,23 @@ object WidgetSlots {
         settings: WidgetSettings = WidgetSettings(),
         rowSlots: Int = MAX_ROW_SLOTS,
         signals: DevicePriority.Signals = DevicePriority.Signals.NONE,
+        grid: WidgetGeometry? = null,
+        hideAway: Boolean = false,
     ): WidgetPlan {
-        val geo = geometry(size, rowSlots)
+        // [grid] is the grid the one resizable widget has at its current size ([WidgetBuckets]); the fixed sizes use their own.
+        val geo = grid ?: geometry(size, rowSlots)
         val chosen = WidgetDevices.filter(states, settings.devices)
         // The 2x1 pair is "phone and watch" by definition: the phone keeps its square unless the widget says Never.
         val policy = if (size == WidgetSizeClass.PAIR && settings.phone == PhonePolicy.WHEN_ROOM) PhonePolicy.ALWAYS else settings.phone
-        val combined = items(WidgetRows.build(chosen, nowMs, lowLevel, EarbudsMode.COMBINED), geo, size, nowMs, signals)
+        val combined = items(WidgetRows.build(chosen, nowMs, lowLevel, EarbudsMode.COMBINED), geo, size, nowMs, signals, hideAway)
         val phone = combined.first?.takeUnless { policy == PhonePolicy.NEVER }
-        val smallRule = (size == WidgetSizeClass.ONE || size == WidgetSizeClass.SMALL) && policy == PhonePolicy.WHEN_ROOM
-        val noMore = size == WidgetSizeClass.ONE || size == WidgetSizeClass.SMALL || size == WidgetSizeClass.PAIR
+        // A column of squares (the 1x1 stretched to several rows) is a list like the others: the phone leads it.
+        val smallRule = (size == WidgetSizeClass.ONE || size == WidgetSizeClass.SMALL) && geo.capacity <= 2 && policy == PhonePolicy.WHEN_ROOM
+        val noMore = (size == WidgetSizeClass.ONE || size == WidgetSizeClass.SMALL || size == WidgetSizeClass.PAIR) && geo.capacity <= 2
 
         var fellBack = false
         if (settings.earbuds == EarbudsMode.SPLIT && geo.splits) {
-            val split = items(WidgetRows.build(chosen, nowMs, lowLevel, EarbudsMode.SPLIT), geo, size, nowMs, signals).second
+            val split = items(WidgetRows.build(chosen, nowMs, lowLevel, EarbudsMode.SPLIT), geo, size, nowMs, signals, hideAway).second
             if (split.any { it.cell is WidgetCell.Split }) {
                 // Phone and split earbuds, then the phone dropped; ALWAYS never drops it.
                 val withPhone = if (phone == null) null else if (phoneFirst(size)) listOf(phone) + split else split + phone
@@ -153,7 +157,7 @@ object WidgetSlots {
     private val PART_ORDER = listOf(WidgetPart.LEFT, WidgetPart.CASE, WidgetPart.RIGHT)
 
     /** The phone's item (or null) and the other items in [DevicePriority] order. */
-    private fun items(rows: List<WidgetRow>, geo: WidgetGeometry, size: WidgetSizeClass, nowMs: Long, signals: DevicePriority.Signals): Pair<Item?, List<Item>> {
+    private fun items(rows: List<WidgetRow>, geo: WidgetGeometry, size: WidgetSizeClass, nowMs: Long, signals: DevicePriority.Signals, hideAway: Boolean = false): Pair<Item?, List<Item>> {
         val phoneRow = rows.firstOrNull { it.kind == DeviceKind.PHONE && it.part == WidgetPart.WHOLE }
         val rest = rows.filter { it !== phoneRow }
         val out = ArrayList<Item>()
@@ -165,6 +169,8 @@ object WidgetSlots {
             out += if (parts.size >= 2) Item(WidgetCell.Split(r.deviceId, r.name, parts), geo.splitSpan, candidate(parts, nowMs, signals)) else single(parts.single(), nowMs, signals)
         }
         var sorted = DevicePriority.order(out) { it.candidate!! }
+        // The "hide disconnected devices" setting: a device that is not connected (greyed) is left out of the widget. The phone is always live.
+        if (hideAway) sorted = sorted.filterNot { it.isAway() }
         // The 2x1 pair is phone and watch: the watch before anything else.
         if (size == WidgetSizeClass.PAIR) sorted = sorted.sortedBy { if ((it.cell as? WidgetCell.Single)?.row?.kind == DeviceKind.WATCH) 0 else 1 }
         return phoneRow?.let { single(it, nowMs, signals) } to sorted

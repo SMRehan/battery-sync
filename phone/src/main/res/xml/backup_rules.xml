@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 6 to 11: the same files as data_extraction_rules.xml. requireFlags keeps the Mac pairing keys out of any backup that is
+     neither end-to-end encrypted nor a device-to-device transfer. -->
+<full-backup-content>
+    <include domain="database" path="battery-sync.db" requireFlags="clientSideEncryption|deviceToDeviceTransfer" />
+    <include domain="sharedpref" path="." requireFlags="clientSideEncryption|deviceToDeviceTransfer" />
+    <include domain="file" path="datastore" requireFlags="clientSideEncryption|deviceToDeviceTransfer" />
+        <exclude domain="sharedpref" path="app-update.xml" />
+        <exclude domain="sharedpref" path="widget-config.xml" />
+        <exclude domain="sharedpref" path="priority-signals.xml" />
+        <exclude domain="sharedpref" path="home_assistant.xml" />
+        <exclude domain="sharedpref" path="shizuku.xml" />
+        <exclude domain="sharedpref" path="mac-backoff.xml" />
+        <exclude domain="sharedpref" path="status_check.xml" />
+        <exclude domain="sharedpref" path="watch-backlog.xml" />
+</full-backup-content>

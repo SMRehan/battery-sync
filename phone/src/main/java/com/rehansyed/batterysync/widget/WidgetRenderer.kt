@@ -16,6 +16,8 @@ import com.rehansyed.batterysync.shared.DevicePriority
 import com.rehansyed.batterysync.shared.DisplayRules
 import com.rehansyed.batterysync.shared.DisplayRules.Family
 import com.rehansyed.batterysync.shared.DisplayUnits
+import com.rehansyed.batterysync.shared.WidgetBucket
+import com.rehansyed.batterysync.shared.WidgetBuckets
 import com.rehansyed.batterysync.shared.WidgetCell
 import com.rehansyed.batterysync.shared.WidgetChargeLine
 import com.rehansyed.batterysync.shared.WidgetCurrent
@@ -35,7 +37,7 @@ import com.rehansyed.batterysync.shared.WidgetSlots
 import com.rehansyed.batterysync.shared.WidgetStatus
 import com.rehansyed.batterysync.ui.MainActivity
 
-/** The eight widget sizes. */
+/** The tile designs the one widget switches between ([WidgetBuckets] picks one per size). */
 internal enum class WidgetKind {
     ONE, SMALL, PAIR, ROW, GRID, HERO, TALL, WIDE;
 
@@ -79,13 +81,42 @@ internal object WidgetRenderer {
         settings: WidgetSettings = WidgetSettings(), widthDp: Int? = null, now: Long = System.currentTimeMillis(),
         forceRowPills: Int? = null, units: DisplayUnits = DisplayUnits(),
         signals: DevicePriority.Signals = DevicePriority.Signals.NONE,
+        bucket: WidgetBucket? = null, hideDisconnected: Boolean = false, bitmapBudget: Int = BITMAP_BUDGET_BYTES,
     ): RemoteViews {
-        val b = Binder(ctx, WidgetPalette(ctx), now, units, kind, widthDp)
-        fun plan(rowSlots: Int = WidgetSlots.MAX_ROW_SLOTS) = WidgetSlots.plan(states, now, lowLevel, kind.sizeClass, settings, rowSlots, signals)
+        val b = Binder(ctx, WidgetPalette(ctx), now, units, kind, widthDp, bucket, bitmapBudget)
+        fun plan(rowSlots: Int = WidgetSlots.MAX_ROW_SLOTS) =
+            WidgetSlots.plan(states, now, lowLevel, kind.sizeClass, settings, rowSlots, signals, bucket?.geometry, hideDisconnected)
         if (kind == WidgetKind.ROW) return rowWidget(ctx, b, ::plan, widthDp, forceRowPills)
         val plan = plan()
         if (plan.isEmpty) return empty(ctx)
         return if (kind == WidgetKind.HERO) hero(ctx, b, plan) else flow(ctx, b, plan)
+    }
+
+    /**
+     * The one resizable widget for [sizes] (the sizes the launcher can show it at, dp). Android 12+ gets a responsive set, one view per
+     * size, so the launcher swaps layouts while the user drags; earlier versions get the view for the first size. Each size is
+     * drawn by the tile design [WidgetBuckets] picks for it, with the grid that size has.
+     */
+    fun renderFor(
+        ctx: Context, sizes: List<SizeF>, states: List<BatteryState>, lowLevel: Int = DisplayRules.DEFAULT_LOW_LEVEL,
+        settings: WidgetSettings = WidgetSettings(), now: Long = System.currentTimeMillis(), units: DisplayUnits = DisplayUnits(),
+        signals: DevicePriority.Signals = DevicePriority.Signals.NONE, hideDisconnected: Boolean = false,
+    ): RemoteViews {
+        val wanted = sizes.ifEmpty { listOf(SizeF(WidgetSizes.DEFAULT_WIDTH_DP.toFloat(), WidgetSizes.DEFAULT_HEIGHT_DP.toFloat())) }
+            .take(WidgetSizes.MAX_SIZES)
+        // Each set of views shares the update's one Binder transaction: split the bitmap budget between them.
+        val budget = BITMAP_BUDGET_BYTES / wanted.size
+        fun one(size: SizeF): RemoteViews {
+            val bucket = WidgetBuckets.of(size.width.toInt(), size.height.toInt())
+            val kind = WidgetKind.valueOf(bucket.size.name)
+            return render(
+                ctx, kind, states, lowLevel, settings, bucket.widthDp, now,
+                forceRowPills = if (kind == WidgetKind.ROW) bucket.rowSlots else null, units = units, signals = signals,
+                bucket = bucket, hideDisconnected = hideDisconnected, bitmapBudget = budget,
+            )
+        }
+        if (Build.VERSION.SDK_INT >= 31 && wanted.size > 1) return RemoteViews(wanted.associateWith(::one))
+        return one(wanted.first())
     }
 
     /** 4x1: responsive on Android 12+ (a slot per 60dp of width, up to five), by the reported width before. */
@@ -105,21 +136,31 @@ internal object WidgetRenderer {
     /** Every size but the hero: the plan's rows of cells in the flow root. */
     private fun flow(ctx: Context, b: Binder, plan: WidgetPlan): RemoteViews {
         val rv = RemoteViews(ctx.packageName, R.layout.widget_flow_root)
-        val twoColumns = plan.columns == 2 && (b.kind == WidgetKind.GRID || b.kind == WidgetKind.WIDE)
+        val multiColumn = plan.columns >= 2 && (b.kind == WidgetKind.GRID || b.kind == WidgetKind.WIDE)
         // A launcher re-applies an update's actions to the view it already inflated when the layout id is unchanged,
         // so an addView would stack a second set of rows each refresh: empty the container first.
         rv.removeAllViews(R.id.widget_rows)
+        // The card layouts keep a row's height as the widget grows: empty rows take the rest, so three devices are not stretched over a full screen.
+        val fixed = b.bucket != null && WidgetBuckets.fixedRows(b.kind.sizeClass)
+        // A split earbuds group has the height of two rows in the lists, so its three tiles stay readable.
+        fun tall(row: List<WidgetPlaced>) = fixed && row.any { it.cell is WidgetCell.Split }
+        val used = plan.rows.sumOf { if (tall(it)) 2 else 1 }
+        // Rows spread over the height up to [MAX_LIST_ROW_DP] each; what is left below stays empty rather than stretching three devices over a full screen.
+        val rowCount = if (fixed) maxOf(used, Math.ceil((b.bucket.heightDp - 12.0) / MAX_LIST_ROW_DP).toInt()) else plan.rows.size
+        b.rowCount = rowCount
         for (row in plan.rows) {
-            val rowRv = RemoteViews(ctx.packageName, R.layout.widget_flow_row)
+            val rowRv = RemoteViews(ctx.packageName, if (tall(row)) R.layout.widget_flow_row_2 else R.layout.widget_flow_row)
+            b.rowWeight = if (tall(row)) 2 else 1
             for (placed in row) {
                 val slot = RemoteViews(ctx.packageName, if (placed.span >= 2) R.layout.widget_slot_2 else R.layout.widget_slot_1)
                 slot.addView(R.id.slot_body, b.cell(placed))
                 rowRv.addView(R.id.flow_row, slot)
             }
-            // A lone card in a two-column row keeps half the width.
-            if (twoColumns && row.sumOf { it.span } < 2) rowRv.addView(R.id.flow_row, RemoteViews(ctx.packageName, R.layout.widget_slot_gap))
+            // A short row in a multi-column layout keeps its columns: the missing ones are empty.
+            if (multiColumn) repeat((plan.columns - row.sumOf { it.span }).coerceAtLeast(0)) { rowRv.addView(R.id.flow_row, RemoteViews(ctx.packageName, R.layout.widget_slot_gap)) }
             rv.addView(R.id.widget_rows, rowRv)
         }
+        repeat(rowCount - used) { rv.addView(R.id.widget_rows, RemoteViews(ctx.packageName, R.layout.widget_flow_row)) }
         return finish(ctx, rv, plan, b)
     }
 
@@ -140,6 +181,15 @@ internal object WidgetRenderer {
         }
         return finish(ctx, rv, plan, b)
     }
+
+    /** A row of the list layouts is never taller than this, dp. */
+    private const val MAX_LIST_ROW_DP = 80
+
+    /** A slot at least this tall (dp) has room for the split group's header (glyph chip and name) above the tiles. */
+    private const val SPLIT_HEADER_MIN_DP = 64f
+
+    /** A 2x2 grid slot is about this tall when the launcher reports no size (the emulator's 184dp grid), dp. */
+    private const val SPLIT_GRID_SLOT_DP = 80f
 
     /** The widget is one tap target (opens Devices) with one content description naming everything it shows. */
     private fun finish(ctx: Context, rv: RemoteViews, plan: WidgetPlan, b: Binder): RemoteViews {
@@ -176,7 +226,21 @@ internal object WidgetRenderer {
      */
     internal const val BITMAP_BUDGET_BYTES = 400_000
 
-    private class Binder(val ctx: Context, val palette: WidgetPalette, val now: Long, val units: DisplayUnits, val kind: WidgetKind, val widthDp: Int?) {
+    private class Binder(
+        val ctx: Context, val palette: WidgetPalette, val now: Long, val units: DisplayUnits, val kind: WidgetKind, val widthDp: Int?,
+        val bucket: WidgetBucket? = null, private val bitmapBudget: Int = BITMAP_BUDGET_BYTES,
+    ) {
+        /** Rows the flow draws (plan rows and empty ones), for the height a row has; set by [flow]. */
+        var rowCount: Int = 1
+
+        /** The weight of the row being built (a split group's row has 2). */
+        var rowWeight: Int = 1
+
+        /** The width of a slot of [span] columns on the one resizable widget, dp (6dp padding, 2dp margins); null on the fixed sizes. */
+        private fun slotWidthDp(span: Int): Float? = bucket?.let { ((it.widthDp - 12f) / it.geometry.columns) * span - 4f }
+
+        /** The height of one row's slot on the one resizable widget, dp; null on the fixed sizes. */
+        private fun slotHeightDp(): Float? = bucket?.let { (it.heightDp - 12f) / rowCount.coerceAtLeast(1) * rowWeight - 4f }
         private val fontScale = ctx.resources.configuration.fontScale
         private val bigText = fontScale >= ICON_DROP_FONT_SCALE
         private val currentFits = WidgetCurrentRule.shows(kind.sizeClass, fontScale)
@@ -206,7 +270,8 @@ internal object WidgetRenderer {
             WidgetKind.ONE -> square(row, label = false, maxScale = 1f, baseDp = 16f)
             WidgetKind.PAIR -> square(row, label = false)
             WidgetKind.SMALL, WidgetKind.ROW -> stack(row)
-            WidgetKind.GRID -> if (currentFor(row) != null) twoLine(row, span) else card(row, showName = aliasFits(), span = span, rank = rank)
+            // The 2x2 draws squares like the 1x1 (icon, badge and percentage), so the tiles can be told apart; the phone with a current keeps its two lines.
+            WidgetKind.GRID -> if (currentFor(row) != null) twoLine(row, span) else square(row, label = false, maxScale = 1.15f, baseDp = 18f)
             WidgetKind.WIDE, WidgetKind.TALL, WidgetKind.HERO -> card(row, showName = true, span = span, rank = rank)
         }
 
@@ -215,6 +280,7 @@ internal object WidgetRenderer {
 
         /** Width of a 2x2 card of [span] slots, dp (12 padding, two columns, 4 gaps); a default when the width is unknown. */
         private fun gridCardDp(span: Int): Float {
+            slotWidthDp(span)?.let { return it }
             val w = (widthDp ?: GRID_DEFAULT_WIDTH_DP) - 12
             return (if (span >= 2) w - 4 else w / 2 - 4).toFloat()
         }
@@ -225,7 +291,7 @@ internal object WidgetRenderer {
          */
         private fun cardWidthDp(span: Int): Float = when (kind) {
             WidgetKind.GRID -> gridCardDp(span)
-            WidgetKind.WIDE -> ((widthDp ?: WIDE_DEFAULT_WIDTH_DP) - 12f).let { if (span >= 2) it - 4f else it / 2f - 4f }
+            WidgetKind.WIDE -> slotWidthDp(span) ?: ((widthDp ?: WIDE_DEFAULT_WIDTH_DP) - 12f).let { if (span >= 2) it - 4f else it / 2f - 4f }
             WidgetKind.TALL -> (widthDp ?: GRID_DEFAULT_WIDTH_DP) - 16f
             WidgetKind.HERO -> ((widthDp ?: WIDE_DEFAULT_WIDTH_DP) - 12f) / 2.05f - 4f
             else -> gridCardDp(span)
@@ -250,7 +316,7 @@ internal object WidgetRenderer {
             palette.set(rv, textId, "setTextColor", color)
             val imgId = imageOf(textId)
             val bmp = WidgetTextImages.bitmap(ctx, text, style, sizePx, maxWidthDp?.let { px(it.coerceAtLeast(8f)) })
-                ?.takeIf { b -> bitmaps.containsKey(b) || bitmapBytes + b.allocationByteCount <= BITMAP_BUDGET_BYTES }
+                ?.takeIf { b -> bitmaps.containsKey(b) || bitmapBytes + b.allocationByteCount <= bitmapBudget }
             if (bmp == null) {
                 rv.setViewVisibility(imgId, View.GONE)
                 rv.setViewVisibility(textId, View.VISIBLE)
@@ -390,19 +456,55 @@ internal object WidgetRenderer {
             return rv
         }
 
-        /** Split earbuds: the buds icon (not in the 4x1 row, 2x1 or at the largest text) and an L · C · R mini-cell per reporting part. */
+        /**
+         * Split earbuds as ONE device: a single container, an outline in the group's connection colour, around the
+         * L · C · R mini-cells, with the connection glyph once. Where the slot is tall enough the container has a header (the glyph chip and the
+         * device name); otherwise the glyph is a chip on its corner and the buds icon leads the tiles (not in the 4x1 row, 2x1 or at the largest text).
+         */
         fun split(c: WidgetCell.Split): RemoteViews {
             val rv = RemoteViews(ctx.packageName, R.layout.widget_cell_split)
-            if (kind == WidgetKind.ROW || kind == WidgetKind.SMALL || bigText) rv.setViewVisibility(R.id.wp_icon, View.GONE) else {
-                rv.setImageViewResource(R.id.wp_icon, R.drawable.ic_bs_buds)
-                palette.set(rv, R.id.wp_icon, "setColorFilter", palette.onBackground)
+            val family = groupFamily(c.parts)
+            val roles = palette.roles(family)
+            rv.setViewVisibility(R.id.wp_outline, View.VISIBLE)
+            rv.setImageViewResource(R.id.wp_outline, outlineRes(family))
+            val chip = WidgetSourceFit.chip(c.parts.first().source)
+            val slotH = slotHeightDp() ?: (if (kind == WidgetKind.GRID) SPLIT_GRID_SLOT_DP else null)
+            val header = !bigText && slotH != null && slotH >= SPLIT_HEADER_MIN_DP
+            val iconShown = !header && !(kind == WidgetKind.ROW || kind == WidgetKind.SMALL || bigText)
+            val span = if (kind == WidgetKind.TALL) 1 else 2
+            val slotW = cardWidthDp(span)
+            if (header) {
+                rv.setViewVisibility(R.id.wp_head, View.VISIBLE)
+                rv.setViewVisibility(R.id.wp_icon, View.GONE)
+                if (chip != null) {
+                    rv.setViewVisibility(R.id.wp_hchip, View.VISIBLE)
+                    rv.setImageViewResource(R.id.wp_hglyph, sourceRes(chip))
+                    palette.set(rv, R.id.wp_hchip_bg, "setColorFilter", roles.statusBg)
+                    palette.set(rv, R.id.wp_hglyph, "setColorFilter", roles.statusGlyph)
+                }
+                val room = slotW - 6f - 10f - (if (chip != null) 22f else 0f)
+                drawText(rv, R.id.wp_name, c.name, WidgetTextStyle.NAME, WidgetTextImages.spToPx(ctx, 12f), roles.content, room)
+            } else {
+                if (iconShown) {
+                    rv.setImageViewResource(R.id.wp_icon, R.drawable.ic_bs_budl)
+                    palette.set(rv, R.id.wp_icon, "setColorFilter", palette.onBackground)
+                } else rv.setViewVisibility(R.id.wp_icon, View.GONE)
+                if (chip != null) {
+                    rv.setViewVisibility(R.id.wp_chip, View.VISIBLE)
+                    rv.setImageViewResource(R.id.wp_corner, sourceRes(chip))
+                    palette.set(rv, R.id.wp_chip_bg, "setColorFilter", roles.statusBg)
+                    palette.set(rv, R.id.wp_corner, "setColorFilter", roles.statusGlyph)
+                }
             }
-            // The room one part has for its percentage: the slot (the full width, 8 padding) less the icon (28 + 8 margins, when shown), shared by the parts, less 2 margins and 4 padding.
-            val iconShown = !(kind == WidgetKind.ROW || kind == WidgetKind.SMALL || bigText)
-            val room = (gridCardDp(2) - 8f - (if (iconShown) 36f else 0f)) / c.parts.size.coerceAtLeast(1) - 6f
-            c.parts.forEach { rv.addView(R.id.wp_minis, mini(it, if (kind == WidgetKind.GRID || kind == WidgetKind.TALL) room else null)) }
+            // The room one part has for its percentage: the slot less its padding, the buds icon (28 + 8 margins, when shown), shared by the parts, less 2 margins and 4 padding.
+            val room = (slotW - 8f - (if (iconShown) 36f else 0f)) / c.parts.size.coerceAtLeast(1) - 6f
+            c.parts.forEach { rv.addView(R.id.wp_minis, mini(it, if (kind == WidgetKind.GRID || kind == WidgetKind.TALL || bucket != null) room else null)) }
             return rv
         }
+
+        /** The colour of a split group: the device's connection colour (its parts' own, ignoring a low part, which shows red on its own tile). */
+        private fun groupFamily(parts: List<WidgetRow>): Family =
+            parts.map { it.family }.firstOrNull { it != Family.LOW } ?: Family.LOW
 
         /** One part of the split slot: its own fill and charging stripes, the bud or case icon with its corner badge on top, percentage under. */
         private fun mini(row: WidgetRow, roomDp: Float?): RemoteViews {
@@ -525,6 +627,15 @@ internal object WidgetRenderer {
         Family.STALE -> R.drawable.widget_track_stale
     }
 
+    /** The outline of a split group, in the family's content colour. */
+    private fun outlineRes(f: Family) = when (f) {
+        Family.SELF -> R.drawable.widget_group_outline_self
+        Family.DIRECT -> R.drawable.widget_group_outline_direct
+        Family.RELAYED -> R.drawable.widget_group_outline_relayed
+        Family.LOW -> R.drawable.widget_group_outline_low
+        Family.STALE -> R.drawable.widget_group_outline_stale
+    }
+
     /** Flat fill, or the charging stripes while the level is rising on a live reading. */
     private fun fillRes(f: Family, charging: Boolean) = when (f) {
         Family.SELF -> if (charging) R.drawable.widget_fill_self_chg else R.drawable.widget_fill_self
@@ -551,7 +662,7 @@ internal object WidgetRenderer {
         else -> com.rehansyed.batterysync.ui.pickedIconRes(row.state) ?: when (row.kind) {
             DeviceKind.PHONE -> R.drawable.ic_bs_phone
             DeviceKind.WATCH -> R.drawable.ic_bs_watch
-            DeviceKind.EARBUDS -> R.drawable.ic_bs_buds
+            DeviceKind.EARBUDS -> R.drawable.ic_bs_budl
             DeviceKind.HEADPHONES -> R.drawable.ic_bs_headphones
             DeviceKind.SPEAKER -> R.drawable.ic_bs_speaker
             DeviceKind.CAR -> R.drawable.ic_bs_car

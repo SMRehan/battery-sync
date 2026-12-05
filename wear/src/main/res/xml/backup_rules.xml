@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Wear OS 3 (API 30): the same files as data_extraction_rules.xml. -->
+<full-backup-content>
+    <include domain="sharedpref" path="." />
+    <include domain="file" path="datastore" />
+        <exclude domain="sharedpref" path="watch-update.xml" />
+        <exclude domain="sharedpref" path="watch-backup.xml" />
+        <exclude domain="sharedpref" path="test-variant.xml" />
+        <exclude domain="sharedpref" path="watch-backlog-sync.xml" />
+</full-backup-content>

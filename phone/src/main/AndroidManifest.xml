@@ -50,6 +50,10 @@
     <application
         android:name=".BatterySyncApp"
         android:allowBackup="true"
+        android:backupAgent=".backup.AutoBackupAgent"
+        android:fullBackupOnly="true"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:fullBackupContent="@xml/backup_rules"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:supportsRtl="true"
@@ -166,94 +170,17 @@
             </intent-filter>
         </activity>
 
-        <!-- Home-screen widgets: one provider per size so each is listed in the launcher picker. -->
+        <!-- The one home-screen widget: resize it from a 1x1 tile to a full-screen list (WidgetBuckets picks the layout per size). -->
         <receiver
-            android:name=".widget.OneWidgetProvider"
+            android:name=".widget.BatteryWidgetProvider"
             android:exported="true"
-            android:label="@string/widget_label_one">
+            android:label="@string/widget_label">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"
-                android:resource="@xml/widget_one_info" />
-        </receiver>
-        <receiver
-            android:name=".widget.SmallWidgetProvider"
-            android:exported="true"
-            android:label="@string/widget_label_small">
-            <intent-filter>
-                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-            </intent-filter>
-            <meta-data
-                android:name="android.appwidget.provider"
-                android:resource="@xml/widget_small_info" />
-        </receiver>
-        <receiver
-            android:name=".widget.PairWidgetProvider"
-            android:exported="true"
-            android:label="@string/widget_label_pair">
-            <intent-filter>
-                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-            </intent-filter>
-            <meta-data
-                android:name="android.appwidget.provider"
-                android:resource="@xml/widget_pair_info" />
-        </receiver>
-        <receiver
-            android:name=".widget.RowWidgetProvider"
-            android:exported="true"
-            android:label="@string/widget_label_row">
-            <intent-filter>
-                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-            </intent-filter>
-            <meta-data
-                android:name="android.appwidget.provider"
-                android:resource="@xml/widget_row_info" />
-        </receiver>
-        <receiver
-            android:name=".widget.GridWidgetProvider"
-            android:exported="true"
-            android:label="@string/widget_label_grid">
-            <intent-filter>
-                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-            </intent-filter>
-            <meta-data
-                android:name="android.appwidget.provider"
-                android:resource="@xml/widget_grid_info" />
-        </receiver>
-        <receiver
-            android:name=".widget.HeroWidgetProvider"
-            android:exported="true"
-            android:label="@string/widget_label_hero">
-            <intent-filter>
-                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-            </intent-filter>
-            <meta-data
-                android:name="android.appwidget.provider"
-                android:resource="@xml/widget_hero_info" />
-        </receiver>
-        <receiver
-            android:name=".widget.WideWidgetProvider"
-            android:exported="true"
-            android:label="@string/widget_label_wide">
-            <intent-filter>
-                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-            </intent-filter>
-            <meta-data
-                android:name="android.appwidget.provider"
-                android:resource="@xml/widget_wide_info" />
-        </receiver>
-        <receiver
-            android:name=".widget.TallWidgetProvider"
-            android:exported="true"
-            android:label="@string/widget_label_tall">
-            <intent-filter>
-                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-            </intent-filter>
-            <meta-data
-                android:name="android.appwidget.provider"
-                android:resource="@xml/widget_tall_info" />
+                android:resource="@xml/widget_info" />
         </receiver>
     </application>
 </manifest>
