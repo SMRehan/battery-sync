@@ -8,14 +8,13 @@ object PollBackoff {
     private const val MIN = 60_000L
 
     /**
-     * Wait before the next try after [failures] unreachable results in a row: none for the first, then 30 min, 1 h and 2 h.
+     * Wait before the next try after [failures] unreachable results in a row: none for the first, then 30 min, then 1 h at most.
      * A success resets the count to 0.
      */
     fun waitMs(failures: Int): Long = when {
         failures <= 1 -> 0L
         failures == 2 -> 30 * MIN
-        failures == 3 -> 60 * MIN
-        else -> 120 * MIN
+        else -> 60 * MIN
     }
 
     /** True while [nowMs] is inside the wait that follows the last attempt at [lastAttemptMs] ([failures] unreachable results in a row). */

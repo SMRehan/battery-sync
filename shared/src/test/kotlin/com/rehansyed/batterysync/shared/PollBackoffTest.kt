@@ -17,8 +17,8 @@ class PollBackoffTest {
     @Test fun waitGrowsAndCaps() {
         assertEquals(30 * min, PollBackoff.waitMs(2))
         assertEquals(60 * min, PollBackoff.waitMs(3))
-        assertEquals(120 * min, PollBackoff.waitMs(4))
-        assertEquals(120 * min, PollBackoff.waitMs(40))
+        assertEquals(60 * min, PollBackoff.waitMs(4))
+        assertEquals(60 * min, PollBackoff.waitMs(40))
     }
 
     @Test fun skipsTicksInsideTheWaitThenTries() {
@@ -29,7 +29,7 @@ class PollBackoffTest {
     }
 
     @Test fun clockGoingBackwardsDoesNotHoldOff() {
-        assertFalse(PollBackoff.inWait(4, 10_000_000L, 9_000_000L))
+        assertFalse(PollBackoff.inWait(3, 10_000_000L, 9_000_000L))
     }
 
     @Test fun haRunsWhileScreenOn() {
