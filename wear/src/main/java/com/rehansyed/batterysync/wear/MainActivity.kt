@@ -203,7 +203,8 @@ private fun Row(s: BatteryState, now: Long) {
                 if (brush == null) drawRect(fill, size = Size(size.width * level, size.height))
                 else drawRect(brush, size = Size(size.width * level, size.height))
             }
-            .padding(horizontal = 14.dp, vertical = 8.dp),
+            // 22dp inside the bar: on a round screen a row near the top or bottom edge sits in the curve, and 14dp cut the "F" of "Full · on charger".
+            .padding(horizontal = 22.dp, vertical = 8.dp),
     ) {
         Column {
             androidx.compose.foundation.layout.Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
@@ -227,7 +228,8 @@ private fun Row(s: BatteryState, now: Long) {
                 }
                 else -> s.nextPrediction ?: ""
             }
-            if (line.isNotEmpty()) Text(line, style = MaterialTheme.typography.bodySmall)
+            // Wraps to a second line rather than running into the curve.
+            if (line.isNotEmpty()) Text(line, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
         }
     }
 }

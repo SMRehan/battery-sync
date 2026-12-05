@@ -48,8 +48,8 @@ class WidgetCurrentTest {
         // Older than the phone card's freshness limit: the same isStale rule hides it.
         val staleAge = DisplayRules.STALE_AFTER_MS + 1_000
         assertTrue(DisplayRules.isStale(phone(1450, ageMs = staleAge), now))
-        // Widgets leave a stale device out altogether, so there is no row and no current to draw.
-        assertTrue(WidgetRows.build(listOf(phone(1450, ageMs = staleAge)), now).isEmpty())
+        // A stale device is a greyed row, but it carries no current.
+        assertNull(WidgetRows.build(listOf(phone(1450, ageMs = staleAge)), now).single().currentMa)
         // Just inside the window it is still live and carries the current.
         assertEquals(1450, phoneRow(1450, ageMs = DisplayRules.STALE_AFTER_MS - 1_000).currentMa)
     }

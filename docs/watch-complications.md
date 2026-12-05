@@ -74,4 +74,6 @@ The complication glyphs of the three looks share one drawing. The plain glyph is
 (`design/icons/make_complication_icons.py` takes the outer contours of the plain drawable, drops its inner contours, and cuts the mark at the main
 contour's centre). Only the fill, the cut-out and the colour change between states. Every device kind and every picked icon has its own silhouette. Two
 glyphs that are only thin strokes have a hand-drawn envelope instead: the Bluetooth rune and the sensor's wifi arcs (`MANUAL` in the script).
+The plug look (`_full_a`, `_full_b`) is drawn for a device that is on power and not charging at any level (`ChargeState.NOT_CHARGING`: the phone's BatteryManager hold, the Mac's external power with charging off) as well as for one full on the charger; the title word is "PLUG" below 100 % and "FULL" at 100 %, in the face's colours either way.
+
 The OUTSIDE style (`_b`) draws the plain glyph's own resource scaled with the bolt or plug beside it (and low's "!" disc on it), so it was never a different drawing.

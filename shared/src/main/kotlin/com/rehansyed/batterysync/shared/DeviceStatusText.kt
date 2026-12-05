@@ -60,8 +60,9 @@ object DeviceStatusText {
         if (!s.connected) return "Unavailable in Home Assistant · ${BudsRow.ago(age)}"
         val first = when {
             ChargeDisplay.of(s, nowMs) == ChargeDisplay.Kind.FULL_ON_CHARGER -> "Full"
+            ChargeDisplay.of(s, nowMs) == ChargeDisplay.Kind.PLUGGED -> ChargeDisplay.PLUGGED_TEXT
             ChargeDisplay.of(s, nowMs) == ChargeDisplay.Kind.CHARGING -> ChargeDisplay.CHARGING_TEXT
-            !s.isCharging && s.level <= lowLevel -> "Low"
+            !s.isCharging && !DisplayRules.displayPlugged(s, nowMs) && s.level <= lowLevel -> "Low"
             else -> null
         }
         // "Checked 6 min ago · unchanged since 14:20": the last good read of Home Assistant apart from when its value last changed.

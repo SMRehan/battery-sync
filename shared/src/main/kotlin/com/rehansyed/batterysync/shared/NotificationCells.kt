@@ -28,7 +28,7 @@ data class NotifCell(
     /** Charging on a live reading (the bolt badge); a full device on its charger counts. */
     val charging: Boolean,
     val stale: Boolean,
-    /** Full and still on its charger. */
+    /** Full and still on its charger, or plugged in and holding ([plugged]): the plug glyph. */
     val full: Boolean,
     /** The fill draws the charging stripes. */
     val stripes: Boolean,
@@ -44,6 +44,8 @@ data class NotifCell(
     val rank: DevicePriority.Rank? = null,
     /** The icon the user picked ([DeviceIcon.key]); null draws the icon of [kind]. */
     val icon: String? = null,
+    /** Plugged in and holding below 100 % ([ChargeDisplay.Kind.PLUGGED]): [full] is set for the glyph, the words are "plugged in". */
+    val plugged: Boolean = false,
 ) {
     val low: Boolean get() = !stale && family == DisplayRules.Family.LOW
 
@@ -131,7 +133,7 @@ object NotificationCells {
         val level = row.level.takeIf { it in 0..100 } ?: return null
         val left = leftMinutes(s, row, now, extra)
         val fast = !row.stale && DevicePriority.isFastDrain(s, now, signals.baselinePctPerHour[s.deviceId])
-        val justFull = DevicePriority.justReachedFull(row.full, signals.fullSinceMs[s.deviceId], now)
+        val justFull = DevicePriority.justReachedFull(row.full && !row.plugged, signals.fullSinceMs[s.deviceId], now)
         val ctx = StatContext(
             now = now, clock = clock, units = units, rate = rateOf(s, row, units, now), fast = fast, unplug = justFull,
             mac = isMac(s), via = viaOf(s, macName),
@@ -149,7 +151,7 @@ object NotificationCells {
         )
         return NotifCell(
             s.deviceId, s.name, s.kind, level, row.family, row.charging, row.stale, row.full, row.showsStripes,
-            DisplayRules.readingMs(s), stat, wide, spoken, rank, icon = DeviceIcon.overrides(s)?.key,
+            DisplayRules.readingMs(s), stat, wide, spoken, rank, icon = DeviceIcon.overrides(s)?.key, plugged = row.plugged,
         )
     }
 
@@ -207,7 +209,7 @@ object NotificationCells {
         // The rate, and "fast" after it; then whatever the state adds.
         fun line(vararg tail: String?): String =
             (listOfNotNull(c.rate, "fast".takeIf { c.rate != null && c.fast }) + tail).filterNotNull().filter { it.isNotEmpty() }.joinToString(" · ")
-        val fullText = if (c.unplug) "full · unplug" else "full · on charger"
+        val fullText = if (row.plugged) "plugged in" else if (c.unplug) "full · unplug" else "full · on charger"
         val leftShort = left?.let { (m, approx) -> (if (approx) "~" else "") + NotificationText.minutesText(m) }
         val leftText = leftShort?.let { "$it left" }
         val temp = if (wide) s.temperatureC?.let { UnitFormat.formatTempWhole(it, c.units.temp) } else null

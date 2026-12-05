@@ -53,7 +53,7 @@ object WatchPowerWatcher {
                         while (true) {
                             WearState.reportWatch(context, force = true)
                             attempts++
-                            val actual = WearState.watchState(context)?.isCharging
+                            val actual = WearState.watchState(context)?.let { com.rehansyed.batterysync.shared.WatchPower.onPower(it) }
                             Log.i(TAG, "report $attempts sent ${System.currentTimeMillis() - at} ms after the event, charging=$actual expected=$expected")
                             if (!PowerEventRetry.shouldRetry(expected, actual, attempts)) break
                             delay(PowerEventRetry.DELAY_MS)

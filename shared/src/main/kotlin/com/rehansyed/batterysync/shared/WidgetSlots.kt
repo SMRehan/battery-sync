@@ -145,7 +145,10 @@ object WidgetSlots {
 
     // ---- internals ---------------------------------------------------------------------------------------------------
 
-    private class Item(val cell: WidgetCell, val span: Int, val candidate: DevicePriority.Candidate?)
+    private class Item(val cell: WidgetCell, val span: Int, val candidate: DevicePriority.Candidate?) {
+        /** Not connected (or in case / nearby): drawn greyed after the connected ones. */
+        fun isAway(): Boolean = candidate?.stale == true
+    }
 
     private val PART_ORDER = listOf(WidgetPart.LEFT, WidgetPart.CASE, WidgetPart.RIGHT)
 
@@ -181,7 +184,7 @@ object WidgetSlots {
             low = rows.any { it.status == WidgetStatus.LOW || it.family == DisplayRules.Family.LOW },
             charging = rows.any { it.status == WidgetStatus.CHARGING && !it.full },
             stale = away, host = first.kind == DeviceKind.PHONE && first.deviceId == "phone",
-            justFull = DevicePriority.justReachedFull(rows.any { it.full }, signals.fullSinceMs[first.deviceId], nowMs),
+            justFull = DevicePriority.justReachedFull(rows.any { it.full && !it.plugged }, signals.fullSinceMs[first.deviceId], nowMs),
             fastDrain = !away && DevicePriority.isFastDrain(first.state, nowMs, signals.baselinePctPerHour[first.deviceId]),
             seenMs = DisplayRules.readingMs(first.state),
         )
@@ -198,7 +201,8 @@ object WidgetSlots {
         val items = when {
             phone == null -> others
             policy == PhonePolicy.ALWAYS -> withPhone(phone)
-            smallRule -> others.ifEmpty { listOf(phone) }
+            // Small widgets show other devices rather than the phone while one is connected; with only not connected ones the phone leads and they follow.
+            smallRule -> if (others.any { !it.isAway() }) others else listOf(phone) + others
             1 + others.size <= cap -> withPhone(phone)
             else -> others
         }

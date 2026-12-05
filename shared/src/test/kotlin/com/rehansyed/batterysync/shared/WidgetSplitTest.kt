@@ -104,9 +104,11 @@ class WidgetSplitTest {
             assertEquals(listOf(WidgetPart.WHOLE), rows.map { it.part })
             assertEquals(70, rows.single().level)
         }
-        // And with the link down and no reading since, there is nothing at all.
+        // And with the link down and no reading since, one greyed cell with its age (never split into parts).
         for (mode in EarbudsMode.entries) {
-            assertTrue(build(buds(level = 70, connected = false, linkAgeMin = 120), mode = mode).isEmpty())
+            val rows = build(buds(level = 70, connected = false, linkAgeMin = 120), mode = mode)
+            assertEquals(listOf(WidgetPart.WHOLE), rows.map { it.part })
+            assertEquals(WidgetStatus.NOT_CONNECTED, rows.single().status)
         }
     }
 
@@ -126,21 +128,28 @@ class WidgetSplitTest {
         assertEquals(listOf(WidgetPart.CASE, WidgetPart.RIGHT), build(s).map { it.part })
     }
 
-    @Test fun aStaleDeviceIsLeftOutOfEveryWidgetRatherThanGreyed() {
+    @Test fun aStaleDeviceIsGreyedAfterTheConnectedOnes() {
         val rows = build(
             phone(), other("watch", 71, DeviceKind.WATCH, connected = false, ageMin = 120), other("old", 40, ageMin = 31),
             other("fresh", 55, ageMin = 29),
         )
-        assertEquals(listOf("phone", "fresh"), rows.map { it.deviceId })
-        assertTrue(rows.none { it.family == DisplayRules.Family.STALE })
+        assertEquals(listOf("phone", "fresh"), rows.take(2).map { it.deviceId })
+        assertEquals(setOf("watch", "old"), rows.drop(2).map { it.deviceId }.toSet())
+        assertTrue(rows.drop(2).all { it.family == DisplayRules.Family.STALE })
+        assertTrue(rows.take(2).none { it.family == DisplayRules.Family.STALE })
     }
 
-    @Test fun aSoleStaleDeviceLeavesNothingToDraw() {
+    @Test fun aSoleStaleDeviceIsStillDrawnGreyed() {
         for (size in WidgetSizeClass.entries) {
             for (mode in EarbudsMode.entries) {
-                assertTrue(plan(other("watch", 71, DeviceKind.WATCH, connected = false, ageMin = 120), mode = mode, size = size).isEmpty)
+                val p = plan(other("watch", 71, DeviceKind.WATCH, connected = false, ageMin = 120), mode = mode, size = size)
+                val row = (p.cells.single() as WidgetCell.Single).row
+                assertEquals(DisplayRules.Family.STALE, row.family)
+                assertEquals(WidgetStatus.NOT_CONNECTED, row.status)
             }
         }
+        // Only with no devices at all is the plan empty (the widget's "open battery-sync" prompt).
+        for (size in WidgetSizeClass.entries) assertTrue(WidgetSlots.plan(emptyList(), now, low, size).isEmpty)
     }
 
     @Test fun earbudsInTheirCaseButReportingStillShow() {

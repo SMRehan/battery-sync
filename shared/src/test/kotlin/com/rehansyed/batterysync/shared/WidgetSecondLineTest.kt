@@ -81,10 +81,11 @@ class WidgetSecondLineTest {
         assertNull(none.text)
     }
 
-    @Test fun pluggedInButNotChargingHoldsAtTheLevel() {
+    // Changed deliberately: plugged in and holding is the plug state ("Plugged in"), no longer "Holding at N%".
+    @Test fun pluggedInButNotChargingSaysPluggedIn() {
         val l = line(state("phone", DeviceKind.PHONE, level = 80, cs = ChargeState.NOT_CHARGING), DevicePriority.Rank.CONNECTED)
         assertEquals(WidgetSecondLine.Reason.HOLDING, l.reason)
-        assertEquals("Holding at 80%", l.text)
+        assertEquals("Plugged in", l.text)
     }
 
     @Test fun theNotConnectedRankHasNoReason() {

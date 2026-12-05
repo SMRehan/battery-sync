@@ -40,6 +40,8 @@ data class WidgetRow(
     val voltageMv: Int? = null,
     val grouped: Boolean = false,
     val source: ConnectionSource = ConnectionSource.DirectBluetooth,
+    /** On power and holding below 100 % ([ChargeDisplay.Kind.PLUGGED]): [status] is CHARGING and [full] is true (the plug glyph), but the words are "Plugged in", not "Full". */
+    val plugged: Boolean = false,
 ) {
     /** Unique per row: a device id, plus the part for split earbuds. */
     val rowId: String get() = if (part == WidgetPart.WHOLE) deviceId else "$deviceId#${part.name}"
@@ -51,9 +53,9 @@ data class WidgetRow(
  * (lower of the two) when left and right are within [DisplayRules.BUDS_MERGE_MAX_GAP]; the case
  * appears only when it is low; charging is drawn only for a live reading.
  *
- * Widgets draw only what is being reported: a device whose reading is stale ([DisplayRules.isStale]) and an
- * earbuds part with no current reading ([WidgetParts.level]) get no row at all, no dash and no greyed cell.
- * The app's own pages keep "not seen".
+ * A device never disappears: one whose reading is stale ([DisplayRules.isStale]) gets one greyed row (family STALE,
+ * status NOT_CONNECTED, with its age), ordered after the connected ones. An earbuds part with no current reading
+ * ([WidgetParts.level]) still gets no row of its own.
  */
 object WidgetRows {
     /** At most this many rows on any widget. */
@@ -74,20 +76,29 @@ object WidgetRows {
             val c = synthetic[s.deviceId] ?: return@mapNotNull null
             val family = DisplayRules.family(s, nowMs, lowLevel)
             // A split part charges by its own flag (a bud in its case is not linked, yet its flag is live); other rows by the device.
-            val charging = if (c.grouped) c.partCharging else DisplayRules.displayCharging(s, nowMs)
+            // Every part row (split or not) uses its OWN state: a low case is red even while a bud charges.
+            val ownPart = c.part != WidgetPart.WHOLE
+            val charging = if (ownPart) c.partCharging else DisplayRules.displayCharging(s, nowMs)
             // The case is never "in case" or "nearby": that badge belongs to the buds.
-            val link = if (c.grouped && c.part == WidgetPart.CASE) DeviceStatusText.Link.CONNECTED else DeviceStatusText.link(s, nowMs)
+            val plugged = !ownPart && DisplayRules.displayPlugged(s, nowMs)
+            // A stale reading is "not connected" on a widget whatever its link flag says (greyed, with its age).
+            val link = when {
+                DisplayRules.isStale(s, nowMs) -> DeviceStatusText.Link.NOT_CONNECTED
+                c.part == WidgetPart.CASE -> DeviceStatusText.Link.CONNECTED
+                else -> DeviceStatusText.link(s, nowMs)
+            }
             val status = when {
                 c.grouped && charging -> WidgetStatus.CHARGING
                 link == DeviceStatusText.Link.IN_CASE -> WidgetStatus.IN_CASE
                 link == DeviceStatusText.Link.NEARBY -> WidgetStatus.NEARBY
                 link == DeviceStatusText.Link.NOT_CONNECTED -> WidgetStatus.NOT_CONNECTED
-                charging -> WidgetStatus.CHARGING
+                charging || plugged -> WidgetStatus.CHARGING
                 family == DisplayRules.Family.LOW -> WidgetStatus.LOW
                 else -> WidgetStatus.NONE
             }
             // One decision for the text and the fill: full on the charger is flat with "Full · on charger", never stripes.
-            val full = ChargeDisplay.of(s.level, charging, true, c.state.chargeState == ChargeState.FULL) == ChargeDisplay.Kind.FULL_ON_CHARGER
+            val display = ChargeDisplay.of(s.level, charging, true, c.state.chargeState == ChargeState.FULL, plugged)
+            val full = ChargeDisplay.plug(display)
             val deviceStripes = ChargingFill.shows(status == WidgetStatus.CHARGING, s.level) && !full
             val stripes = if (c.grouped) c.partStripes else when (c.part) {
                 WidgetPart.LEFT -> BudsPartFill.of(s.level, s.leftCharging, !DisplayRules.isStale(s, nowMs), deviceStripes)
@@ -100,7 +111,7 @@ object WidgetRows {
             WidgetRow(
                 deviceId = c.deviceId, name = c.name, kind = c.kind, part = c.part, level = s.level,
                 family = family, status = status,
-                full = full,
+                full = full, plugged = display == ChargeDisplay.Kind.PLUGGED,
                 ageMs = DisplayRules.ageMs(s, nowMs), showsAge = DisplayRules.showsAge(s, nowMs),
                 left = c.left, right = c.right, case = c.case, state = c.state, stripes = stripes, grouped = c.grouped,
                 source = ConnectionSource.of(c.state, macName),
@@ -128,21 +139,21 @@ object WidgetRows {
 
     /**
      * Candidate rows for one device, before ordering. [WidgetRow.state] carries the row's own level.
-     * Nothing is drawn for what is not reported: a stale device gives no rows, and an earbuds part with no
+     * A stale device gives one greyed whole row (earbuds too, never split into parts); an earbuds part with no
      * current reading ([WidgetParts.level]) is left out of every mode.
      */
     private fun expand(state: BatteryState, lowLevel: Int, nowMs: Long, mode: EarbudsMode): List<Candidate> {
-        if (DisplayRules.isStale(state, nowMs)) return emptyList()
-        if (state.kind != DeviceKind.EARBUDS) {
+        if (DisplayRules.isStale(state, nowMs) || state.kind != DeviceKind.EARBUDS) {
             return if (state.level in 0..100) listOf(Candidate(state, WidgetPart.WHOLE)) else emptyList()
         }
+        // Earbuds below: live readings only.
         val l = WidgetParts.level(state, BudPart.LEFT, nowMs)
         val r = WidgetParts.level(state, BudPart.RIGHT, nowMs)
         val c = WidgetParts.level(state, BudPart.CASE, nowMs)
         if (mode == EarbudsMode.SPLIT && (l != null || r != null || c != null)) {
             // Left, Case, Right: one cell per reporting part, each with its own fill and charging stripes.
             return listOf(BudPart.LEFT to l, BudPart.CASE to c, BudPart.RIGHT to r).mapNotNull { (part, level) ->
-                level?.let { splitPart(state, part, it, nowMs) }
+                level?.let { ownPart(state, part, it, nowMs, grouped = true) }
             }
         }
         val rows = mutableListOf<Candidate>()
@@ -152,20 +163,23 @@ object WidgetRows {
                 if (DisplayRules.mergeBuds(l, r, BudsPartFill.charging(state, BudPart.LEFT, nowMs), BudsPartFill.charging(state, BudPart.RIGHT, nowMs))) {
                     rows += Candidate(state.copy(level = minOf(l, r)), WidgetPart.WHOLE, l, r, c)
                 } else {
-                    rows += Candidate(state.copy(level = l), WidgetPart.LEFT)
-                    rows += Candidate(state.copy(level = r), WidgetPart.RIGHT)
+                    rows += ownPart(state, BudPart.LEFT, l, nowMs, grouped = false)
+                    rows += ownPart(state, BudPart.RIGHT, r, nowMs, grouped = false)
                 }
             }
-            l != null -> rows += Candidate(state.copy(level = l), WidgetPart.LEFT)
-            r != null -> rows += Candidate(state.copy(level = r), WidgetPart.RIGHT)
+            l != null -> rows += ownPart(state, BudPart.LEFT, l, nowMs, grouped = false)
+            r != null -> rows += ownPart(state, BudPart.RIGHT, r, nowMs, grouped = false)
             state.level in 0..100 -> rows += Candidate(state, WidgetPart.WHOLE, null, null, c)
         }
-        if (c != null && c <= lowLevel) rows += Candidate(state.copy(level = c), WidgetPart.CASE)
+        if (c != null && c <= lowLevel) rows += ownPart(state, BudPart.CASE, c, nowMs, grouped = false)
         return rows
     }
 
-    /** One part cell of [EarbudsMode.SPLIT]: its level, and its own charging from its own flag ([BudsPartFill]). */
-    private fun splitPart(state: BatteryState, part: BudPart, level: Int, nowMs: Long): Candidate {
+    /**
+     * One part row (a split cell, or a lone bud or the case in the combined layout): its level and its OWN charge state, from
+     * its own flag ([BudsPartFill]), never another part's. A full bud on its charger is FULL, a flat case is DISCHARGING.
+     */
+    private fun ownPart(state: BatteryState, part: BudPart, level: Int, nowMs: Long, grouped: Boolean): Candidate {
         val deviceCharging = DisplayRules.displayCharging(state, nowMs)
         val flag = BudsPartFill.flag(state, part)
         // The flag wins; with none reported the part follows a device that is charging on a live reading.
@@ -179,7 +193,7 @@ object WidgetRows {
         val widgetPart = when (part) { BudPart.LEFT -> WidgetPart.LEFT; BudPart.RIGHT -> WidgetPart.RIGHT; BudPart.CASE -> WidgetPart.CASE }
         return Candidate(
             state.copy(level = level, chargeState = chargeState), widgetPart,
-            grouped = true, partCharging = charging, partStripes = fill == PartFill.CHARGING_STRIPES,
+            grouped = grouped, partCharging = charging, partStripes = fill == PartFill.CHARGING_STRIPES,
         )
     }
 

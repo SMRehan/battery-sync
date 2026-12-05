@@ -54,9 +54,14 @@ object DisplayRules {
     fun displayCharging(state: BatteryState, nowMs: Long): Boolean =
         state.isCharging && state.connected && !isStale(state, nowMs)
 
+    /** On power and holding ([ChargeState.NOT_CHARGING]): drawn as plugged in on a live, linked reading only; a stale one stays grey. */
+    fun displayPlugged(state: BatteryState, nowMs: Long): Boolean =
+        state.chargeState == ChargeState.NOT_CHARGING && state.connected && !isStale(state, nowMs)
+
     fun family(state: BatteryState, nowMs: Long, lowLevel: Int = DEFAULT_LOW_LEVEL): Family = when {
         isStale(state, nowMs) -> Family.STALE
-        state.level <= lowLevel && !state.isCharging -> Family.LOW
+        // On power and holding is never "low": the plug shows instead.
+        state.level <= lowLevel && !state.isCharging && state.chargeState != ChargeState.NOT_CHARGING -> Family.LOW
         state.kind == DeviceKind.PHONE -> Family.PHONE
         else -> Family.ACCESSORY
     }

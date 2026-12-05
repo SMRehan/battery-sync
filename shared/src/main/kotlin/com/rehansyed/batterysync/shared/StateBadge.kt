@@ -8,7 +8,7 @@ enum class StateBadge {
     /** Charging, the level is rising. */
     BOLT,
 
-    /** Full on the charger ("Full · on charger", [ChargeDisplay.Kind.FULL_ON_CHARGER]): never a bolt. */
+    /** The plug: full on the charger ("Full · on charger") or plugged in and holding ("Plugged in"); never a bolt. */
     FULL,
 
     /** Low and not charging. */
@@ -32,7 +32,7 @@ object StateBadges {
     /** BOLT while charging, FULL at full on the charger, else null. */
     fun forCharge(kind: ChargeDisplay.Kind): StateBadge? = when (kind) {
         ChargeDisplay.Kind.CHARGING -> StateBadge.BOLT
-        ChargeDisplay.Kind.FULL_ON_CHARGER -> StateBadge.FULL
+        ChargeDisplay.Kind.FULL_ON_CHARGER, ChargeDisplay.Kind.PLUGGED -> StateBadge.FULL
         ChargeDisplay.Kind.NOT_CHARGING -> null
     }
 

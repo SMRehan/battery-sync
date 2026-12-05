@@ -193,10 +193,10 @@ internal fun buildDeviceData(
 ): ComplicationData? {
     val stale = DisplayRules.isStale(s, now)
     val look = lookOf(s, now)
-    val word = ComplicationLook.title(look)
+    val word = ComplicationLook.title(look, s.level)
     val desc = text(buildString {
         append("${s.name} ${s.level}%")
-        append(ComplicationLook.spoken(look))
+        append(ComplicationLook.spoken(look, s.level))
         if (stale) append(", not connected")
     })
     val levelText = text("${s.level}%")
@@ -290,8 +290,8 @@ internal fun buildCombined(c: Context, phone: BatteryState, watch: BatteryState?
     val watchRes = watch?.let { stateIconRes(it, now, style) } ?: R.drawable.ic_bs_watch
     val phoneLook = lookOf(phone, now)
     val watchLook = watch?.let { lookOf(it, now) } ?: ComplicationLook.State.NORMAL
-    val desc = "Phone ${phone.level}%${ComplicationLook.spoken(phoneLook)}" +
-        (watch?.let { ", watch ${it.level}%${ComplicationLook.spoken(watchLook)}" } ?: "")
+    val desc = "Phone ${phone.level}%${ComplicationLook.spoken(phoneLook, phone.level)}" +
+        (watch?.let { ", watch ${it.level}%${ComplicationLook.spoken(watchLook, it.level)}" } ?: "")
     val small = if (neutral == NeutralImage.NEVER) {
         null
     } else if (ComplicationLook.ownsColour(phoneLook) || ComplicationLook.ownsColour(watchLook)) {

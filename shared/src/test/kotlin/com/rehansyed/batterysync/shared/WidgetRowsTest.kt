@@ -20,25 +20,29 @@ class WidgetRowsTest {
     private fun phone(level: Int = 58, charge: ChargeState = ChargeState.DISCHARGING) =
         state("phone", "Pixel 8", DeviceKind.PHONE, level, charge)
 
-    @Test fun phoneFirstThenLowestAndNotConnectedIsLeftOut() {
+    @Test fun phoneFirstThenLowestAndNotConnectedLast() {
         val rows = WidgetRows.build(
             listOf(
-                state("a", "Away", level = 5, connected = false, ageMs = 1_000), // not connected: left out of widgets
+                state("a", "Away", level = 5, connected = false, ageMs = 1_000), // not connected: greyed, after the connected ones
                 state("b", "High", level = 90),
                 state("c", "Low", level = 30),
                 phone(80),
             ),
             now,
         )
-        assertEquals(listOf("phone", "c", "b"), rows.map { it.deviceId })
+        assertEquals(listOf("phone", "c", "b", "a"), rows.map { it.deviceId })
+        assertEquals(DisplayRules.Family.STALE, rows.last().family)
     }
 
     @Test fun lostBudWithAChargingFlagGetsNoRowAndNoCharging() {
-        // Left 100, right -1 with right_charging true, case 91: only the left bud is drawn, never as charging.
+        // Left 100, right -1 with right_charging true, case 91: only the left bud is drawn, not the lost bud.
         val buds = state("buds", "Buds", DeviceKind.EARBUDS, level = 91, left = 100, case = 91).copy(rightCharging = true, leftCharging = true)
         val rows = WidgetRows.build(listOf(buds), now)
         assertEquals(listOf(WidgetPart.LEFT), rows.map { it.part })
-        assertEquals(WidgetStatus.NONE, rows.single().status)
+        // The left bud is full on its charger by its own flag; the lost right bud has no row.
+        assertEquals(WidgetStatus.CHARGING, rows.single().status)
+        assertTrue(rows.single().full)
+        assertFalse(rows.single().stripes)
         assertEquals(100, rows.single().level)
     }
 
@@ -72,20 +76,59 @@ class WidgetRowsTest {
     @Test fun staleNeverDrawsCharging() {
         val live = WidgetRows.build(listOf(state("x", level = 40, charge = ChargeState.CHARGING)), now).single()
         assertEquals(WidgetStatus.CHARGING, live.status)
-        // Older than the stale window the device is not drawn at all, so nothing can show as charging.
-        assertTrue(WidgetRows.build(listOf(state("x", level = 40, charge = ChargeState.CHARGING, ageMs = 31 * 60_000)), now).isEmpty())
+        // Older than the stale window the device is greyed with its age, so nothing can show as charging.
+        val stale = WidgetRows.build(listOf(state("x", level = 40, charge = ChargeState.CHARGING, ageMs = 31 * 60_000)), now).single()
+        assertEquals(WidgetStatus.NOT_CONNECTED, stale.status)
+        assertEquals(DisplayRules.Family.STALE, stale.family)
+        assertFalse(stale.stripes)
         // A live-enough reading that has begun to age still shows its age.
         val aging = WidgetRows.build(listOf(state("x", level = 40, charge = ChargeState.CHARGING, ageMs = 5 * 60_000)), now).single()
         assertTrue(aging.showsAge)
     }
 
-    @Test fun aDeviceWithNoFreshReadingIsLeftOutNotGreyed() {
-        // Not connected and nothing since the link dropped: the app's pages say "not seen", widgets draw nothing.
-        assertTrue(WidgetRows.build(listOf(state("w", kind = DeviceKind.WATCH, level = 71, connected = false, ageMs = 7_200_000)), now).isEmpty())
-        // Even a recent reading is not drawn while its link is down with no newer reading.
-        assertTrue(WidgetRows.build(listOf(state("w", kind = DeviceKind.WATCH, level = 71, connected = false, ageMs = 60_000)), now).isEmpty())
+    @Test fun aDeviceWithNoFreshReadingIsGreyedWithItsAge() {
+        // Not connected and nothing since the link dropped: a greyed row with its age, never missing.
+        val away = WidgetRows.build(listOf(state("w", kind = DeviceKind.WATCH, level = 71, connected = false, ageMs = 7_200_000)), now).single()
+        assertEquals(DisplayRules.Family.STALE, away.family)
+        assertEquals(WidgetStatus.NOT_CONNECTED, away.status)
+        assertEquals(7_200_000L, away.ageMs)
+        // Even a recent reading is greyed while its link is down with no newer reading.
+        assertEquals(WidgetStatus.NOT_CONNECTED, WidgetRows.build(listOf(state("w", kind = DeviceKind.WATCH, level = 71, connected = false, ageMs = 60_000)), now).single().status)
         // Connected but older than the stale window.
-        assertTrue(WidgetRows.build(listOf(state("w", level = 71, ageMs = 31 * 60_000)), now).isEmpty())
+        assertEquals(WidgetStatus.NOT_CONNECTED, WidgetRows.build(listOf(state("w", level = 71, ageMs = 31 * 60_000)), now).single().status)
+        // No devices at all: no rows.
+        assertTrue(WidgetRows.build(emptyList(), now).isEmpty())
+    }
+
+    @Test fun staleAndConnectedOrderConnectedFirstAndNoneIsLost() {
+        val rows = WidgetRows.build(
+            listOf(state("old", level = 10, ageMs = 3 * 3_600_000L), state("fresh", level = 90), state("gone", level = 5, connected = false, ageMs = 60_000)),
+            now,
+        )
+        assertEquals("fresh", rows.first().deviceId)
+        assertEquals(setOf("old", "gone"), rows.drop(1).map { it.deviceId }.toSet())
+        assertTrue(rows.drop(1).all { it.family == DisplayRules.Family.STALE && it.showsAge })
+    }
+
+    @Test fun eachEarbudsPartRowUsesItsOwnState() {
+        // L charging 60, R full 100, case critical 8 (not charging): the case is its own red LOW row, never charging.
+        val buds = state("buds", "Buds", DeviceKind.EARBUDS, level = 60, left = 60, right = 100, case = 8)
+            .copy(leftCharging = true, rightCharging = true, caseCharging = false, partsAtMs = now)
+        val rows = WidgetRows.build(listOf(buds), now).associateBy { it.part }
+        val case = rows.getValue(WidgetPart.CASE)
+        assertEquals(WidgetStatus.LOW, case.status)
+        assertEquals(DisplayRules.Family.LOW, case.family)
+        assertFalse(case.stripes)
+        assertFalse(case.full)
+        assertEquals(WidgetStatus.CHARGING, rows.getValue(WidgetPart.LEFT).status)
+        assertTrue(rows.getValue(WidgetPart.LEFT).stripes)
+        val right = rows.getValue(WidgetPart.RIGHT)
+        assertEquals(WidgetStatus.CHARGING, right.status)
+        assertTrue(right.full)
+        assertFalse(right.stripes)
+        // A case with no flag of its own and a device that is not charging stays plain too.
+        val noFlag = WidgetRows.build(listOf(buds.copy(caseCharging = null)), now).single { it.part == WidgetPart.CASE }
+        assertEquals(WidgetStatus.LOW, noFlag.status)
     }
 
     @Test fun lowBadgeAndFamilyOnlyWhenNotCharging() {

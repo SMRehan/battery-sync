@@ -89,7 +89,7 @@ data class NotifModel(
 enum class PhoneState {
     NORMAL, CHARGING, LOW,
 
-    /** On the charger and full ([ChargeDisplay.Kind.FULL_ON_CHARGER]): the small icon carries the plug, not the bolt. */
+    /** On the charger and full, or plugged in and holding at any level ([ChargeDisplay.plug]): the small icon carries the plug, not the bolt. */
     FULL,
 }
 
@@ -213,14 +213,16 @@ object Notifications {
         val rows = NotificationRows.build(others, nowMs)
         val cells = NotificationCells.plan(NotificationCells.build(others, nowMs, ::time, units, cellExtras, signals), layout)
         val charging = phone != null && DisplayRules.displayCharging(phone, nowMs)
+        // On power and holding (BatteryManager NOT_CHARGING): the plug, "plugged in", at any level.
+        val plugged = phone != null && DisplayRules.displayPlugged(phone, nowMs)
         val alarm = alarmLevel?.takeIf { phone != null && charging && it > phone.level }
         // The reading's countdown, moved on to now (the notification can be rebuilt between readings).
         val minutes = phone?.minutesToTarget?.let { (it - (nowMs - phone.timestampMs) / 60_000L).toInt().coerceAtLeast(0) }
         val target = if (charging) alarm else NotificationText.targetOf(prediction ?: phone?.nextPrediction)
         val summary = NotificationText.summarise(history, nowMs)
-        val low = phone != null && !charging && DisplayRules.family(phone, nowMs) == DisplayRules.Family.LOW
+        val low = phone != null && !charging && !plugged && DisplayRules.family(phone, nowMs) == DisplayRules.Family.LOW
         val block = phone?.let {
-            NotificationText.block(it.level, charging, low, minutes, target, alarm, fullEtaMs, nowMs, ::time, certainty, fullApprox)
+            NotificationText.block(it.level, charging, low, minutes, target, alarm, fullEtaMs, nowMs, ::time, certainty, fullApprox, plugged)
         }
         // Times in the marks and the one-line title carry the weekday when a day or more away.
         val markClock: (Long) -> String = { NotificationText.clockLabel(it, nowMs, ::time, ::weekday) }
@@ -239,16 +241,16 @@ object Notifications {
         return NotifModel(
             phone, charging, alarm, fullEtaMs, fullApprox,
             title = phone?.name.let { name ->
-                if (layout.shortTitle) NotificationText.shortTitle(name ?: "battery-sync", phone?.level, charging, phone?.temperatureC, low)
-                else NotificationText.title(name ?: "battery-sync", phone?.level, charging, phone?.temperatureC, low)
+                if (layout.shortTitle) NotificationText.shortTitle(name ?: "battery-sync", phone?.level, charging, phone?.temperatureC, low, plugged)
+                else NotificationText.title(name ?: "battery-sync", phone?.level, charging, phone?.temperatureC, low, plugged)
             },
             text = headText(layout.textLines), collapsedText = NotificationText.connectedText(rows),
             block = block, rows = rows, cells = cells,
             markStart = start, markEnd = end, stats = stats, minutesToTarget = minutes, targetLevel = target, nowMs = nowMs, layout = layout,
-            minimizedTitle = NotificationText.minimizedTitle(phone?.level, charging, low, minutes, target, alarm, fullEtaMs, nowMs, markClock, certainty, fullApprox),
+            minimizedTitle = NotificationText.minimizedTitle(phone?.level, charging, low, minutes, target, alarm, fullEtaMs, nowMs, markClock, certainty, fullApprox, plugged),
             subText = if (charging) NotificationText.chargingSubText(rows, fullEtaMs, fullApprox, nowMs, ::time) else NotificationText.minimizedSubText(rows),
             phoneState = when {
-                charging && phone != null && ChargeDisplay.of(phone, nowMs) == ChargeDisplay.Kind.FULL_ON_CHARGER -> PhoneState.FULL
+                phone != null && ChargeDisplay.plug(ChargeDisplay.of(phone, nowMs)) -> PhoneState.FULL
                 charging -> PhoneState.CHARGING
                 low -> PhoneState.LOW
                 else -> PhoneState.NORMAL
