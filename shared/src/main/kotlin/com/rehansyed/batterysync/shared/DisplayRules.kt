@@ -19,8 +19,21 @@ object DisplayRules {
     /** Default low threshold when the system's config_lowBatteryWarningLevel is unavailable. */
     const val DEFAULT_LOW_LEVEL = 15
 
-    /** Which colour family a reading uses. */
-    enum class Family { PHONE, ACCESSORY, LOW, STALE }
+    /**
+     * Which colour family a reading uses: its [ConnectionLevel] ([SELF] blue, [DIRECT] purple, [RELAYED] teal), or [LOW] (critical,
+     * red, at any level) or [STALE] (not connected, grey).
+     */
+    enum class Family {
+        SELF, DIRECT, RELAYED, LOW, STALE;
+
+        companion object {
+            fun of(level: ConnectionLevel): Family = when (level) {
+                ConnectionLevel.SELF -> SELF
+                ConnectionLevel.DIRECT -> DIRECT
+                ConnectionLevel.RELAYED -> RELAYED
+            }
+        }
+    }
 
     /**
      * When the newest reading of [state] arrived, from any source. The phone has only its own
@@ -58,12 +71,11 @@ object DisplayRules {
     fun displayPlugged(state: BatteryState, nowMs: Long): Boolean =
         state.chargeState == ChargeState.NOT_CHARGING && state.connected && !isStale(state, nowMs)
 
-    fun family(state: BatteryState, nowMs: Long, lowLevel: Int = DEFAULT_LOW_LEVEL): Family = when {
+    fun family(state: BatteryState, nowMs: Long, lowLevel: Int = DEFAULT_LOW_LEVEL, viewer: Viewer = Viewer.PHONE): Family = when {
         isStale(state, nowMs) -> Family.STALE
-        // On power and holding is never "low": the plug shows instead.
-        state.level <= lowLevel && !state.isCharging && state.chargeState != ChargeState.NOT_CHARGING -> Family.LOW
-        state.kind == DeviceKind.PHONE -> Family.PHONE
-        else -> Family.ACCESSORY
+        // Critical is red at any connection level, also while plugged in and holding: the plug icon shows with the red.
+        state.level <= lowLevel && !state.isCharging -> Family.LOW
+        else -> Family.of(ConnectionLevel.of(state, viewer))
     }
 
     /**

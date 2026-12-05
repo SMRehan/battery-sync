@@ -1,16 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Charging fill: 45° stripes (6dp fill tone + 6dp stripe tone) clipped from the start edge like widget_fill_accessory.
+<!-- Charging fill: 45° stripes (6dp fill tone + 6dp stripe tone) clipped from the start edge like widget_fill_self.
      The tile is white alpha, tinted with the stripe colour over a flat fill-tone shape. -->
 <clip xmlns:android="http://schemas.android.com/apk/res/android" android:clipOrientation="horizontal" android:gravity="start">
     <layer-list>
         <item>
             <shape android:shape="rectangle">
-                <solid android:color="@color/widget_accessory_chgfill" />
+                <solid android:color="@color/widget_self_chgfill" />
                 <corners android:radius="@dimen/widget_inner_radius" />
             </shape>
         </item>
         <item>
-            <bitmap android:src="@drawable/chg_stripe_tile" android:tileMode="repeat" android:tint="@color/widget_accessory_chgstripe" />
+            <bitmap android:src="@drawable/chg_stripe_tile" android:tileMode="repeat" android:tint="@color/widget_self_chgstripe" />
         </item>
     </layer-list>
 </clip>

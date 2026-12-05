@@ -157,9 +157,9 @@ class DisplayRulesTest {
     }
 
     @Test fun familyRules() {
-        assertEquals(DisplayRules.Family.PHONE, DisplayRules.family(s("phone", DeviceKind.PHONE, 82), now))
+        assertEquals(DisplayRules.Family.SELF, DisplayRules.family(s("phone", DeviceKind.PHONE, 82), now))
         assertEquals(DisplayRules.Family.LOW, DisplayRules.family(s("c", DeviceKind.CONTROLLER, 12), now))
-        assertEquals(DisplayRules.Family.ACCESSORY, DisplayRules.family(s("c", DeviceKind.CONTROLLER, 12, charging = true), now))
+        assertEquals(DisplayRules.Family.DIRECT, DisplayRules.family(s("c", DeviceKind.CONTROLLER, 12, charging = true), now))
         assertEquals(DisplayRules.Family.STALE, DisplayRules.family(s("h", DeviceKind.HEADPHONES, 47, connected = false), now))
     }
 

@@ -213,8 +213,8 @@ private fun WelcomeMark() {
             Modifier.size(120.dp).clip(RoundedCornerShape(32.dp)).background(MaterialTheme.colorScheme.primaryContainer).padding(18.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterVertically),
         ) {
-            FillBox(82, c.roles(DisplayRules.Family.PHONE), RoundedCornerShape(14.dp), Modifier.fillMaxWidth().height(36.dp)) {}
-            FillBox(46, c.roles(DisplayRules.Family.ACCESSORY), RoundedCornerShape(14.dp), Modifier.fillMaxWidth().height(36.dp)) {}
+            FillBox(82, c.roles(DisplayRules.Family.SELF), RoundedCornerShape(14.dp), Modifier.fillMaxWidth().height(36.dp)) {}
+            FillBox(46, c.roles(DisplayRules.Family.DIRECT), RoundedCornerShape(14.dp), Modifier.fillMaxWidth().height(36.dp)) {}
         }
     }
 }

@@ -2,7 +2,7 @@
 <!-- Level fill: a clip from the start edge (mirrors in RTL), set with setImageLevel(percent * 100). -->
 <clip xmlns:android="http://schemas.android.com/apk/res/android" android:clipOrientation="horizontal" android:gravity="start">
     <shape android:shape="rectangle">
-        <solid android:color="@color/widget_accessory_fill" />
+        <solid android:color="@color/widget_direct_fill" />
         <corners android:radius="@dimen/widget_inner_radius" />
     </shape>
 </clip>

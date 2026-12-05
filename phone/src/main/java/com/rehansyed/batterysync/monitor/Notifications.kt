@@ -83,6 +83,8 @@ data class NotifModel(
     val subText: String = "",
     /** Phone state behind the status-bar small icon. */
     val phoneState: PhoneState = PhoneState.NORMAL,
+    /** The phone is critical (red block), also while plugged in and holding; the plug glyph and words stay. */
+    val critical: Boolean = false,
 )
 
 /** The phone's state as the status-bar small icon shows it. Accessories never change it. */
@@ -249,6 +251,7 @@ object Notifications {
             markStart = start, markEnd = end, stats = stats, minutesToTarget = minutes, targetLevel = target, nowMs = nowMs, layout = layout,
             minimizedTitle = NotificationText.minimizedTitle(phone?.level, charging, low, minutes, target, alarm, fullEtaMs, nowMs, markClock, certainty, fullApprox, plugged),
             subText = if (charging) NotificationText.chargingSubText(rows, fullEtaMs, fullApprox, nowMs, ::time) else NotificationText.minimizedSubText(rows),
+            critical = phone != null && DisplayRules.family(phone, nowMs) == DisplayRules.Family.LOW,
             phoneState = when {
                 phone != null && ChargeDisplay.plug(ChargeDisplay.of(phone, nowMs)) -> PhoneState.FULL
                 charging -> PhoneState.CHARGING
@@ -395,7 +398,7 @@ object Notifications {
     /** Not charging: the bar is the battery level in the phone's colour, or the low colour. */
     @RequiresApi(36)
     private fun standardStyle(context: Context, level: Int, low: Boolean): Notification.ProgressStyle {
-        val fill = context.getColor(if (low) R.color.notif_low_fill else R.color.notif_phone_fill)
+        val fill = context.getColor(if (low) R.color.notif_low_fill else R.color.notif_self_fill)
         return Notification.ProgressStyle()
             .setStyledByProgress(true)
             .setProgressSegments(listOf(Notification.ProgressStyle.Segment(100).setColor(fill)))
@@ -461,8 +464,8 @@ object Notifications {
 
     @RequiresApi(36)
     private fun progressStyle(context: Context, level: Int, alarm: Int?): Notification.ProgressStyle {
-        val fill = context.getColor(R.color.notif_phone_fill)
-        val track = context.getColor(R.color.notif_phone_track)
+        val fill = context.getColor(R.color.notif_self_fill)
+        val track = context.getColor(R.color.notif_self_track)
         val segments = if (alarm != null && alarm in 1..99) {
             listOf(Notification.ProgressStyle.Segment(alarm).setColor(fill), Notification.ProgressStyle.Segment(100 - alarm).setColor(track))
         } else {
@@ -471,7 +474,7 @@ object Notifications {
         return Notification.ProgressStyle()
             .setStyledByProgress(true)
             .setProgressSegments(segments)
-            .setProgressPoints(if (alarm != null && alarm in 1..99) listOf(Notification.ProgressStyle.Point(alarm).setColor(context.getColor(R.color.notif_phone_content))) else emptyList())
+            .setProgressPoints(if (alarm != null && alarm in 1..99) listOf(Notification.ProgressStyle.Point(alarm).setColor(context.getColor(R.color.notif_self_content))) else emptyList())
             .setProgress(level)
             .setProgressTrackerIcon(Icon.createWithResource(context, R.drawable.ic_bs_bolt))
     }
@@ -488,8 +491,9 @@ object Notifications {
     }
 
     private fun palette(f: DisplayRules.Family) = when (f) {
-        DisplayRules.Family.PHONE -> Palette(R.drawable.notif_track_phone, R.drawable.notif_fill_phone, R.drawable.notif_fill_phone_chg, R.color.notif_phone_content, R.drawable.notif_cell_track_phone)
-        DisplayRules.Family.ACCESSORY -> Palette(R.drawable.notif_track_acc, R.drawable.notif_fill_acc, R.drawable.notif_fill_acc_chg, R.color.notif_acc_content, R.drawable.notif_cell_track_acc)
+        DisplayRules.Family.SELF -> Palette(R.drawable.notif_track_self, R.drawable.notif_fill_self, R.drawable.notif_fill_self_chg, R.color.notif_self_content, R.drawable.notif_cell_track_self)
+        DisplayRules.Family.DIRECT -> Palette(R.drawable.notif_track_direct, R.drawable.notif_fill_direct, R.drawable.notif_fill_direct_chg, R.color.notif_direct_content, R.drawable.notif_cell_track_direct)
+        DisplayRules.Family.RELAYED -> Palette(R.drawable.notif_track_relayed, R.drawable.notif_fill_relayed, R.drawable.notif_fill_relayed_chg, R.color.notif_relayed_content, R.drawable.notif_cell_track_relayed)
         DisplayRules.Family.LOW -> Palette(R.drawable.notif_track_low, R.drawable.notif_fill_low, R.drawable.notif_fill_low_chg, R.color.notif_low_content, R.drawable.notif_cell_track_low)
         DisplayRules.Family.STALE -> Palette(R.drawable.notif_track_stale, R.drawable.notif_fill_stale, R.drawable.notif_fill_stale_chg, R.color.notif_stale_content, R.drawable.notif_cell_track_stale)
     }
@@ -527,7 +531,7 @@ object Notifications {
             rv.setViewVisibility(R.id.notif_block, View.GONE)
             return
         }
-        val p = palette(if (block.low) DisplayRules.Family.LOW else DisplayRules.Family.PHONE)
+        val p = palette(if (block.low || m.critical) DisplayRules.Family.LOW else DisplayRules.Family.SELF)
         val ink = context.getColor(p.content)
         rv.setInt(R.id.notif_block, "setBackgroundResource", p.track)
         rv.setImageViewResource(R.id.notif_block_fill, p.fill(ChargingFill.shows(m.charging, m.phone?.level ?: 0)))

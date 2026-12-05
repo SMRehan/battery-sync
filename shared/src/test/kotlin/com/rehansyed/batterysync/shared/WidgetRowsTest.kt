@@ -136,7 +136,7 @@ class WidgetRowsTest {
         assertEquals(WidgetStatus.LOW, low.status)
         val charging = WidgetRows.build(listOf(phone(9, ChargeState.CHARGING)), now).single()
         assertEquals(WidgetStatus.CHARGING, charging.status)
-        assertEquals(DisplayRules.Family.PHONE, charging.family)
+        assertEquals(DisplayRules.Family.SELF, charging.family)
     }
 
     @Test fun devicesWithoutALevelAreSkipped() {

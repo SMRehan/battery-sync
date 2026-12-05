@@ -62,7 +62,7 @@ class WidgetSplitTest {
         val lowBud = build(buds(l = 10, r = 55, c = 90)).associateBy { it.part }
         assertEquals(DisplayRules.Family.LOW, lowBud.getValue(WidgetPart.LEFT).family)
         assertEquals(WidgetStatus.LOW, lowBud.getValue(WidgetPart.LEFT).status)
-        assertEquals(DisplayRules.Family.ACCESSORY, lowBud.getValue(WidgetPart.RIGHT).family)
+        assertEquals(DisplayRules.Family.DIRECT, lowBud.getValue(WidgetPart.RIGHT).family)
     }
 
     @Test fun aSplitGroupStaysTogetherWhileOtherDevicesAreOrderedAround() {

@@ -56,7 +56,7 @@ object BudsRow {
             val family = when {
                 level == null || !live -> DisplayRules.Family.STALE
                 level <= DisplayRules.DEFAULT_LOW_LEVEL && !charging -> DisplayRules.Family.LOW
-                else -> DisplayRules.Family.ACCESSORY
+                else -> DisplayRules.Family.of(ConnectionLevel.of(s))
             }
             val value = level?.let { "$it%" } ?: notSeenText(s, part, nowMs)
             val kind = BudsPartFill.display(level, flag, live)

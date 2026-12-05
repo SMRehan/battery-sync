@@ -147,65 +147,97 @@
         "pass": true
       },
       {
-        "pair": "battery.phone content/fill",
-        "fg": "#151F00",
-        "bg": "#9AB55B",
-        "ratio": 7.44,
+        "pair": "battery.self content/fill",
+        "fg": "#001B3E",
+        "bg": "#8EACE3",
+        "ratio": 7.47,
         "need": 4.5,
         "pass": true
       },
       {
-        "pair": "battery.phone content/track",
-        "fg": "#151F00",
-        "bg": "#D0EE8C",
-        "ratio": 13.27,
+        "pair": "battery.self content/track",
+        "fg": "#001B3E",
+        "bg": "#D6E3FF",
+        "ratio": 13.28,
         "need": 4.5,
         "pass": true
       },
       {
-        "pair": "battery.phone statusGlyph/statusBg",
-        "fg": "#D0EE8C",
-        "bg": "#151F00",
-        "ratio": 13.27,
+        "pair": "battery.self statusGlyph/statusBg",
+        "fg": "#D6E3FF",
+        "bg": "#001B3E",
+        "ratio": 13.28,
         "need": 3.0,
         "pass": true
       },
       {
-        "pair": "battery.phone fill/track (bar, supplementary)",
-        "fg": "#9AB55B",
-        "bg": "#D0EE8C",
+        "pair": "battery.self fill/track (bar, supplementary)",
+        "fg": "#8EACE3",
+        "bg": "#D6E3FF",
         "ratio": 1.78,
         "need": 1.5,
         "pass": true
       },
       {
-        "pair": "battery.accessory content/fill",
-        "fg": "#001F26",
-        "bg": "#68B6CA",
+        "pair": "battery.direct content/fill",
+        "fg": "#2A0C40",
+        "bg": "#C29DDA",
+        "ratio": 7.45,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "battery.direct content/track",
+        "fg": "#2A0C40",
+        "bg": "#F3DAFF",
+        "ratio": 13.29,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "battery.direct statusGlyph/statusBg",
+        "fg": "#F3DAFF",
+        "bg": "#2A0C40",
+        "ratio": 13.29,
+        "need": 3.0,
+        "pass": true
+      },
+      {
+        "pair": "battery.direct fill/track (bar, supplementary)",
+        "fg": "#C29DDA",
+        "bg": "#F3DAFF",
+        "ratio": 1.78,
+        "need": 1.5,
+        "pass": true
+      },
+      {
+        "pair": "battery.relayed content/fill",
+        "fg": "#00201E",
+        "bg": "#65B9B2",
         "ratio": 7.46,
         "need": 4.5,
         "pass": true
       },
       {
-        "pair": "battery.accessory content/track",
-        "fg": "#001F26",
-        "bg": "#ACEDFF",
-        "ratio": 13.33,
+        "pair": "battery.relayed content/track",
+        "fg": "#00201E",
+        "bg": "#9DF2E9",
+        "ratio": 13.31,
         "need": 4.5,
         "pass": true
       },
       {
-        "pair": "battery.accessory statusGlyph/statusBg",
-        "fg": "#ACEDFF",
-        "bg": "#001F26",
-        "ratio": 13.33,
+        "pair": "battery.relayed statusGlyph/statusBg",
+        "fg": "#9DF2E9",
+        "bg": "#00201E",
+        "ratio": 13.31,
         "need": 3.0,
         "pass": true
       },
       {
-        "pair": "battery.accessory fill/track (bar, supplementary)",
-        "fg": "#68B6CA",
-        "bg": "#ACEDFF",
+        "pair": "battery.relayed fill/track (bar, supplementary)",
+        "fg": "#65B9B2",
+        "bg": "#9DF2E9",
         "ratio": 1.79,
         "need": 1.5,
         "pass": true
@@ -244,34 +276,114 @@
       },
       {
         "pair": "battery.stale content/fill",
-        "fg": "#1A1C14",
-        "bg": "#ABAC9F",
-        "ratio": 7.49,
+        "fg": "#181C22",
+        "bg": "#C4C6D0",
+        "ratio": 10.04,
         "need": 4.5,
         "pass": true
       },
       {
         "pair": "battery.stale content/track",
-        "fg": "#1A1C14",
-        "bg": "#E3E3D6",
-        "ratio": 13.3,
+        "fg": "#181C22",
+        "bg": "#EFF0FA",
+        "ratio": 15.08,
         "need": 4.5,
         "pass": true
       },
       {
         "pair": "battery.stale statusGlyph/statusBg",
-        "fg": "#E3E3D6",
-        "bg": "#1A1C14",
-        "ratio": 13.3,
+        "fg": "#E0E2EC",
+        "bg": "#181C22",
+        "ratio": 13.24,
         "need": 3.0,
         "pass": true
       },
       {
         "pair": "battery.stale fill/track (bar, supplementary)",
-        "fg": "#ABAC9F",
-        "bg": "#E3E3D6",
-        "ratio": 1.78,
+        "fg": "#C4C6D0",
+        "bg": "#EFF0FA",
+        "ratio": 1.5,
         "need": 1.5,
+        "pass": true
+      },
+      {
+        "pair": "self vs direct (fill, deltaE76)",
+        "a": "#8EACE3",
+        "b": "#C29DDA",
+        "deltaE": 22.4,
+        "need": 12.0,
+        "pass": true
+      },
+      {
+        "pair": "self vs relayed (fill, deltaE76)",
+        "a": "#8EACE3",
+        "b": "#65B9B2",
+        "deltaE": 40.3,
+        "need": 12.0,
+        "pass": true
+      },
+      {
+        "pair": "self vs low (fill, deltaE76)",
+        "a": "#8EACE3",
+        "b": "#FF897D",
+        "deltaE": 70.3,
+        "need": 12.0,
+        "pass": true
+      },
+      {
+        "pair": "self vs stale (fill, deltaE76)",
+        "a": "#8EACE3",
+        "b": "#C4C6D0",
+        "deltaE": 27.7,
+        "need": 12.0,
+        "pass": true
+      },
+      {
+        "pair": "direct vs relayed (fill, deltaE76)",
+        "a": "#C29DDA",
+        "b": "#65B9B2",
+        "deltaE": 56.4,
+        "need": 12.0,
+        "pass": true
+      },
+      {
+        "pair": "direct vs low (fill, deltaE76)",
+        "a": "#C29DDA",
+        "b": "#FF897D",
+        "deltaE": 55.7,
+        "need": 12.0,
+        "pass": true
+      },
+      {
+        "pair": "direct vs stale (fill, deltaE76)",
+        "a": "#C29DDA",
+        "b": "#C4C6D0",
+        "deltaE": 33.0,
+        "need": 12.0,
+        "pass": true
+      },
+      {
+        "pair": "relayed vs low (fill, deltaE76)",
+        "a": "#65B9B2",
+        "b": "#FF897D",
+        "deltaE": 77.2,
+        "need": 12.0,
+        "pass": true
+      },
+      {
+        "pair": "relayed vs stale (fill, deltaE76)",
+        "a": "#65B9B2",
+        "b": "#C4C6D0",
+        "deltaE": 30.2,
+        "need": 12.0,
+        "pass": true
+      },
+      {
+        "pair": "low vs stale (fill, deltaE76)",
+        "a": "#FF897D",
+        "b": "#C4C6D0",
+        "deltaE": 53.9,
+        "need": 12.0,
         "pass": true
       }
     ],
@@ -421,66 +533,98 @@
         "pass": true
       },
       {
-        "pair": "battery.phone content/fill",
-        "fg": "#D0EE8C",
-        "bg": "#4F6614",
-        "ratio": 5.02,
+        "pair": "battery.self content/fill",
+        "fg": "#D6E3FF",
+        "bg": "#415F91",
+        "ratio": 4.98,
         "need": 4.5,
         "pass": true
       },
       {
-        "pair": "battery.phone content/track",
-        "fg": "#D0EE8C",
-        "bg": "#263500",
-        "ratio": 10.23,
+        "pair": "battery.self content/track",
+        "fg": "#D6E3FF",
+        "bg": "#0A305F",
+        "ratio": 10.18,
         "need": 4.5,
         "pass": true
       },
       {
-        "pair": "battery.phone statusGlyph/statusBg",
-        "fg": "#263500",
-        "bg": "#D0EE8C",
-        "ratio": 10.23,
+        "pair": "battery.self statusGlyph/statusBg",
+        "fg": "#0A305F",
+        "bg": "#D6E3FF",
+        "ratio": 10.18,
         "need": 3.0,
         "pass": true
       },
       {
-        "pair": "battery.phone fill/track (bar, supplementary)",
-        "fg": "#4F6614",
-        "bg": "#263500",
+        "pair": "battery.self fill/track (bar, supplementary)",
+        "fg": "#415F91",
+        "bg": "#0A305F",
         "ratio": 2.04,
         "need": 1.5,
         "pass": true
       },
       {
-        "pair": "battery.accessory content/fill",
-        "fg": "#ACEDFF",
-        "bg": "#00687A",
-        "ratio": 5.0,
+        "pair": "battery.direct content/fill",
+        "fg": "#F3DAFF",
+        "bg": "#715188",
+        "ratio": 5.03,
         "need": 4.5,
         "pass": true
       },
       {
-        "pair": "battery.accessory content/track",
-        "fg": "#ACEDFF",
-        "bg": "#003640",
-        "ratio": 10.18,
+        "pair": "battery.direct content/track",
+        "fg": "#F3DAFF",
+        "bg": "#412357",
+        "ratio": 10.16,
         "need": 4.5,
         "pass": true
       },
       {
-        "pair": "battery.accessory statusGlyph/statusBg",
-        "fg": "#003640",
-        "bg": "#ACEDFF",
-        "ratio": 10.18,
+        "pair": "battery.direct statusGlyph/statusBg",
+        "fg": "#412357",
+        "bg": "#F3DAFF",
+        "ratio": 10.16,
         "need": 3.0,
         "pass": true
       },
       {
-        "pair": "battery.accessory fill/track (bar, supplementary)",
-        "fg": "#00687A",
-        "bg": "#003640",
-        "ratio": 2.04,
+        "pair": "battery.direct fill/track (bar, supplementary)",
+        "fg": "#715188",
+        "bg": "#412357",
+        "ratio": 2.02,
+        "need": 1.5,
+        "pass": true
+      },
+      {
+        "pair": "battery.relayed content/fill",
+        "fg": "#9DF2E9",
+        "bg": "#006A64",
+        "ratio": 5.03,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "battery.relayed content/track",
+        "fg": "#9DF2E9",
+        "bg": "#003734",
+        "ratio": 10.22,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "battery.relayed statusGlyph/statusBg",
+        "fg": "#003734",
+        "bg": "#9DF2E9",
+        "ratio": 10.22,
+        "need": 3.0,
+        "pass": true
+      },
+      {
+        "pair": "battery.relayed fill/track (bar, supplementary)",
+        "fg": "#006A64",
+        "bg": "#003734",
+        "ratio": 2.03,
         "need": 1.5,
         "pass": true
       },
@@ -518,34 +662,114 @@
       },
       {
         "pair": "battery.stale content/fill",
-        "fg": "#E3E3D6",
-        "bg": "#5D5F55",
-        "ratio": 5.02,
+        "fg": "#E0E2EC",
+        "bg": "#44474E",
+        "ratio": 7.2,
         "need": 4.5,
         "pass": true
       },
       {
         "pair": "battery.stale content/track",
-        "fg": "#E3E3D6",
-        "bg": "#2F3128",
-        "ratio": 10.2,
+        "fg": "#E0E2EC",
+        "bg": "#181C22",
+        "ratio": 13.24,
         "need": 4.5,
         "pass": true
       },
       {
         "pair": "battery.stale statusGlyph/statusBg",
-        "fg": "#2F3128",
-        "bg": "#E3E3D6",
-        "ratio": 10.2,
+        "fg": "#2D3038",
+        "bg": "#E0E2EC",
+        "ratio": 10.22,
         "need": 3.0,
         "pass": true
       },
       {
         "pair": "battery.stale fill/track (bar, supplementary)",
-        "fg": "#5D5F55",
-        "bg": "#2F3128",
-        "ratio": 2.03,
+        "fg": "#44474E",
+        "bg": "#181C22",
+        "ratio": 1.84,
         "need": 1.5,
+        "pass": true
+      },
+      {
+        "pair": "self vs direct (fill, deltaE76)",
+        "a": "#415F91",
+        "b": "#715188",
+        "deltaE": 20.8,
+        "need": 12.0,
+        "pass": true
+      },
+      {
+        "pair": "self vs relayed (fill, deltaE76)",
+        "a": "#415F91",
+        "b": "#006A64",
+        "deltaE": 41.4,
+        "need": 12.0,
+        "pass": true
+      },
+      {
+        "pair": "self vs low (fill, deltaE76)",
+        "a": "#415F91",
+        "b": "#BA1A1A",
+        "deltaE": 92.7,
+        "need": 12.0,
+        "pass": true
+      },
+      {
+        "pair": "self vs stale (fill, deltaE76)",
+        "a": "#415F91",
+        "b": "#44474E",
+        "deltaE": 28.4,
+        "need": 12.0,
+        "pass": true
+      },
+      {
+        "pair": "direct vs relayed (fill, deltaE76)",
+        "a": "#715188",
+        "b": "#006A64",
+        "deltaE": 56.0,
+        "need": 12.0,
+        "pass": true
+      },
+      {
+        "pair": "direct vs low (fill, deltaE76)",
+        "a": "#715188",
+        "b": "#BA1A1A",
+        "deltaE": 77.6,
+        "need": 12.0,
+        "pass": true
+      },
+      {
+        "pair": "direct vs stale (fill, deltaE76)",
+        "a": "#715188",
+        "b": "#44474E",
+        "deltaE": 33.4,
+        "need": 12.0,
+        "pass": true
+      },
+      {
+        "pair": "relayed vs low (fill, deltaE76)",
+        "a": "#006A64",
+        "b": "#BA1A1A",
+        "deltaE": 99.2,
+        "need": 12.0,
+        "pass": true
+      },
+      {
+        "pair": "relayed vs stale (fill, deltaE76)",
+        "a": "#006A64",
+        "b": "#44474E",
+        "deltaE": 29.3,
+        "need": 12.0,
+        "pass": true
+      },
+      {
+        "pair": "low vs stale (fill, deltaE76)",
+        "a": "#BA1A1A",
+        "b": "#44474E",
+        "deltaE": 77.1,
+        "need": 12.0,
         "pass": true
       }
     ],
@@ -777,7 +1001,7 @@
         "pass": true
       },
       {
-        "pair": "battery.phone content/fill",
+        "pair": "battery.self content/fill",
         "fg": "#001B3E",
         "bg": "#8EACE3",
         "ratio": 7.47,
@@ -785,7 +1009,7 @@
         "pass": true
       },
       {
-        "pair": "battery.phone content/track",
+        "pair": "battery.self content/track",
         "fg": "#001B3E",
         "bg": "#D6E3FF",
         "ratio": 13.28,
@@ -793,7 +1017,7 @@
         "pass": true
       },
       {
-        "pair": "battery.phone statusGlyph/statusBg",
+        "pair": "battery.self statusGlyph/statusBg",
         "fg": "#D6E3FF",
         "bg": "#001B3E",
         "ratio": 13.28,
@@ -801,7 +1025,7 @@
         "pass": true
       },
       {
-        "pair": "battery.phone fill/track (bar, supplementary)",
+        "pair": "battery.self fill/track (bar, supplementary)",
         "fg": "#8EACE3",
         "bg": "#D6E3FF",
         "ratio": 1.78,
@@ -809,34 +1033,66 @@
         "pass": true
       },
       {
-        "pair": "battery.accessory content/fill",
-        "fg": "#28132E",
-        "bg": "#C0A1C4",
-        "ratio": 7.47,
+        "pair": "battery.direct content/fill",
+        "fg": "#2A0C40",
+        "bg": "#C29DDA",
+        "ratio": 7.45,
         "need": 4.5,
         "pass": true
       },
       {
-        "pair": "battery.accessory content/track",
-        "fg": "#28132E",
-        "bg": "#F9D8FD",
-        "ratio": 13.3,
+        "pair": "battery.direct content/track",
+        "fg": "#2A0C40",
+        "bg": "#F3DAFF",
+        "ratio": 13.29,
         "need": 4.5,
         "pass": true
       },
       {
-        "pair": "battery.accessory statusGlyph/statusBg",
-        "fg": "#F9D8FD",
-        "bg": "#28132E",
-        "ratio": 13.3,
+        "pair": "battery.direct statusGlyph/statusBg",
+        "fg": "#F3DAFF",
+        "bg": "#2A0C40",
+        "ratio": 13.29,
         "need": 3.0,
         "pass": true
       },
       {
-        "pair": "battery.accessory fill/track (bar, supplementary)",
-        "fg": "#C0A1C4",
-        "bg": "#F9D8FD",
+        "pair": "battery.direct fill/track (bar, supplementary)",
+        "fg": "#C29DDA",
+        "bg": "#F3DAFF",
         "ratio": 1.78,
+        "need": 1.5,
+        "pass": true
+      },
+      {
+        "pair": "battery.relayed content/fill",
+        "fg": "#00201E",
+        "bg": "#65B9B2",
+        "ratio": 7.46,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "battery.relayed content/track",
+        "fg": "#00201E",
+        "bg": "#9DF2E9",
+        "ratio": 13.31,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "battery.relayed statusGlyph/statusBg",
+        "fg": "#9DF2E9",
+        "bg": "#00201E",
+        "ratio": 13.31,
+        "need": 3.0,
+        "pass": true
+      },
+      {
+        "pair": "battery.relayed fill/track (bar, supplementary)",
+        "fg": "#65B9B2",
+        "bg": "#9DF2E9",
+        "ratio": 1.79,
         "need": 1.5,
         "pass": true
       },
@@ -875,16 +1131,16 @@
       {
         "pair": "battery.stale content/fill",
         "fg": "#181C22",
-        "bg": "#A9ABB4",
-        "ratio": 7.47,
+        "bg": "#C4C6D0",
+        "ratio": 10.04,
         "need": 4.5,
         "pass": true
       },
       {
         "pair": "battery.stale content/track",
         "fg": "#181C22",
-        "bg": "#E0E2EC",
-        "ratio": 13.24,
+        "bg": "#EFF0FA",
+        "ratio": 15.08,
         "need": 4.5,
         "pass": true
       },
@@ -898,10 +1154,90 @@
       },
       {
         "pair": "battery.stale fill/track (bar, supplementary)",
-        "fg": "#A9ABB4",
-        "bg": "#E0E2EC",
-        "ratio": 1.77,
+        "fg": "#C4C6D0",
+        "bg": "#EFF0FA",
+        "ratio": 1.5,
         "need": 1.5,
+        "pass": true
+      },
+      {
+        "pair": "self vs direct (fill, deltaE76)",
+        "a": "#8EACE3",
+        "b": "#C29DDA",
+        "deltaE": 22.4,
+        "need": 12.0,
+        "pass": true
+      },
+      {
+        "pair": "self vs relayed (fill, deltaE76)",
+        "a": "#8EACE3",
+        "b": "#65B9B2",
+        "deltaE": 40.3,
+        "need": 12.0,
+        "pass": true
+      },
+      {
+        "pair": "self vs low (fill, deltaE76)",
+        "a": "#8EACE3",
+        "b": "#FF897D",
+        "deltaE": 70.3,
+        "need": 12.0,
+        "pass": true
+      },
+      {
+        "pair": "self vs stale (fill, deltaE76)",
+        "a": "#8EACE3",
+        "b": "#C4C6D0",
+        "deltaE": 27.7,
+        "need": 12.0,
+        "pass": true
+      },
+      {
+        "pair": "direct vs relayed (fill, deltaE76)",
+        "a": "#C29DDA",
+        "b": "#65B9B2",
+        "deltaE": 56.4,
+        "need": 12.0,
+        "pass": true
+      },
+      {
+        "pair": "direct vs low (fill, deltaE76)",
+        "a": "#C29DDA",
+        "b": "#FF897D",
+        "deltaE": 55.7,
+        "need": 12.0,
+        "pass": true
+      },
+      {
+        "pair": "direct vs stale (fill, deltaE76)",
+        "a": "#C29DDA",
+        "b": "#C4C6D0",
+        "deltaE": 33.0,
+        "need": 12.0,
+        "pass": true
+      },
+      {
+        "pair": "relayed vs low (fill, deltaE76)",
+        "a": "#65B9B2",
+        "b": "#FF897D",
+        "deltaE": 77.2,
+        "need": 12.0,
+        "pass": true
+      },
+      {
+        "pair": "relayed vs stale (fill, deltaE76)",
+        "a": "#65B9B2",
+        "b": "#C4C6D0",
+        "deltaE": 30.2,
+        "need": 12.0,
+        "pass": true
+      },
+      {
+        "pair": "low vs stale (fill, deltaE76)",
+        "a": "#FF897D",
+        "b": "#C4C6D0",
+        "deltaE": 53.9,
+        "need": 12.0,
         "pass": true
       }
     ],
@@ -1051,7 +1387,7 @@
         "pass": true
       },
       {
-        "pair": "battery.phone content/fill",
+        "pair": "battery.self content/fill",
         "fg": "#D6E3FF",
         "bg": "#415F91",
         "ratio": 4.98,
@@ -1059,7 +1395,7 @@
         "pass": true
       },
       {
-        "pair": "battery.phone content/track",
+        "pair": "battery.self content/track",
         "fg": "#D6E3FF",
         "bg": "#0A305F",
         "ratio": 10.18,
@@ -1067,7 +1403,7 @@
         "pass": true
       },
       {
-        "pair": "battery.phone statusGlyph/statusBg",
+        "pair": "battery.self statusGlyph/statusBg",
         "fg": "#0A305F",
         "bg": "#D6E3FF",
         "ratio": 10.18,
@@ -1075,7 +1411,7 @@
         "pass": true
       },
       {
-        "pair": "battery.phone fill/track (bar, supplementary)",
+        "pair": "battery.self fill/track (bar, supplementary)",
         "fg": "#415F91",
         "bg": "#0A305F",
         "ratio": 2.04,
@@ -1083,33 +1419,65 @@
         "pass": true
       },
       {
-        "pair": "battery.accessory content/fill",
-        "fg": "#F9D8FD",
-        "bg": "#705575",
-        "ratio": 5.01,
+        "pair": "battery.direct content/fill",
+        "fg": "#F3DAFF",
+        "bg": "#715188",
+        "ratio": 5.03,
         "need": 4.5,
         "pass": true
       },
       {
-        "pair": "battery.accessory content/track",
-        "fg": "#F9D8FD",
-        "bg": "#3F2844",
-        "ratio": 10.18,
+        "pair": "battery.direct content/track",
+        "fg": "#F3DAFF",
+        "bg": "#412357",
+        "ratio": 10.16,
         "need": 4.5,
         "pass": true
       },
       {
-        "pair": "battery.accessory statusGlyph/statusBg",
-        "fg": "#3F2844",
-        "bg": "#F9D8FD",
-        "ratio": 10.18,
+        "pair": "battery.direct statusGlyph/statusBg",
+        "fg": "#412357",
+        "bg": "#F3DAFF",
+        "ratio": 10.16,
         "need": 3.0,
         "pass": true
       },
       {
-        "pair": "battery.accessory fill/track (bar, supplementary)",
-        "fg": "#705575",
-        "bg": "#3F2844",
+        "pair": "battery.direct fill/track (bar, supplementary)",
+        "fg": "#715188",
+        "bg": "#412357",
+        "ratio": 2.02,
+        "need": 1.5,
+        "pass": true
+      },
+      {
+        "pair": "battery.relayed content/fill",
+        "fg": "#9DF2E9",
+        "bg": "#006A64",
+        "ratio": 5.03,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "battery.relayed content/track",
+        "fg": "#9DF2E9",
+        "bg": "#003734",
+        "ratio": 10.22,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "battery.relayed statusGlyph/statusBg",
+        "fg": "#003734",
+        "bg": "#9DF2E9",
+        "ratio": 10.22,
+        "need": 3.0,
+        "pass": true
+      },
+      {
+        "pair": "battery.relayed fill/track (bar, supplementary)",
+        "fg": "#006A64",
+        "bg": "#003734",
         "ratio": 2.03,
         "need": 1.5,
         "pass": true
@@ -1149,16 +1517,16 @@
       {
         "pair": "battery.stale content/fill",
         "fg": "#E0E2EC",
-        "bg": "#5B5E66",
-        "ratio": 5.02,
+        "bg": "#44474E",
+        "ratio": 7.2,
         "need": 4.5,
         "pass": true
       },
       {
         "pair": "battery.stale content/track",
         "fg": "#E0E2EC",
-        "bg": "#2D3038",
-        "ratio": 10.22,
+        "bg": "#181C22",
+        "ratio": 13.24,
         "need": 4.5,
         "pass": true
       },
@@ -1172,10 +1540,90 @@
       },
       {
         "pair": "battery.stale fill/track (bar, supplementary)",
-        "fg": "#5B5E66",
-        "bg": "#2D3038",
-        "ratio": 2.03,
+        "fg": "#44474E",
+        "bg": "#181C22",
+        "ratio": 1.84,
         "need": 1.5,
+        "pass": true
+      },
+      {
+        "pair": "self vs direct (fill, deltaE76)",
+        "a": "#415F91",
+        "b": "#715188",
+        "deltaE": 20.8,
+        "need": 12.0,
+        "pass": true
+      },
+      {
+        "pair": "self vs relayed (fill, deltaE76)",
+        "a": "#415F91",
+        "b": "#006A64",
+        "deltaE": 41.4,
+        "need": 12.0,
+        "pass": true
+      },
+      {
+        "pair": "self vs low (fill, deltaE76)",
+        "a": "#415F91",
+        "b": "#BA1A1A",
+        "deltaE": 92.7,
+        "need": 12.0,
+        "pass": true
+      },
+      {
+        "pair": "self vs stale (fill, deltaE76)",
+        "a": "#415F91",
+        "b": "#44474E",
+        "deltaE": 28.4,
+        "need": 12.0,
+        "pass": true
+      },
+      {
+        "pair": "direct vs relayed (fill, deltaE76)",
+        "a": "#715188",
+        "b": "#006A64",
+        "deltaE": 56.0,
+        "need": 12.0,
+        "pass": true
+      },
+      {
+        "pair": "direct vs low (fill, deltaE76)",
+        "a": "#715188",
+        "b": "#BA1A1A",
+        "deltaE": 77.6,
+        "need": 12.0,
+        "pass": true
+      },
+      {
+        "pair": "direct vs stale (fill, deltaE76)",
+        "a": "#715188",
+        "b": "#44474E",
+        "deltaE": 33.4,
+        "need": 12.0,
+        "pass": true
+      },
+      {
+        "pair": "relayed vs low (fill, deltaE76)",
+        "a": "#006A64",
+        "b": "#BA1A1A",
+        "deltaE": 99.2,
+        "need": 12.0,
+        "pass": true
+      },
+      {
+        "pair": "relayed vs stale (fill, deltaE76)",
+        "a": "#006A64",
+        "b": "#44474E",
+        "deltaE": 29.3,
+        "need": 12.0,
+        "pass": true
+      },
+      {
+        "pair": "low vs stale (fill, deltaE76)",
+        "a": "#BA1A1A",
+        "b": "#44474E",
+        "deltaE": 77.1,
+        "need": 12.0,
         "pass": true
       }
     ],
@@ -1407,66 +1855,98 @@
         "pass": true
       },
       {
-        "pair": "battery.phone content/fill",
-        "fg": "#360F00",
-        "bg": "#E89774",
-        "ratio": 7.44,
+        "pair": "battery.self content/fill",
+        "fg": "#001B3E",
+        "bg": "#8EACE3",
+        "ratio": 7.47,
         "need": 4.5,
         "pass": true
       },
       {
-        "pair": "battery.phone content/track",
-        "fg": "#360F00",
-        "bg": "#FFDBCD",
+        "pair": "battery.self content/track",
+        "fg": "#001B3E",
+        "bg": "#D6E3FF",
         "ratio": 13.28,
         "need": 4.5,
         "pass": true
       },
       {
-        "pair": "battery.phone statusGlyph/statusBg",
-        "fg": "#FFDBCD",
-        "bg": "#360F00",
+        "pair": "battery.self statusGlyph/statusBg",
+        "fg": "#D6E3FF",
+        "bg": "#001B3E",
         "ratio": 13.28,
         "need": 3.0,
         "pass": true
       },
       {
-        "pair": "battery.phone fill/track (bar, supplementary)",
-        "fg": "#E89774",
-        "bg": "#FFDBCD",
-        "ratio": 1.79,
+        "pair": "battery.self fill/track (bar, supplementary)",
+        "fg": "#8EACE3",
+        "bg": "#D6E3FF",
+        "ratio": 1.78,
         "need": 1.5,
         "pass": true
       },
       {
-        "pair": "battery.accessory content/fill",
-        "fg": "#201C00",
-        "bg": "#B6AC76",
+        "pair": "battery.direct content/fill",
+        "fg": "#2A0C40",
+        "bg": "#C29DDA",
+        "ratio": 7.45,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "battery.direct content/track",
+        "fg": "#2A0C40",
+        "bg": "#F3DAFF",
+        "ratio": 13.29,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "battery.direct statusGlyph/statusBg",
+        "fg": "#F3DAFF",
+        "bg": "#2A0C40",
+        "ratio": 13.29,
+        "need": 3.0,
+        "pass": true
+      },
+      {
+        "pair": "battery.direct fill/track (bar, supplementary)",
+        "fg": "#C29DDA",
+        "bg": "#F3DAFF",
+        "ratio": 1.78,
+        "need": 1.5,
+        "pass": true
+      },
+      {
+        "pair": "battery.relayed content/fill",
+        "fg": "#00201E",
+        "bg": "#65B9B2",
         "ratio": 7.46,
         "need": 4.5,
         "pass": true
       },
       {
-        "pair": "battery.accessory content/track",
-        "fg": "#201C00",
-        "bg": "#EFE3A9",
-        "ratio": 13.22,
+        "pair": "battery.relayed content/track",
+        "fg": "#00201E",
+        "bg": "#9DF2E9",
+        "ratio": 13.31,
         "need": 4.5,
         "pass": true
       },
       {
-        "pair": "battery.accessory statusGlyph/statusBg",
-        "fg": "#EFE3A9",
-        "bg": "#201C00",
-        "ratio": 13.22,
+        "pair": "battery.relayed statusGlyph/statusBg",
+        "fg": "#9DF2E9",
+        "bg": "#00201E",
+        "ratio": 13.31,
         "need": 3.0,
         "pass": true
       },
       {
-        "pair": "battery.accessory fill/track (bar, supplementary)",
-        "fg": "#B6AC76",
-        "bg": "#EFE3A9",
-        "ratio": 1.77,
+        "pair": "battery.relayed fill/track (bar, supplementary)",
+        "fg": "#65B9B2",
+        "bg": "#9DF2E9",
+        "ratio": 1.79,
         "need": 1.5,
         "pass": true
       },
@@ -1504,34 +1984,114 @@
       },
       {
         "pair": "battery.stale content/fill",
-        "fg": "#251914",
-        "bg": "#BBA79F",
-        "ratio": 7.44,
+        "fg": "#181C22",
+        "bg": "#C4C6D0",
+        "ratio": 10.04,
         "need": 4.5,
         "pass": true
       },
       {
         "pair": "battery.stale content/track",
-        "fg": "#251914",
-        "bg": "#F5DED5",
-        "ratio": 13.27,
+        "fg": "#181C22",
+        "bg": "#EFF0FA",
+        "ratio": 15.08,
         "need": 4.5,
         "pass": true
       },
       {
         "pair": "battery.stale statusGlyph/statusBg",
-        "fg": "#F5DED5",
-        "bg": "#251914",
-        "ratio": 13.27,
+        "fg": "#E0E2EC",
+        "bg": "#181C22",
+        "ratio": 13.24,
         "need": 3.0,
         "pass": true
       },
       {
         "pair": "battery.stale fill/track (bar, supplementary)",
-        "fg": "#BBA79F",
-        "bg": "#F5DED5",
-        "ratio": 1.78,
+        "fg": "#C4C6D0",
+        "bg": "#EFF0FA",
+        "ratio": 1.5,
         "need": 1.5,
+        "pass": true
+      },
+      {
+        "pair": "self vs direct (fill, deltaE76)",
+        "a": "#8EACE3",
+        "b": "#C29DDA",
+        "deltaE": 22.4,
+        "need": 12.0,
+        "pass": true
+      },
+      {
+        "pair": "self vs relayed (fill, deltaE76)",
+        "a": "#8EACE3",
+        "b": "#65B9B2",
+        "deltaE": 40.3,
+        "need": 12.0,
+        "pass": true
+      },
+      {
+        "pair": "self vs low (fill, deltaE76)",
+        "a": "#8EACE3",
+        "b": "#FF897D",
+        "deltaE": 70.3,
+        "need": 12.0,
+        "pass": true
+      },
+      {
+        "pair": "self vs stale (fill, deltaE76)",
+        "a": "#8EACE3",
+        "b": "#C4C6D0",
+        "deltaE": 27.7,
+        "need": 12.0,
+        "pass": true
+      },
+      {
+        "pair": "direct vs relayed (fill, deltaE76)",
+        "a": "#C29DDA",
+        "b": "#65B9B2",
+        "deltaE": 56.4,
+        "need": 12.0,
+        "pass": true
+      },
+      {
+        "pair": "direct vs low (fill, deltaE76)",
+        "a": "#C29DDA",
+        "b": "#FF897D",
+        "deltaE": 55.7,
+        "need": 12.0,
+        "pass": true
+      },
+      {
+        "pair": "direct vs stale (fill, deltaE76)",
+        "a": "#C29DDA",
+        "b": "#C4C6D0",
+        "deltaE": 33.0,
+        "need": 12.0,
+        "pass": true
+      },
+      {
+        "pair": "relayed vs low (fill, deltaE76)",
+        "a": "#65B9B2",
+        "b": "#FF897D",
+        "deltaE": 77.2,
+        "need": 12.0,
+        "pass": true
+      },
+      {
+        "pair": "relayed vs stale (fill, deltaE76)",
+        "a": "#65B9B2",
+        "b": "#C4C6D0",
+        "deltaE": 30.2,
+        "need": 12.0,
+        "pass": true
+      },
+      {
+        "pair": "low vs stale (fill, deltaE76)",
+        "a": "#FF897D",
+        "b": "#C4C6D0",
+        "deltaE": 53.9,
+        "need": 12.0,
         "pass": true
       }
     ],
@@ -1681,65 +2241,97 @@
         "pass": true
       },
       {
-        "pair": "battery.phone content/fill",
-        "fg": "#FFDBCD",
-        "bg": "#8E4D2F",
-        "ratio": 5.0,
-        "need": 4.5,
-        "pass": true
-      },
-      {
-        "pair": "battery.phone content/track",
-        "fg": "#FFDBCD",
-        "bg": "#542106",
-        "ratio": 10.18,
-        "need": 4.5,
-        "pass": true
-      },
-      {
-        "pair": "battery.phone statusGlyph/statusBg",
-        "fg": "#542106",
-        "bg": "#FFDBCD",
-        "ratio": 10.18,
-        "need": 3.0,
-        "pass": true
-      },
-      {
-        "pair": "battery.phone fill/track (bar, supplementary)",
-        "fg": "#8E4D2F",
-        "bg": "#542106",
-        "ratio": 2.04,
-        "need": 1.5,
-        "pass": true
-      },
-      {
-        "pair": "battery.accessory content/fill",
-        "fg": "#EFE3A9",
-        "bg": "#675F30",
+        "pair": "battery.self content/fill",
+        "fg": "#D6E3FF",
+        "bg": "#415F91",
         "ratio": 4.98,
         "need": 4.5,
         "pass": true
       },
       {
-        "pair": "battery.accessory content/track",
-        "fg": "#EFE3A9",
-        "bg": "#373106",
-        "ratio": 10.12,
+        "pair": "battery.self content/track",
+        "fg": "#D6E3FF",
+        "bg": "#0A305F",
+        "ratio": 10.18,
         "need": 4.5,
         "pass": true
       },
       {
-        "pair": "battery.accessory statusGlyph/statusBg",
-        "fg": "#373106",
-        "bg": "#EFE3A9",
-        "ratio": 10.12,
+        "pair": "battery.self statusGlyph/statusBg",
+        "fg": "#0A305F",
+        "bg": "#D6E3FF",
+        "ratio": 10.18,
         "need": 3.0,
         "pass": true
       },
       {
-        "pair": "battery.accessory fill/track (bar, supplementary)",
-        "fg": "#675F30",
-        "bg": "#373106",
+        "pair": "battery.self fill/track (bar, supplementary)",
+        "fg": "#415F91",
+        "bg": "#0A305F",
+        "ratio": 2.04,
+        "need": 1.5,
+        "pass": true
+      },
+      {
+        "pair": "battery.direct content/fill",
+        "fg": "#F3DAFF",
+        "bg": "#715188",
+        "ratio": 5.03,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "battery.direct content/track",
+        "fg": "#F3DAFF",
+        "bg": "#412357",
+        "ratio": 10.16,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "battery.direct statusGlyph/statusBg",
+        "fg": "#412357",
+        "bg": "#F3DAFF",
+        "ratio": 10.16,
+        "need": 3.0,
+        "pass": true
+      },
+      {
+        "pair": "battery.direct fill/track (bar, supplementary)",
+        "fg": "#715188",
+        "bg": "#412357",
+        "ratio": 2.02,
+        "need": 1.5,
+        "pass": true
+      },
+      {
+        "pair": "battery.relayed content/fill",
+        "fg": "#9DF2E9",
+        "bg": "#006A64",
+        "ratio": 5.03,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "battery.relayed content/track",
+        "fg": "#9DF2E9",
+        "bg": "#003734",
+        "ratio": 10.22,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "pair": "battery.relayed statusGlyph/statusBg",
+        "fg": "#003734",
+        "bg": "#9DF2E9",
+        "ratio": 10.22,
+        "need": 3.0,
+        "pass": true
+      },
+      {
+        "pair": "battery.relayed fill/track (bar, supplementary)",
+        "fg": "#006A64",
+        "bg": "#003734",
         "ratio": 2.03,
         "need": 1.5,
         "pass": true
@@ -1778,34 +2370,114 @@
       },
       {
         "pair": "battery.stale content/fill",
-        "fg": "#F5DED5",
-        "bg": "#6B5B54",
-        "ratio": 5.01,
+        "fg": "#E0E2EC",
+        "bg": "#44474E",
+        "ratio": 7.2,
         "need": 4.5,
         "pass": true
       },
       {
         "pair": "battery.stale content/track",
-        "fg": "#F5DED5",
-        "bg": "#3B2D28",
-        "ratio": 10.23,
+        "fg": "#E0E2EC",
+        "bg": "#181C22",
+        "ratio": 13.24,
         "need": 4.5,
         "pass": true
       },
       {
         "pair": "battery.stale statusGlyph/statusBg",
-        "fg": "#3B2D28",
-        "bg": "#F5DED5",
-        "ratio": 10.23,
+        "fg": "#2D3038",
+        "bg": "#E0E2EC",
+        "ratio": 10.22,
         "need": 3.0,
         "pass": true
       },
       {
         "pair": "battery.stale fill/track (bar, supplementary)",
-        "fg": "#6B5B54",
-        "bg": "#3B2D28",
-        "ratio": 2.04,
+        "fg": "#44474E",
+        "bg": "#181C22",
+        "ratio": 1.84,
         "need": 1.5,
+        "pass": true
+      },
+      {
+        "pair": "self vs direct (fill, deltaE76)",
+        "a": "#415F91",
+        "b": "#715188",
+        "deltaE": 20.8,
+        "need": 12.0,
+        "pass": true
+      },
+      {
+        "pair": "self vs relayed (fill, deltaE76)",
+        "a": "#415F91",
+        "b": "#006A64",
+        "deltaE": 41.4,
+        "need": 12.0,
+        "pass": true
+      },
+      {
+        "pair": "self vs low (fill, deltaE76)",
+        "a": "#415F91",
+        "b": "#BA1A1A",
+        "deltaE": 92.7,
+        "need": 12.0,
+        "pass": true
+      },
+      {
+        "pair": "self vs stale (fill, deltaE76)",
+        "a": "#415F91",
+        "b": "#44474E",
+        "deltaE": 28.4,
+        "need": 12.0,
+        "pass": true
+      },
+      {
+        "pair": "direct vs relayed (fill, deltaE76)",
+        "a": "#715188",
+        "b": "#006A64",
+        "deltaE": 56.0,
+        "need": 12.0,
+        "pass": true
+      },
+      {
+        "pair": "direct vs low (fill, deltaE76)",
+        "a": "#715188",
+        "b": "#BA1A1A",
+        "deltaE": 77.6,
+        "need": 12.0,
+        "pass": true
+      },
+      {
+        "pair": "direct vs stale (fill, deltaE76)",
+        "a": "#715188",
+        "b": "#44474E",
+        "deltaE": 33.4,
+        "need": 12.0,
+        "pass": true
+      },
+      {
+        "pair": "relayed vs low (fill, deltaE76)",
+        "a": "#006A64",
+        "b": "#BA1A1A",
+        "deltaE": 99.2,
+        "need": 12.0,
+        "pass": true
+      },
+      {
+        "pair": "relayed vs stale (fill, deltaE76)",
+        "a": "#006A64",
+        "b": "#44474E",
+        "deltaE": 29.3,
+        "need": 12.0,
+        "pass": true
+      },
+      {
+        "pair": "low vs stale (fill, deltaE76)",
+        "a": "#BA1A1A",
+        "b": "#44474E",
+        "deltaE": 77.1,
+        "need": 12.0,
         "pass": true
       }
     ],

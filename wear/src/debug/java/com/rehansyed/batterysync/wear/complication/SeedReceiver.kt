@@ -16,6 +16,7 @@ import com.rehansyed.batterysync.wear.WearState
  *     adb shell am broadcast -a com.rehansyed.batterysync.debug.SEED -n com.rehansyed.batterysync/com.rehansyed.batterysync.wear.complication.SeedReceiver \
  *         --ei level 6 --es charge charging|full|discharging --es style a|b --ez connected true --ez stale false
  *
+ * `--es devices levels` seeds six states at the relayed and the direct (`watchbt:`) level (the colour sheet).
  * `--es devices icons` also seeds the phone's device list with picked icons (a doorbell, a mouse, a low controller), as the phone sends it:
  * the watch app's list, the Batteries tile and the ring then draw them. `--es devices none` clears it.
  *
@@ -51,6 +52,21 @@ class SeedReceiver : BroadcastReceiver() {
                         ),
                     ),
                 )
+            }
+            "levels" -> {
+                // The six states at the two device levels on the watch: devices the phone reports (relayed) and the watch's own Bluetooth ones (`watchbt:`, direct).
+                fun dev(id: String, name: String, level: Int, charge: ChargeState = ChargeState.DISCHARGING, connected: Boolean = true, ageMin: Long = 0) = BatteryState(
+                    deviceId = id, name = name, kind = DeviceKind.HEADPHONES, level = level, chargeState = charge, connected = connected,
+                    timestampMs = now - ageMin * 60_000,
+                )
+                val list = buildList {
+                    for ((id, label) in listOf("00:00:5E:00:53:1" to "Relayed", "watchbt:00:00:5E:00:53:2" to "Direct")) {
+                        add(dev("${id}1", "$label normal", 58)); add(dev("${id}2", "$label critical", 8))
+                        add(dev("${id}3", "$label charging", 62, ChargeState.CHARGING)); add(dev("${id}4", "$label plugged in", 71, ChargeState.NOT_CHARGING)); add(dev("${id}7", "$label plugged 9%", 9, ChargeState.NOT_CHARGING))
+                        add(dev("${id}5", "$label full", 100, ChargeState.FULL)); add(dev("${id}6", "$label not connected", 47, connected = false, ageMin = 180))
+                    }
+                }
+                WearState.saveDevices(c, Protocol.encodeDevices(list))
             }
             "none" -> WearState.saveDevices(c, Protocol.encodeDevices(emptyList()))
         }

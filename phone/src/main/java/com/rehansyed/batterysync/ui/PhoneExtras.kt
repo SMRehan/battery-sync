@@ -127,13 +127,13 @@ fun PhoneTodayCard(extras: PhoneExtras, onHistory: () -> Unit) {
             val pts = extras.points
             val low = pts.minBy { it.level }
             LevelChart(
-                points = pts, startMs = extras.startMs, endMs = extras.endMs, nowMs = extras.endMs, family = ChartFamily.PHONE,
+                points = pts, startMs = extras.startMs, endMs = extras.endMs, nowMs = extras.endMs, family = ChartFamily.SELF,
                 charging = extras.charging, screenOn = extras.screenOn, showScreenStrip = extras.hasScreenData, filled = extras.filled,
                 ticks = last24Ticks(extras.startMs, extras.endMs),
                 description = "Battery level for this phone, last 24 hours: from ${pts.first().level}% to ${pts.last().level}%, lowest ${low.level}%",
             )
             HistoryLegend(
-                showForecast = false, showScreen = extras.hasScreenData, family = ChartFamily.PHONE, week = false, bluetoothText = null,
+                showForecast = false, showScreen = extras.hasScreenData, family = ChartFamily.SELF, week = false, bluetoothText = null,
                 showFilled = extras.filled.isNotEmpty(),
             )
         }

@@ -12,7 +12,7 @@ class NotificationTextTest {
 
     private fun row(
         name: String, level: Int, line: String = "", charging: Boolean = false, stale: Boolean = false,
-        family: DisplayRules.Family = DisplayRules.Family.ACCESSORY, full: Boolean = false,
+        family: DisplayRules.Family = DisplayRules.Family.DIRECT, full: Boolean = false,
     ) = NotifRow(name, name, DeviceKind.OTHER, level, line, charging, stale, family, full)
 
     @Test fun durationsAreCompactForTheBlockAndSpacedElsewhere() {
@@ -298,7 +298,7 @@ class NotificationTextTest {
         assertEquals("1 device", NotificationText.connectedText(listOf(row("Pixel Watch 2", 70), away)))
         assertEquals("No devices connected", NotificationText.connectedText(listOf(away)))
         // Earbuds shown as left, right and case rows count once.
-        val buds = listOf("left", "right", "case").map { NotifRow("buds", "Buds $it", DeviceKind.EARBUDS, 80, "", false, false, DisplayRules.Family.ACCESSORY) }
+        val buds = listOf("left", "right", "case").map { NotifRow("buds", "Buds $it", DeviceKind.EARBUDS, 80, "", false, false, DisplayRules.Family.DIRECT) }
         assertEquals("2 devices", NotificationText.connectedText(buds + row("Pixel Watch 2", 70)))
         assertEquals(2, NotificationText.connectedCount(buds + row("Pixel Watch 2", 70)))
         // No device name leaks into the collapsed line.

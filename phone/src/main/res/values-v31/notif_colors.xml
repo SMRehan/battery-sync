@@ -1,28 +1,33 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Notification pill colours: same families and tones as the widgets (DESIGN.md "Battery colours"). -->
 <resources>
-    <color name="notif_phone_fill">@android:color/system_accent1_300</color>
-    <color name="notif_phone_track">@android:color/system_accent1_100</color>
-    <color name="notif_phone_content">@android:color/system_accent1_900</color>
-    <color name="notif_acc_fill">@android:color/system_accent3_300</color>
-    <color name="notif_acc_track">@android:color/system_accent3_100</color>
-    <color name="notif_acc_content">@android:color/system_accent3_900</color>
-    <color name="notif_low_fill">#FF897D</color>
-    <color name="notif_low_track">#FFDAD6</color>
-    <color name="notif_low_content">#410002</color>
-    <color name="notif_stale_fill">@android:color/system_neutral2_300</color>
-    <color name="notif_stale_track">@android:color/system_neutral2_100</color>
-    <color name="notif_stale_content">@android:color/system_neutral2_900</color>
-    <color name="notif_strip_line">@android:color/system_accent1_600</color>
+    <color name="notif_self_fill">#FF8EACE3</color>
+    <color name="notif_self_track">#FFD6E3FF</color>
+    <color name="notif_self_content">#FF001B3E</color>
+    <color name="notif_direct_fill">#FFC29DDA</color>
+    <color name="notif_direct_track">#FFF3DAFF</color>
+    <color name="notif_direct_content">#FF2A0C40</color>
+    <color name="notif_low_fill">#FFFF897D</color>
+    <color name="notif_low_track">#FFFFDAD6</color>
+    <color name="notif_low_content">#FF410002</color>
+    <color name="notif_stale_fill">#FFC4C6D0</color>
+    <color name="notif_stale_track">#FFEFF0FA</color>
+    <color name="notif_stale_content">#FF181C22</color>
+    <color name="notif_strip_line">#FF415F91</color>
     <color name="notif_strip_track">@android:color/system_neutral1_200</color>
     <color name="notif_strip_now">@android:color/system_neutral1_900</color>
     <!-- Charging fill (is-chg): deeper fill tone plus the stripe tone; tones 60/70 light, 30/40 dark. -->
-    <color name="notif_phone_chgfill">@android:color/system_accent1_400</color>
-    <color name="notif_phone_chgstripe">@android:color/system_accent1_300</color>
-    <color name="notif_acc_chgfill">@android:color/system_accent3_400</color>
-    <color name="notif_acc_chgstripe">@android:color/system_accent3_300</color>
-    <color name="notif_low_chgfill">#FF5449</color>
-    <color name="notif_low_chgstripe">#FF897D</color>
-    <color name="notif_stale_chgfill">@android:color/system_neutral2_400</color>
-    <color name="notif_stale_chgstripe">@android:color/system_neutral2_300</color>
+    <color name="notif_self_chgfill">#FF7491C6</color>
+    <color name="notif_self_chgstripe">#FF8EACE3</color>
+    <color name="notif_direct_chgfill">#FFA683BE</color>
+    <color name="notif_direct_chgstripe">#FFC29DDA</color>
+    <color name="notif_low_chgfill">#FFFF5449</color>
+    <color name="notif_low_chgstripe">#FFFF897D</color>
+    <color name="notif_stale_chgfill">#FFA9ABB4</color>
+    <color name="notif_stale_chgstripe">#FFC4C6D0</color>
+    <color name="notif_relayed_fill">#FF65B9B2</color>
+    <color name="notif_relayed_track">#FF9DF2E9</color>
+    <color name="notif_relayed_content">#FF00201E</color>
+    <color name="notif_relayed_chgfill">#FF489E97</color>
+    <color name="notif_relayed_chgstripe">#FF65B9B2</color>
 </resources>

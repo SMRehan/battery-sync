@@ -181,7 +181,7 @@ private fun SessionRowCard(row: SessionRowUi, onClick: () -> Unit) {
 /** Paired bars per day (charged = chargeFill, used = primary) with the week's totals. */
 @Composable
 private fun SessionWeekCard(week: WeekSummary) {
-    val charged = LocalBatteryColors.current.phone.chargeFill
+    val charged = LocalBatteryColors.current.self.chargeFill
     val used = MaterialTheme.colorScheme.primary
     val zone = ZoneId.systemDefault()
     val summary = "Last 7 days: charged ${week.chargedPct}%, used ${week.usedPct}%, wear ${"%.2f".format(Locale.ENGLISH, week.wearCycles)} cycles"

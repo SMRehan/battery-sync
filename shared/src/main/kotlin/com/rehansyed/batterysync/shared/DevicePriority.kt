@@ -141,7 +141,7 @@ object DevicePriority {
         val full = ChargeDisplay.of(state, nowMs) == ChargeDisplay.Kind.FULL_ON_CHARGER
         return Candidate(
             deviceId = state.deviceId, name = state.name, level = state.level,
-            low = !stale && DisplayRules.family(state, nowMs, lowLevel) == DisplayRules.Family.LOW,
+            low = !stale && DisplayRules.family(state, nowMs, lowLevel) == DisplayRules.Family.LOW && !DisplayRules.displayPlugged(state, nowMs),
             charging = charging && !full, stale = stale, host = isHost(state),
             justFull = justReachedFull(full, signals.fullSinceMs[state.deviceId], nowMs),
             fastDrain = !stale && isFastDrain(state, nowMs, signals.baselinePctPerHour[state.deviceId]),

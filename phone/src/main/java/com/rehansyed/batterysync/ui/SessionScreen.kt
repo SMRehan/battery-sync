@@ -89,7 +89,7 @@ fun SessionScreen(id: String) {
 private fun SessionBody(d: SessionDetail, nowMs: Long) {
     val item = d.item
     val charge = item.kind == SessionKind.CHARGE
-    val roles = LocalBatteryColors.current.let { if (d.subjectName != null) it.accessory else it.phone }
+    val roles = LocalBatteryColors.current.let { if (d.subjectName != null) it.direct else it.self }
     val end = if (item.ongoing) "now" else SessionsData.clock(item.endMs)
     val span = (sessionWhen(item.startMs, nowMs).replaceFirstChar { it.uppercase() } + "–" + end) +
         (item.mah?.takeIf { it > 0 }?.let { " · " + (if (charge) "+" else "−") + sessionInt(it) + " mAh" } ?: "")

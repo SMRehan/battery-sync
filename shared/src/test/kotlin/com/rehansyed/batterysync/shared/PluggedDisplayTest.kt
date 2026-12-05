@@ -46,13 +46,33 @@ class PluggedDisplayTest {
         assertTrue(ChargeDisplay.plug(Kind.PLUGGED) && ChargeDisplay.plug(Kind.FULL_ON_CHARGER) && !ChargeDisplay.plug(Kind.CHARGING))
     }
 
-    @Test fun pluggedIsNeverLowEvenWhenTheLevelIs() {
-        assertEquals(DisplayRules.Family.PHONE, DisplayRules.family(state(5), now))
+    @Test fun pluggedAtOrBelowTheLowLevelIsCriticalRedWithThePlug() {
+        for (level in listOf(1, 9, 15)) {
+            assertEquals("level $level", DisplayRules.Family.LOW, DisplayRules.family(state(level), now))
+            assertEquals("level $level", Kind.PLUGGED, ChargeDisplay.of(state(level), now))
+            assertEquals(StateBadge.FULL, StateBadges.of(ChargeDisplay.of(state(level), now), low = true))
+        }
+        assertEquals(DisplayRules.Family.SELF, DisplayRules.family(state(16), now))
         assertEquals(DisplayRules.Family.LOW, DisplayRules.family(state(5, ChargeState.DISCHARGING), now))
+        // Charging rows stay as they are: never critical.
+        assertEquals(DisplayRules.Family.SELF, DisplayRules.family(state(5, ChargeState.CHARGING), now))
+        // Not connected stays grey.
+        assertEquals(DisplayRules.Family.STALE, DisplayRules.family(state(5, connected = false), now))
     }
 
-    @Test fun complicationUsesThePlugStateAtAnyLevelInTheFacesColours() {
-        for (level in listOf(2, 10, 50, 99)) {
+    @Test fun complicationPluggedAtOrBelowTheLowLevelIsTheCriticalLook() {
+        for (level in listOf(2, 9, 15)) {
+            val look = ComplicationLook.of(state(level), now)
+            assertEquals("level $level", State.CRITICAL, look)
+            assertTrue(ComplicationLook.ownsColour(look))
+        }
+        // Charging stays the charging look (green); above the threshold the plug keeps the face's colours.
+        assertEquals(State.CHARGING, ComplicationLook.of(state(9, ChargeState.CHARGING), now))
+        assertEquals(State.FULL, ComplicationLook.of(state(16), now))
+    }
+
+    @Test fun complicationUsesThePlugStateAboveTheLowLevelInTheFacesColours() {
+        for (level in listOf(16, 50, 99)) {
             val look = ComplicationLook.of(state(level), now)
             assertEquals(State.FULL, look)
             assertFalse(ComplicationLook.ownsColour(look))

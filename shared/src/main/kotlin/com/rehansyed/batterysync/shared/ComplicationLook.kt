@@ -42,13 +42,16 @@ object ComplicationLook {
         /** At or below the low threshold: "!" badge, in the face's colours. */
         LOW,
 
-        /** At or below [CRITICAL_LEVEL]: "!" badge, the whole icon red. */
+        /** At or below [CRITICAL_LEVEL] and not on power, or plugged in and holding at or below the low threshold: "!" badge, the whole icon red. */
         CRITICAL,
     }
 
     fun state(display: ChargeDisplay.Kind, level: Int, lowLevel: Int = DisplayRules.DEFAULT_LOW_LEVEL): State = when (display) {
         ChargeDisplay.Kind.CHARGING -> State.CHARGING
-        ChargeDisplay.Kind.FULL_ON_CHARGER, ChargeDisplay.Kind.PLUGGED -> State.FULL
+        ChargeDisplay.Kind.FULL_ON_CHARGER -> State.FULL
+        // Plugged in and holding: the plug in the face's colours, unless the level is critical (at or below the low threshold):
+        // then the critical look (red), as on every other surface. Charging stays green.
+        ChargeDisplay.Kind.PLUGGED -> if (level <= lowLevel) State.CRITICAL else State.FULL
         ChargeDisplay.Kind.NOT_CHARGING -> when {
             level <= CRITICAL_LEVEL -> State.CRITICAL
             level <= lowLevel -> State.LOW

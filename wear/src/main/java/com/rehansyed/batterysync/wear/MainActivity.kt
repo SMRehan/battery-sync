@@ -32,6 +32,7 @@ import androidx.wear.compose.material3.Text
 import com.rehansyed.batterysync.shared.BatteryState
 import com.rehansyed.batterysync.shared.ChargingFill
 import com.rehansyed.batterysync.shared.DisplayRules
+import com.rehansyed.batterysync.shared.Viewer
 import com.rehansyed.batterysync.shared.GlyphStyle
 import com.rehansyed.batterysync.wear.complication.ComplicationStyle
 import com.rehansyed.batterysync.shared.UpdateActionsModel
@@ -119,7 +120,7 @@ private fun WatchApp(resumes: Int = 0) {
             item {
                 // The install must start from a tap in the open app (Android blocks it from the background).
                 Box(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Color(0xFF263500))
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Color(WearLevels.self.container))
                         .clickable {
                             installNote = if (WatchUpdates.installStaged(c)) null else NEEDS_PERMISSION
                         }
@@ -134,7 +135,7 @@ private fun WatchApp(resumes: Int = 0) {
         }
         if (!rotationAllowed && ChargingScreenRotation.mode(c) != com.rehansyed.batterysync.shared.ChargingRotation.Mode.OFF) item {
             Box(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Color(0xFF263500))
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Color(WearLevels.self.container))
                     .clickable { ChargingScreenRotation.openAllowScreen(c) }
                     .padding(horizontal = 14.dp, vertical = 10.dp),
             ) {
@@ -180,9 +181,11 @@ private fun WatchApp(resumes: Int = 0) {
 
 @Composable
 private fun Row(s: BatteryState, now: Long) {
-    val fill = when (DisplayRules.family(s, now)) {
-        DisplayRules.Family.PHONE -> Color(0xFF4F6614)
-        DisplayRules.Family.ACCESSORY -> Color(0xFF00687A)
+    val family = DisplayRules.family(s, now, viewer = Viewer.WATCH)
+    val fill = when (family) {
+        DisplayRules.Family.SELF -> Color(WearLevels.self.fill)
+        DisplayRules.Family.DIRECT -> Color(WearLevels.direct.fill)
+        DisplayRules.Family.RELAYED -> Color(WearLevels.relayed.fill)
         DisplayRules.Family.LOW -> Color(0xFF93000A)
         DisplayRules.Family.STALE -> Color(0xFF45483D)
     }
@@ -190,9 +193,10 @@ private fun Row(s: BatteryState, now: Long) {
     val level = s.level / 100f
     // Rising level on a live reading: 45° stripes of the family's charging tones (dark scheme), drawn still.
     val stripes = ChargingFill.shows(s, now)
-    val (chargeFill, chargeStripe) = when (DisplayRules.family(s, now)) {
-        DisplayRules.Family.PHONE -> Color(0xFF394D00) to Color(0xFF4F6614)
-        DisplayRules.Family.ACCESSORY -> Color(0xFF004E5C) to Color(0xFF00687A)
+    val (chargeFill, chargeStripe) = when (family) {
+        DisplayRules.Family.SELF -> Color(WearLevels.self.chargeFill) to Color(WearLevels.self.chargeStripe)
+        DisplayRules.Family.DIRECT -> Color(WearLevels.direct.chargeFill) to Color(WearLevels.direct.chargeStripe)
+        DisplayRules.Family.RELAYED -> Color(WearLevels.relayed.chargeFill) to Color(WearLevels.relayed.chargeStripe)
         DisplayRules.Family.LOW -> Color(0xFF93000A) to Color(0xFFBA1A1A)
         DisplayRules.Family.STALE -> Color(0xFF46483E) to Color(0xFF5D5F55)
     }

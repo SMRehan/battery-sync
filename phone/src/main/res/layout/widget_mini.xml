@@ -7,7 +7,7 @@
     android:layout_marginStart="1dp"
     android:layout_marginEnd="1dp"
     android:layout_weight="1"
-    android:background="@drawable/widget_track_accessory"
+    android:background="@drawable/widget_track_direct"
     android:clipToOutline="true">
 
     <ImageView
@@ -16,7 +16,7 @@
         android:layout_height="match_parent"
         android:importantForAccessibility="no"
         android:scaleType="fitXY"
-        android:src="@drawable/widget_fill_accessory" />
+        android:src="@drawable/widget_fill_direct" />
 
     <LinearLayout
         android:layout_width="match_parent"

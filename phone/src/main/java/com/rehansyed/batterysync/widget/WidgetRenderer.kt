@@ -518,16 +518,18 @@ internal object WidgetRenderer {
     }
 
     private fun trackRes(f: Family) = when (f) {
-        Family.PHONE -> R.drawable.widget_track_phone
-        Family.ACCESSORY -> R.drawable.widget_track_accessory
+        Family.SELF -> R.drawable.widget_track_self
+        Family.DIRECT -> R.drawable.widget_track_direct
+        Family.RELAYED -> R.drawable.widget_track_relayed
         Family.LOW -> R.drawable.widget_track_low
         Family.STALE -> R.drawable.widget_track_stale
     }
 
     /** Flat fill, or the charging stripes while the level is rising on a live reading. */
     private fun fillRes(f: Family, charging: Boolean) = when (f) {
-        Family.PHONE -> if (charging) R.drawable.widget_fill_phone_chg else R.drawable.widget_fill_phone
-        Family.ACCESSORY -> if (charging) R.drawable.widget_fill_accessory_chg else R.drawable.widget_fill_accessory
+        Family.SELF -> if (charging) R.drawable.widget_fill_self_chg else R.drawable.widget_fill_self
+        Family.DIRECT -> if (charging) R.drawable.widget_fill_direct_chg else R.drawable.widget_fill_direct
+        Family.RELAYED -> if (charging) R.drawable.widget_fill_relayed_chg else R.drawable.widget_fill_relayed
         Family.LOW -> if (charging) R.drawable.widget_fill_low_chg else R.drawable.widget_fill_low
         Family.STALE -> if (charging) R.drawable.widget_fill_stale_chg else R.drawable.widget_fill_stale
     }

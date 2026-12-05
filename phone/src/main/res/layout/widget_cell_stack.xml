@@ -7,7 +7,7 @@
     android:id="@+id/wp_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@drawable/widget_track_phone"
+    android:background="@drawable/widget_track_self"
     android:clipToOutline="true">
 
     <ImageView
@@ -16,7 +16,7 @@
         android:layout_height="match_parent"
         android:importantForAccessibility="no"
         android:scaleType="fitXY"
-        android:src="@drawable/widget_fill_phone" />
+        android:src="@drawable/widget_fill_self" />
 
     <LinearLayout
         android:id="@+id/wp_content"

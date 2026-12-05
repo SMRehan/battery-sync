@@ -123,7 +123,7 @@ fun HistoryContent(appVm: AppViewModel, vm: HistoryViewModel = viewModel()) {
                 val phone = ui.kind == DeviceKind.PHONE
                 HistoryLegend(
                     showForecast = ui.forecast != null && ui.range != HistoryRange.WEEK, showScreen = phone && ui.hasScreenData && showScreenBand,
-                    family = if (phone) ChartFamily.PHONE else ChartFamily.ACCESSORY, week = ui.range == HistoryRange.WEEK,
+                    family = ui.chartFamily, week = ui.range == HistoryRange.WEEK,
                     bluetoothText = if (ui.bluetooth && ui.range != HistoryRange.WEEK && ui.budsPlot?.hasParts != true) bluetoothLegend(ui) else null,
                     parts = if (ui.bluetooth) ui.budsPlot?.series?.map { it.part }.orEmpty() else emptyList(),
                     chargingParts = if (ui.bluetooth) ui.budsPlot?.chargingParts.orEmpty() else emptyList(),

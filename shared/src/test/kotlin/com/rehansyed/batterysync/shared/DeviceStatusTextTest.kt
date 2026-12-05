@@ -113,7 +113,7 @@ class DeviceStatusTextTest {
         // The part box still shows the bolt: the flag is live and the bud has a level.
         val left = BudsRow.model(s, now).boxes.first { it.part == BudPart.LEFT }
         assertTrue(left.charging)
-        assertEquals(DisplayRules.Family.ACCESSORY, left.family)
+        assertEquals(DisplayRules.Family.DIRECT, left.family)
     }
 
     @Test fun widgetRowShowsInCaseNotNotConnected() {

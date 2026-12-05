@@ -24,6 +24,7 @@ import com.rehansyed.batterysync.ui.LevelChartSpec
 import com.rehansyed.batterysync.ui.LevelSeries
 import com.rehansyed.batterysync.ui.drawLevelChart
 import com.rehansyed.batterysync.ui.theme.batteryColorScheme
+import com.rehansyed.batterysync.ui.theme.batteryColors
 import com.rehansyed.batterysync.ui.theme.isNightMode
 
 /**
@@ -125,7 +126,7 @@ object NotificationStrip {
         val w = (WIDTH_DP * d).toInt().coerceAtLeast(2)
         val h = (heightDp * d).toInt().coerceAtLeast(2)
         val spec = spec(samples, nowMs, level, forecastMinutes, forecastLevel, alarmMarker)
-        val colors = LevelChartColors.of(batteryColorScheme(context, isNightMode(context)), ChartFamily.PHONE)
+        val colors = LevelChartColors.of(batteryColorScheme(context, isNightMode(context)), ChartFamily.SELF, batteryColors(context, isNightMode(context)))
         // Text sizes are fixed (font scale 1): the bitmap is scaled to the notification's width, not to the user's text size.
         val density = Density(d, 1f)
         val measurer = TextMeasurer(createFontFamilyResolver(context), density, LayoutDirection.Ltr)
