@@ -23,11 +23,11 @@ KT = ROOT / "wear/src/main/java/com/rehansyed/batterysync/wear/complication/Comp
 # DeviceKind -> the existing outline drawable; kind -> style A silhouette key (ComplicationLook.iconKey).
 KINDS = {
     "phone": ("PHONE", "ic_bs_phone", "phone"), "watch": ("WATCH", "ic_bs_watch", "watch"), "buds": ("EARBUDS", "ic_bs_buds", "buds"),
-    "laptop": ("LAPTOP", "ic_bs_laptop", "laptop"), "headphones": ("HEADPHONES", "ic_bs_headphones", "generic"),
-    "speaker": ("SPEAKER", "ic_bs_speaker", "generic"), "car": ("CAR", "ic_bs_car", "generic"),
-    "controller": ("CONTROLLER", "ic_bs_controller", "generic"), "stylus": ("STYLUS", "ic_bs_stylus", "generic"),
-    "keyboard": ("KEYBOARD", "ic_bs_keyboard", "generic"), "mouse": ("MOUSE", "ic_bs_mouse", "generic"),
-    "bluetooth": ("OTHER", "ic_bs_bluetooth", "generic"),
+    "laptop": ("LAPTOP", "ic_bs_laptop", "laptop"), "headphones": ("HEADPHONES", "ic_bs_headphones", "headphones"),
+    "speaker": ("SPEAKER", "ic_bs_speaker", "speaker"), "car": ("CAR", "ic_bs_car", "car"),
+    "controller": ("CONTROLLER", "ic_bs_controller", "controller"), "stylus": ("STYLUS", "ic_bs_stylus", "stylus"),
+    "keyboard": ("KEYBOARD", "ic_bs_keyboard", "keyboard"), "mouse": ("MOUSE", "ic_bs_mouse", "mouse"),
+    "bluetooth": ("OTHER", "ic_bs_bluetooth", "bluetooth"),
 }
 # Selectable icon keys that are not a DeviceKind (design/icons/make_custom_device_icons.py draws the plain glyphs): same four looks, written
 # as drawables only. They stay out of the ComplicationGlyphs.kt table; IconKeyGlyphs.kt (written by make_custom_device_icons.py) has them.
@@ -64,44 +64,202 @@ def glyph(pts, cx, cy, s):
     return poly([(cx + x * s, cy + y * s) for x, y in pts])
 
 
-# ---- style A silhouettes: (path, glyph centre x, y, scale) ----
-def rrect(x0, y0, x1, y1, r):
-    return (f"M{n(x0 + r)},{n(y0)}H{n(x1 - r)}A{n(r)},{n(r)} 0 0 1 {n(x1)},{n(y0 + r)}V{n(y1 - r)}A{n(r)},{n(r)} 0 0 1 {n(x1 - r)},{n(y1)}"
-            f"H{n(x0 + r)}A{n(r)},{n(r)} 0 0 1 {n(x0)},{n(y1 - r)}V{n(y0 + r)}A{n(r)},{n(r)} 0 0 1 {n(x0 + r)},{n(y0)}Z")
+# ---- style A silhouettes: the plain glyph's own outer outline, filled solid, with the bolt / plug / "!" cut out ----
+NUM = re.compile(r"[-+]?(?:\d*\.\d+|\d+\.?)(?:[eE][-+]?\d+)?")
+ARGS = {"M": 2, "L": 2, "H": 1, "V": 1, "C": 6, "S": 4, "Q": 4, "T": 2, "A": 7, "Z": 0}
 
 
-def watch_silhouette():
-    # One contour: a strap above and below a round-cornered body (so evenodd cuts the glyph cleanly, no seams).
-    x0, x1, y0, y1, r, sx0, sx1, sy0, sy1 = 3.5, 20.5, 4.6, 19.4, 5.5, 8.0, 16.0, 1.4, 22.6
-    cx_r, cx_l = x1 - r, x0 + r
-    dy = math.sqrt(r * r - (sx1 - cx_r) ** 2)
-    return (f"M{n(sx0)},{n(sy0)}H{n(sx1)}V{n(y0 + r - dy)}A{n(r)},{n(r)} 0 0 1 {n(x1)},{n(y0 + r)}V{n(y1 - r)}"
-            f"A{n(r)},{n(r)} 0 0 1 {n(sx1)},{n(y1 - r + dy)}V{n(sy1)}H{n(sx0)}V{n(y1 - r + dy)}A{n(r)},{n(r)} 0 0 1 {n(x0)},{n(y1 - r)}"
-            f"V{n(y0 + r)}A{n(r)},{n(r)} 0 0 1 {n(sx0)},{n(y0 + r - dy)}Z")
+def commands(d: str):
+    """Path data as a flat list of (command, numbers), one segment each (implicit repeats expanded; a repeated M is an L)."""
+    out = []
+    for m in re.finditer(r"([MmLlHhVvCcSsQqTtAaZz])([^MmLlHhVvCcSsQqTtAaZz]*)", d):
+        c, body = m.group(1), m.group(2)
+        nums = [float(x) for x in NUM.findall(body)]
+        n = ARGS[c.upper()]
+        if n == 0:
+            out.append((c, []))
+            continue
+        for k in range(0, len(nums), n):
+            seg = nums[k:k + n]
+            cc = c if k == 0 else ({"M": "L", "m": "l"}.get(c, c))
+            out.append((cc, seg))
+    return out
 
 
-SIL = {
-    "phone": (rrect(6, 1.5, 18, 22.5, 2.6), 12, 12, 0.92, BOLT),
-    "watch": (watch_silhouette(), 12, 12, 0.66, BOLT),
-    "buds": ("M5,9.5A7,7 0 0 1 19,9.5C19,14 16.6,16.4 15.6,17.8V20.6A1.8,1.8 0 0 1 12,20.6V17.8C7.4,16.4 5,13.6 5,9.5Z", 12, 9.4, 0.6, BOLT),
-    "laptop": (rrect(3, 3.5, 21, 16.5, 1.8) + rrect(1, 18, 23, 20.8, 1.4), 12, 10, 0.6, BOLT),
-    "generic": (rrect(3.5, 3.5, 20.5, 20.5, 5.5), 12, 12, 0.82, BOLT),
+def arc_extremes(x0, y0, rx, ry, fa, fs, x1, y1):
+    """The axis extremes of an unrotated SVG arc that lie on it (so a bounding box of arcs is right)."""
+    rx, ry = abs(rx), abs(ry)
+    if rx == 0 or ry == 0:
+        return []
+    dx, dy = (x0 - x1) / 2, (y0 - y1) / 2
+    lam = (dx / rx) ** 2 + (dy / ry) ** 2
+    if lam > 1:
+        rx, ry = rx * math.sqrt(lam), ry * math.sqrt(lam)
+    num = rx * rx * ry * ry - rx * rx * dy * dy - ry * ry * dx * dx
+    den = rx * rx * dy * dy + ry * ry * dx * dx
+    k = math.sqrt(max(0.0, num / den)) if den else 0.0
+    if fa == fs:
+        k = -k
+    cxp, cyp = k * rx * dy / ry, -k * ry * dx / rx
+    cx, cy = cxp + (x0 + x1) / 2, cyp + (y0 + y1) / 2
+    t0 = math.atan2((y0 - cy) / ry, (x0 - cx) / rx)
+    t1 = math.atan2((y1 - cy) / ry, (x1 - cx) / rx)
+    d = t1 - t0
+    if fs == 0 and d > 0:
+        d -= 2 * math.pi
+    if fs == 1 and d < 0:
+        d += 2 * math.pi
+    out = []
+    for ang in (0, math.pi / 2, math.pi, 3 * math.pi / 2):
+        r = (ang - t0) % (2 * math.pi) if d > 0 else (t0 - ang) % (2 * math.pi)
+        if r <= abs(d):
+            out.append((cx + rx * math.cos(ang), cy + ry * math.sin(ang)))
+    return out
+
+
+def subpaths(d: str):
+    """Split path data into closed contours: each is (absolute start, [(cmd, nums)], bbox of its points)."""
+    cx = cy = 0.0
+    sx = sy = 0.0
+    subs = []
+    cur = None
+    for c, a in commands(d):
+        rel = c.islower()
+        u = c.upper()
+        if u == "M":
+            x, y = (cx + a[0], cy + a[1]) if rel else (a[0], a[1])
+            cur = {"start": (x, y), "cmds": [], "pts": [(x, y)]}
+            subs.append(cur)
+            cx, cy, sx, sy = x, y, x, y
+            continue
+        if u == "Z":
+            cur["cmds"].append((c, a))
+            cx, cy = sx, sy
+            continue
+        if u == "H":
+            nx, ny = (cx + a[0] if rel else a[0]), cy
+            pts = [(nx, ny)]
+        elif u == "V":
+            nx, ny = cx, (cy + a[0] if rel else a[0])
+            pts = [(nx, ny)]
+        elif u == "A":
+            nx, ny = (cx + a[5], cy + a[6]) if rel else (a[5], a[6])
+            pts = [(nx, ny)] + arc_extremes(cx, cy, a[0], a[1], int(a[3]), int(a[4]), nx, ny)
+        else:
+            pairs = [(a[k], a[k + 1]) for k in range(0, len(a), 2)]
+            pts = [((cx + px, cy + py) if rel else (px, py)) for px, py in pairs]
+            nx, ny = pts[-1]
+        cur["cmds"].append((c, a))
+        cur["pts"] += pts
+        cx, cy = nx, ny
+    for sp in subs:
+        xs = [p[0] for p in sp["pts"]]
+        ys = [p[1] for p in sp["pts"]]
+        sp["bbox"] = (min(xs), min(ys), max(xs), max(ys))
+    return subs
+
+
+def emit(sp) -> str:
+    if "raw" in sp:
+        return sp["raw"]
+    out = [f"M{n(sp['start'][0])},{n(sp['start'][1])}"]
+    for c, a in sp["cmds"]:
+        out.append(c + ",".join(n(v) for v in a))
+    return "".join(out)
+
+
+def area(b):
+    return (b[2] - b[0]) * (b[3] - b[1])
+
+
+def inside(b, a, eps):
+    return a[0] - eps <= b[0] and a[1] - eps <= b[1] and b[2] <= a[2] + eps and b[3] <= a[3] + eps and area(b) < area(a)
+
+
+# Glyphs that are only thin strokes (a rune, wifi arcs) have no outline to fill: their solid is the shape they trace (24 grid):
+# key -> (path, cut centre x, y, cut size).
+MANUAL = {
+    "bluetooth": ("M12,2L18.5,8L15.8,12L18.5,16L12,22L5.5,16L8.2,12L5.5,8Z", 12, 12, 16),
+    "sensor": ("M12,20.5L1.35,13.04A13,13 0 0 1 22.65,13.04Z", 12, 15.6, 12),
 }
 
 
+class Solid:
+    """The outer contours of a plain glyph, and where a cut-out goes."""
+
+    def __init__(self, res_name: str):
+        key = res_name.removeprefix("ic_bs_") if hasattr(res_name, "removeprefix") else res_name[len("ic_bs_"):]
+        if key in MANUAL:
+            d, self.cx, self.cy, self.size = MANUAL[key]
+            self.vp, self.group = 24.0, ""
+            self.outer = [{"start": (0, 0), "cmds": [], "bbox": (self.cx - self.size / 2, self.cy - self.size / 2, self.cx + self.size / 2, self.cy + self.size / 2), "raw": d}]
+            return
+        xml = (RES / f"{res_name}.xml").read_text()
+        head = re.search(r"<vector\b[^>]*>", xml, re.S).group(0)
+        self.vp = float(re.search(r'viewportWidth="([\d.]+)"', head).group(1))
+        grp = re.search(r"<group\b([^>]*)>", xml)
+        self.group = grp.group(1).strip() if grp else ""
+        subs = []
+        for d in re.findall(r'pathData="([^"]*)"', xml):
+            subs += subpaths(d)
+        eps = self.vp * 1e-4
+        real = [sp for sp in subs if (sp["bbox"][2] - sp["bbox"][0]) > self.vp * 0.01 and (sp["bbox"][3] - sp["bbox"][1]) > self.vp * 0.01]
+        self.outer = [sp for sp in real if not any(o is not sp and inside(sp["bbox"], o["bbox"], eps) for o in real)]
+        main = max(self.outer, key=lambda sp: area(sp["bbox"]))
+        b = main["bbox"]
+        self.cx, self.cy = (b[0] + b[2]) / 2, (b[1] + b[3]) / 2
+        self.size = min(b[2] - b[0], 0.75 * (b[3] - b[1]))
+
+    def cuts(self):
+        """(cx, cy, size) of each outer contour at least half as large as the main one: a glyph of two parts (earbuds) is cut in both."""
+        top = max(area(sp["bbox"]) for sp in self.outer)
+        for sp in self.outer:
+            b = sp["bbox"]
+            if area(b) >= 0.5 * top:
+                yield (b[0] + b[2]) / 2, (b[1] + b[3]) / 2, min(b[2] - b[0], 0.75 * (b[3] - b[1]))
+
+    def svg(self, cut: str) -> str:
+        d = "".join(emit(sp) for sp in self.outer) + cut
+        body = f'<path android:fillColor="{FILL}" android:fillType="evenOdd"\n        android:pathData="{d}"/>\n'
+        if self.group:
+            return f"    <group {self.group}>\n        " + body.replace("\n    ", "\n        ") + "    </group>\n"
+        return "    " + body
+
+    def vector(self, cut: str) -> str:
+        return (f'<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp"\n'
+                f'    android:viewportWidth="{n(self.vp)}" android:viewportHeight="{n(self.vp)}" android:tint="?android:attr/colorControlNormal">\n'
+                + self.svg(cut) + "</vector>\n")
+
+
+# Per-key tweak of the cut-out: (dx, dy, scale) as fractions of the main contour's size; the default centres it at 0.55 x size tall.
+CUT = {"bluetooth": (0, 0, 0.9), "headphones": (0, -0.1, 0.75), "buds": (0, 0, 1.0), "car": (0, 0, 0.8), "stylus": (0, 0, 0.6), "home": (0, -0.08, 0.9)}
+SOLID_KEYS = [v[2] for v in KINDS.values()] + list(EXTRA_KINDS)
+SOLID_RES = {**{v[2]: v[1] for v in KINDS.values()}, **EXTRA_KINDS}
+
+
+def cut_scale(key: str, c: tuple[float, float, float]) -> tuple[float, float, float]:
+    dx, dy, k = CUT.get(key, (0, 0, 1.0))
+    return c[0] + dx * c[2], c[1] + dy * c[2], k * 0.55 * c[2] / 14.4
+
+
 def style_a(key: str, plug: bool) -> str:
-    sil, cx, cy, s, bolt = SIL[key]
-    g = glyph(PLUG if plug else bolt, cx, cy, s * (0.78 if plug else 1.0))
-    return (f'    <path android:fillColor="{FILL}" android:fillType="evenOdd"\n        android:pathData="{sil}{g}"/>\n')
+    sol = Solid(SOLID_RES[key])
+    cut = ""
+    for c in sol.cuts():
+        cx, cy, s = cut_scale(key, c)
+        cut += glyph(PLUG if plug else BOLT, cx, cy, s * (0.78 if plug else 1.0) * (14.4 / 13 if plug else 1.0))
+    return sol.vector(cut)
 
 
 def style_a_crit(key: str) -> str:
     """Critical, style A: the same solid silhouette as charging, with an exclamation mark cut out instead of the bolt."""
-    sil, cx, cy, s, _ = SIL[key]
-    k = s * 1.0
-    bar = poly([(cx - 1.5 * k, cy - 7 * k), (cx + 1.5 * k, cy - 7 * k), (cx + 1.1 * k, cy + 2.6 * k), (cx - 1.1 * k, cy + 2.6 * k)])
-    dot = circle(cx, cy + 6.0 * k, 1.7 * k)
-    return f'    <path android:fillColor="{FILL}" android:fillType="evenOdd"\n        android:pathData="{sil}{bar}{dot}"/>\n'
+    sol = Solid(SOLID_RES[key])
+    cut = ""
+    for c in sol.cuts():
+        cx, cy, s = cut_scale(key, c)
+        bar = poly([(cx - 1.5 * s, cy - 7 * s), (cx + 1.5 * s, cy - 7 * s), (cx + 1.1 * s, cy + 2.6 * s), (cx - 1.1 * s, cy + 2.6 * s)])
+        cut += bar + circle(cx, cy + 6.0 * s, 1.7 * s)
+    return sol.vector(cut)
 
 
 # ---- the outline glyph wrapped into the 24 grid ----
@@ -143,8 +301,8 @@ def style_b(kind: str, res_name: str, plug: bool) -> str:
     return outline(res_name, B_SCALE[kind], B_CX, 12) + f'    <path android:fillColor="{FILL}" android:pathData="{g}"/>\n'
 
 
-def write(name: str, note: str, body: str) -> None:
-    text = HEAD.format(note=note) + VEC.format(body=body)
+def write(name: str, note: str, body: str, raw: bool = False) -> None:
+    text = HEAD.format(note=note) + (body if raw else VEC.format(body=body))
     for d in (RES, DESIGN):
         d.mkdir(parents=True, exist_ok=True)
         (d / f"{name}.xml").write_text(text)
@@ -163,10 +321,10 @@ for kind, res_name in EXTRA_KINDS.items():
     write(f"ic_cs_{kind}_crit", f"{kind}: critical, same shape as low (the app colours it red).", style_bang(res_name))
     write(f"ic_cs_{kind}_chg_b", f"{kind}: charging, style B (bolt left of the outline).", style_b(kind, res_name, False))
     write(f"ic_cs_{kind}_full_b", f"{kind}: full on the charger, style B (plug left of the outline).", style_b(kind, res_name, True))
-for key in SIL:
-    write(f"ic_cs_{key}_chg_a", f"{key}: charging, style A (bolt cut out of a solid silhouette).", style_a(key, False))
-    write(f"ic_cs_{key}_full_a", f"{key}: full on the charger, style A (plug cut out of a solid silhouette).", style_a(key, True))
-    write(f"ic_cs_{key}_crit_a", f"{key}: critical, style A (exclamation mark cut out of a solid silhouette; the app colours it red).", style_a_crit(key))
+for key in SOLID_KEYS:
+    write(f"ic_cs_{key}_chg_a", f"{key}: charging, style A (bolt cut out of a solid silhouette).", style_a(key, False), raw=True)
+    write(f"ic_cs_{key}_full_a", f"{key}: full on the charger, style A (plug cut out of a solid silhouette).", style_a(key, True), raw=True)
+    write(f"ic_cs_{key}_crit_a", f"{key}: critical, style A (exclamation mark cut out of a solid silhouette; the app colours it red).", style_a_crit(key), raw=True)
 
 lines = ["package com.rehansyed.batterysync.wear.complication", "", "import com.rehansyed.batterysync.wear.R", "",
          "// Generated by design/icons/make_complication_icons.py; do not edit by hand.",
@@ -177,9 +335,9 @@ lines = ["package com.rehansyed.batterysync.wear.complication", "", "import com.
 lines += [f'        "{k}" to R.drawable.{v},' for k, v in table.items()]
 lines += ["    )", "", "    /** `<key>_<chg_a|full_a|crit_a>`: the solid silhouettes, per [com.rehansyed.batterysync.shared.ComplicationLook.iconKey]. */",
           "    val silhouette: Map<String, Int> = mapOf("]
-lines += [f'        "{k}_{st}" to R.drawable.ic_cs_{k}_{st},' for k in SIL for st in ("chg_a", "full_a", "crit_a")]
+lines += [f'        "{k}_{st}" to R.drawable.ic_cs_{k}_{st},' for k in SOLID_KEYS for st in ("chg_a", "full_a", "crit_a")]
 lines += ["    )", "", "    /** `<DeviceKind name>` to the plain outline icon. */", "    val plain: Map<String, Int> = mapOf("]
 lines += [f'        "{e}" to R.drawable.{r},' for e, r, _ in KINDS.values()]
 lines += ["    )", "}", ""]
 KT.write_text("\n".join(lines))
-print(len(table) + 3 * len(SIL) + 4 * len(EXTRA_KINDS), "drawables")
+print(len(table) + 3 * len(SOLID_KEYS) + 4 * len(EXTRA_KINDS), "drawables")

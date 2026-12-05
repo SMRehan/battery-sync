@@ -66,3 +66,12 @@ Measured on the emulator with the unchanged Analog M4 (theme colour a near-white
 
 So a white bitmap when neutral gives the face's colour, a green or red one keeps its hue, and because every update carries an image nothing goes stale. ICON vs PHOTO makes no
 difference. Cost: faces that read the monochromatic image of the combined complication (not Analog M4) get the same glyphs and tints there, and a face that draws the SmallImage over it shows white when neutral.
+
+## Glyph drawings
+
+The complication glyphs of the three looks share one drawing. The plain glyph is `ic_bs_<key>`; the charging, full and critical glyphs of the INSIDE style
+(`ic_cs_<key>_chg_a`, `_full_a`, `_crit_a`) are that glyph's own outer outline filled solid with the bolt, the plug or the "!" cut out
+(`design/icons/make_complication_icons.py` takes the outer contours of the plain drawable, drops its inner contours, and cuts the mark at the main
+contour's centre). Only the fill, the cut-out and the colour change between states. Every device kind and every picked icon has its own silhouette. Two
+glyphs that are only thin strokes have a hand-drawn envelope instead: the Bluetooth rune and the sensor's wifi arcs (`MANUAL` in the script).
+The OUTSIDE style (`_b`) draws the plain glyph's own resource scaled with the bolt or plug beside it (and low's "!" disc on it), so it was never a different drawing.

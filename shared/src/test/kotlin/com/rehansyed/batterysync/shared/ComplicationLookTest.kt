@@ -42,6 +42,6 @@ class ComplicationLookTest {
     }
 
     @Test fun everyKindHasAnIconKey() {
-        assertEquals(setOf("phone", "watch", "buds", "laptop", "generic"), DeviceKind.entries.map { ComplicationLook.iconKey(it) }.toSet())
+        assertEquals(DeviceKind.entries.size, DeviceKind.entries.map { ComplicationLook.iconKey(it) }.toSet().size)
     }
 }
