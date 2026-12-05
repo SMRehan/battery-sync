@@ -365,6 +365,12 @@ public struct ShownDevice: Equatable, Sendable {
     public var via: String? = nil
     /// The icon the user picked for this device on the phone (BSGlyph.picked draws it); nil: the icon of its kind.
     public var icon: String? = nil
+
+    public init(device: BtDevice, state: String?, readingAtMs: Int64, fromPhone: Set<String>, phoneSource: String?, connected: Bool,
+                via: String? = nil, icon: String? = nil) {
+        self.device = device; self.state = state; self.readingAtMs = readingAtMs; self.fromPhone = fromPhone
+        self.phoneSource = phoneSource; self.connected = connected; self.via = via; self.icon = icon
+    }
 }
 
 public enum PhoneMerge {

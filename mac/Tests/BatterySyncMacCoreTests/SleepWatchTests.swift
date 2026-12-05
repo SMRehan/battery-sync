@@ -63,3 +63,19 @@ import Testing
         #expect(PhoneMerge.merge(mac: [], phone: PhoneSnapshotDocument(phone: nil, devices: [gone]), receivedAtMs: now).merged.isEmpty)
     }
 }
+
+@Suite struct PluggedWordsTests {
+    @Test func wordsForPlugAndFull() {
+        #expect(StatusText.charge("NOT_CHARGING", level: 80) == "Plugged in")
+        #expect(StatusText.charge("NOT_CHARGING", level: 100) == "Full · on charger")
+        #expect(StatusText.charge("FULL", level: 100) == "Full · on charger")
+    }
+
+    @Test func earbudPartsLeaveTheLineWhenTheWindowDrawsGlyphs() {
+        let d = BtDevice(addr: "02:00:5E:10:00:01", name: "Buds", kind: .earbuds, level: 70, left: 70, right: 65, caseLevel: 40, readingAtMs: 1_795_950_000_000, src: "profiler")
+        let s = ShownDevice(device: d, state: nil, readingAtMs: d.readingAtMs, fromPhone: [], phoneSource: nil, connected: true)
+        #expect(StatusText.deviceLine(s, nowMs: d.readingAtMs).contains("L 70%"))
+        let line = StatusText.deviceLine(s, nowMs: d.readingAtMs, namesSource: false, partsAsText: false)
+        #expect(!line.contains("L ") && !line.contains("Case"))
+    }
+}

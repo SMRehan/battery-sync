@@ -1,3 +1,4 @@
+import BatterySyncMacCore
 import BatterySyncWidgetData
 import SwiftUI
 import UserNotifications
@@ -21,19 +22,118 @@ struct GlyphView: View {
     }
 }
 
+/// The state badge on a device glyph (the phone's corner badge): a bolt while charging, the plug when on power and not charging,
+/// "!" when low. A filled disc in the row's own colour with the symbol cut out of it, so it reads on any fill.
+struct StateBadgeView: View {
+    let badge: WidgetBadge
+    var size: CGFloat = 12
+
+    var label: String? {
+        switch badge {
+        case .none: return nil
+        case .charging: return "Charging"
+        case .plug: return "Plugged in"
+        case .low: return "Low"
+        case .offline: return "Not connected"
+        }
+    }
+
+    var body: some View {
+        if badge != .none {
+            ZStack {
+                Circle().fill(.foreground)
+                switch badge {
+                case .charging: GlyphView(glyph: .bolt, size: size * 0.95).blendMode(.destinationOut)
+                case .plug: GlyphView(glyph: .plug, size: size * 0.95).blendMode(.destinationOut)
+                case .offline: GlyphView(glyph: .offline, size: size * 0.95).blendMode(.destinationOut)
+                default: GlyphView(glyph: .low, size: size * 0.95).blendMode(.destinationOut)
+                }
+            }
+            .compositingGroup()
+            .frame(width: size, height: size)
+            .accessibilityHidden(true)
+        }
+    }
+}
+
+/// A glyph with its state badge at the bottom trailing corner.
+struct BadgedGlyph: View {
+    let glyph: BSGlyph
+    let size: CGFloat
+    var badge: WidgetBadge = .none
+    var body: some View {
+        GlyphView(glyph: glyph, size: size)
+            .overlay(alignment: .bottomTrailing) { StateBadgeView(badge: badge, size: max(10, size * 0.58)).offset(x: size * 0.22, y: size * 0.18) }
+    }
+}
+
+/// The earbud parts as the left bud, right bud and case glyphs with their levels (never the letters L, R, C), each with a bolt badge
+/// while that part charges.
+struct PartsStrip: View {
+    let device: BtDevice
+    /// A part's own state when the source knows it (plugged, not connected); charging comes from the device's flags.
+    var left: WidgetBadge? = nil, right: WidgetBadge? = nil, caseBadge: WidgetBadge? = nil
+
+    private func badges() -> [WidgetBadge?] { [left, right, caseBadge] }
+
+    private var parts: [(BSGlyph, Int, Bool, String)] {
+        var p: [(BSGlyph, Int, Bool, String)] = []
+        if let l = device.left { p.append((.budLeft, l, device.leftCharging == true, "Left bud")) }
+        if let r = device.right { p.append((.budRight, r, device.rightCharging == true, "Right bud")) }
+        if let c = device.caseLevel { p.append((.budCase, c, device.caseCharging == true, "Case")) }
+        return p
+    }
+
+    var body: some View {
+        HStack(spacing: 8) {
+            ForEach(parts.indices, id: \.self) { i in
+                let (g, level, charging, name) = parts[i]
+                let slot = g == .budLeft ? 0 : (g == .budRight ? 1 : 2)
+                let badge = badges()[slot] ?? (charging ? .charging : .none)
+                HStack(spacing: 2) {
+                    BadgedGlyph(glyph: g, size: 14, badge: badge).padding(.trailing, 2)
+                    Text("\(level)%").font(Brand.bodyMedium)
+                }
+                .opacity(badge == .offline ? 0.55 : 1)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("\(name) \(level)%\(StateBadgeView(badge: badge).label.map { ", " + $0.lowercased() } ?? "")")
+            }
+        }
+        .fixedSize()
+    }
+}
+
+/// Height of a device row: earbuds with parts need one more line.
+func partsRowHeight(_ d: BtDevice) -> CGFloat { d.hasParts ? 82 : 64 }
+
 /// A row's second line led by its source glyph (the phone's list rows do the same): how the reading got here.
 struct SourceLine: View {
     let source: RowSource?
     let text: String
+    /// Earbuds with parts: drawn as bud glyphs before the text.
+    var parts: BtDevice? = nil
+    var partBadges: [WidgetBadge?] = [nil, nil, nil]
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 5) {
-            if let s = source {
-                GlyphView(glyph: s.glyph, size: 13, label: s.label).alignmentGuide(.firstTextBaseline) { $0[.bottom] - 2 }
+        if let d = parts, d.hasParts {
+            // Earbuds: the parts on their own line, the words under them (the row is taller, see `partsRowHeight`).
+            VStack(alignment: .leading, spacing: 1) {
+                HStack(alignment: .firstTextBaseline, spacing: 5) {
+                    if let s = source { GlyphView(glyph: s.glyph, size: 13, label: s.label).alignmentGuide(.firstTextBaseline) { $0[.bottom] - 2 } }
+                    PartsStrip(device: d, left: partBadges[0], right: partBadges[1], caseBadge: partBadges[2]).alignmentGuide(.firstTextBaseline) { $0[.bottom] - 3 }
+                }
+                if !text.isEmpty { Text(text).font(Brand.bodyMedium).lineLimit(1).fixedSize(horizontal: true, vertical: false) }
             }
-            Text(text).font(Brand.bodyMedium).lineLimit(1)
+            .accessibilityElement(children: .combine)
+        } else {
+            HStack(alignment: .firstTextBaseline, spacing: 5) {
+                if let s = source {
+                    GlyphView(glyph: s.glyph, size: 13, label: s.label).alignmentGuide(.firstTextBaseline) { $0[.bottom] - 2 }
+                }
+                if !text.isEmpty { Text(text).font(Brand.bodyMedium).lineLimit(1) }
+            }
+            .accessibilityElement(children: .combine)
         }
-        .accessibilityElement(children: .combine)
     }
 }
 

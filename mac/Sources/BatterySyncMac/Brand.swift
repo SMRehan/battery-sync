@@ -35,6 +35,9 @@ enum Brand {
     /// Accessories: the tertiary family.
     static let accessory = Family(fill: c(0x68B6CA, 0x00687A), track: c(0xACEDFF, 0x003640), content: c(0x001F26, 0xACEDFF),
                                   chargeFill: c(0x4C9BAF, 0x004E5C), chargeStripe: c(0x68B6CA, 0x00687A))
+    /// Not connected, or a reading older than 30 min: the neutral-variant family (DESIGN.md "stale"; tokens.json battery.stale).
+    static let stale = Family(fill: c(0xABAC9F, 0x5D5F55), track: c(0xE3E3D6, 0x2F3128), content: c(0x1A1C14, 0xE3E3D6),
+                              chargeFill: c(0xABAC9F, 0x5D5F55), chargeStripe: c(0xE3E3D6, 0x2F3128))
     /// Level at or below 15.
     static let low = Family(fill: c(0xFF897D, 0xBA1A1A), track: c(0xFFDAD6, 0x690005), content: c(0x410002, 0xFFDAD6),
                             chargeFill: c(0xFF5449, 0x93000A), chargeStripe: c(0xFF897D, 0xBA1A1A))

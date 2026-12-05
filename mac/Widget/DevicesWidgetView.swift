@@ -150,8 +150,9 @@ struct DeviceGlyph: View {
         switch WidgetBadge.of(item, lowLevel: lowLevel) {
         case .none: EmptyView()
         case .charging: badgeCircle(Image(systemName: "bolt.fill").font(.system(size: d * 0.6, weight: .bold)), d: d)
-        case .low: badgeCircle(Text("!").font(.system(size: d * 0.72, weight: .heavy)), d: d)
-        case .plug: badgeCircle(Image(systemName: "powerplug.portrait.fill").font(.system(size: d * 0.58, weight: .bold)), d: d)
+        case .offline: badgeCircle(WidgetGlyph(glyph: .offline, size: d * 0.7), d: d)
+        case .low: badgeCircle(WidgetGlyph(glyph: .low, size: d * 0.7), d: d)
+        case .plug: badgeCircle(WidgetGlyph(glyph: .plug, size: d * 0.7), d: d)
         }
     }
 

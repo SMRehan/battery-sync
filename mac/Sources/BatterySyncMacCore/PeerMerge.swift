@@ -221,15 +221,19 @@ public enum PeerText {
 
     /// The second line of a device listed under another Mac: charge or part words, then the time of the reading (its age when older
     /// than 30 minutes or the device is no longer connected), then "on M1".
-    public static func deviceLine(_ r: PeerRow, nowMs: Int64, timeZone: TimeZone = .current) -> String {
+    /// - Parameter partsAsText: false when the window draws the earbud parts itself (bud glyphs with their levels).
+    public static func deviceLine(_ r: PeerRow, nowMs: Int64, timeZone: TimeZone = .current, partsAsText: Bool = true) -> String {
         var parts: [String] = []
         let dev = r.shown.device
         if dev.hasParts {
+            if !partsAsText {
+            } else {
             var p: [String] = []
             if let l = dev.left { p.append("L \(l)%" + (dev.leftCharging == true ? " charging" : "")) }
             if let rr = dev.right { p.append("R \(rr)%" + (dev.rightCharging == true ? " charging" : "")) }
             if let c = dev.caseLevel { p.append("Case \(c)%") }
             parts.append(p.joined(separator: " · "))
+            }
         } else if dev.charging == true {
             parts.append("Charging")
         }
