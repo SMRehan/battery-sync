@@ -17,6 +17,8 @@ data class NotifRow(
     val parts: Boolean = false,
     /** The bar is the charging stripes; null follows the device ([charging], below 100 %). Earbuds parts set it from their own flag ([BudsPartFill]). */
     val stripes: Boolean? = null,
+    /** Plugged in and holding below 100 % ([ChargeDisplay.Kind.PLUGGED]): [full] and [charging] are set (the plug glyph), the words are "Plugged in". */
+    val plugged: Boolean = false,
 ) {
     /** Whether the row's bar draws the charging stripes. */
     val showsStripes: Boolean get() = stripes ?: (ChargingFill.shows(charging, level) && !full)
@@ -59,12 +61,13 @@ object NotificationRows {
         val l = s.leftLevel?.takeIf { it in 0..100 }
         val r = s.rightLevel?.takeIf { it in 0..100 }
         val c = s.caseLevel?.takeIf { it in 0..100 }
-        val full = kind == ChargeDisplay.Kind.FULL_ON_CHARGER
+        val full = ChargeDisplay.plug(kind)
+        val plugged = kind == ChargeDisplay.Kind.PLUGGED
         // [stripes] null = the device rule; for earbuds parts the part's own flag decides (device charging only when it has no flag).
         fun row(name: String, level: Int, line: String, parts: Boolean = false, stripes: PartFill? = null) =
             NotifRow(
-                s.deviceId, name, s.kind, level, line, charging, stale, DisplayRules.family(s.copy(level = level), now), full, parts,
-                stripes?.let { it == PartFill.CHARGING_STRIPES },
+                s.deviceId, name, s.kind, level, line, charging || plugged, stale, DisplayRules.family(s.copy(level = level), now), full, parts,
+                stripes?.let { it == PartFill.CHARGING_STRIPES }, plugged,
             )
         if (s.kind != DeviceKind.EARBUDS || l == null || r == null) {
             // One or no bud level known: say what is known ("L 100% · case 95%", "R charging") in place of the generic status.
@@ -74,8 +77,8 @@ object NotificationRows {
                 BudsPartFill.of(s.level, if (l != null) s.leftCharging else s.rightCharging, !stale, charging)
             } else null
             return listOf(
-                NotifRow(s.deviceId, s.name, s.kind, s.level, age ?: parts ?: status, charging, stale, family, full, parts != null,
-                    lone?.let { it == PartFill.CHARGING_STRIPES }),
+                NotifRow(s.deviceId, s.name, s.kind, s.level, age ?: parts ?: status, charging || plugged, stale, family, full, parts != null,
+                    lone?.let { it == PartFill.CHARGING_STRIPES }, plugged),
             )
         }
         val leftCharging = BudsPartFill.charging(s, BudPart.LEFT, now)

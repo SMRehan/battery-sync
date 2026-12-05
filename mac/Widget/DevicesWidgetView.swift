@@ -20,10 +20,16 @@ struct DevicesEntry: TimelineEntry {
 struct WidgetPalette {
     struct Family {
         let fill: Color, track: Color, content: Color
-        /// The glyph inside a state badge (statusGlyph: the track tone, so it reads on the content-coloured circle).
+        /// Charging stripes: the darker base and the stripe tone (the row's own colour).
+        var chargeFill: Color, chargeStripe: Color
+        /// The glyph inside a state badge (statusGlyph, so it reads on the content-coloured circle).
+        var statusGlyph: Color
         var mono = false
-        var badgeGlyph: Color { mono ? .black : track }
-        init(fill: Color, track: Color, content: Color, mono: Bool = false) { self.fill = fill; self.track = track; self.content = content; self.mono = mono }
+        var badgeGlyph: Color { mono ? .black : statusGlyph }
+        init(fill: Color, track: Color, content: Color, chargeFill: Color? = nil, chargeStripe: Color? = nil, statusGlyph: Color? = nil, mono: Bool = false) {
+            self.fill = fill; self.track = track; self.content = content; self.mono = mono
+            self.chargeFill = chargeFill ?? fill; self.chargeStripe = chargeStripe ?? track.opacity(0.45); self.statusGlyph = statusGlyph ?? track
+        }
     }
     let scheme: ColorScheme
     /// Tinted or Clear (vibrant / accented): one tone, tracks at 30 %.
@@ -41,12 +47,25 @@ struct WidgetPalette {
 
     func family(_ item: WidgetItem, lowLevel: Int) -> Family {
         if monochrome { return Family(fill: .primary, track: .primary.opacity(0.3), content: .primary, mono: true) }
-        if !item.connected { return Family(fill: pick(0xABAC9F, 0x5D5F55), track: pick(0xE3E3D6, 0x2F3128), content: pick(0x1A1C14, 0xE3E3D6)) }
-        if item.level <= lowLevel && !item.charging {
-            return Family(fill: pick(0xFF897D, 0xBA1A1A), track: pick(0xFFDAD6, 0x690005), content: pick(0x410002, 0xFFDAD6))
+        // Colour levels (design/tokens color.levels): grey not connected, red critical, blue this Mac, purple this Mac's own Bluetooth, teal relayed.
+        if !item.connected {
+            return Family(fill: pick(0xC4C6D0, 0x44474E), track: pick(0xEFF0FA, 0x181C22), content: pick(0x181C22, 0xE0E2EC),
+                          chargeFill: pick(0xA9ABB4, 0x2D3038), chargeStripe: pick(0xC4C6D0, 0x44474E), statusGlyph: pick(0xE0E2EC, 0x2D3038))
         }
-        if item.isThisMac { return Family(fill: pick(0x9AB55B, 0x4F6614), track: pick(0xD0EE8C, 0x263500), content: pick(0x151F00, 0xD0EE8C)) }
-        return Family(fill: pick(0x68B6CA, 0x00687A), track: pick(0xACEDFF, 0x003640), content: pick(0x001F26, 0xACEDFF))
+        if WidgetPriority.isCritical(level: item.level, charging: item.charging, lowLevel: lowLevel) {
+            return Family(fill: pick(0xFF897D, 0xBA1A1A), track: pick(0xFFDAD6, 0x690005), content: pick(0x410002, 0xFFDAD6),
+                          chargeFill: pick(0xFF5449, 0x93000A), chargeStripe: pick(0xFF897D, 0xBA1A1A), statusGlyph: pick(0xFFDAD6, 0x690005))
+        }
+        if item.isThisMac {
+            return Family(fill: pick(0x8EACE3, 0x415F91), track: pick(0xD6E3FF, 0x0A305F), content: pick(0x001B3E, 0xD6E3FF),
+                          chargeFill: pick(0x7491C6, 0x274777), chargeStripe: pick(0x8EACE3, 0x415F91), statusGlyph: pick(0xD6E3FF, 0x0A305F))
+        }
+        if item.hasDirectLink {
+            return Family(fill: pick(0xC29DDA, 0x715188), track: pick(0xF3DAFF, 0x412357), content: pick(0x2A0C40, 0xF3DAFF),
+                          chargeFill: pick(0xA683BE, 0x583A6F), chargeStripe: pick(0xC29DDA, 0x715188), statusGlyph: pick(0xF3DAFF, 0x412357))
+        }
+        return Family(fill: pick(0x65B9B2, 0x006A64), track: pick(0x9DF2E9, 0x003734), content: pick(0x00201E, 0x9DF2E9),
+                      chargeFill: pick(0x489E97, 0x00504B), chargeStripe: pick(0x65B9B2, 0x006A64), statusGlyph: pick(0x9DF2E9, 0x003734))
     }
 
     private struct BackgroundView: View {
@@ -150,8 +169,9 @@ struct DeviceGlyph: View {
         switch WidgetBadge.of(item, lowLevel: lowLevel) {
         case .none: EmptyView()
         case .charging: badgeCircle(Image(systemName: "bolt.fill").font(.system(size: d * 0.6, weight: .bold)), d: d)
-        case .low: badgeCircle(Text("!").font(.system(size: d * 0.72, weight: .heavy)), d: d)
-        case .plug: badgeCircle(Image(systemName: "powerplug.portrait.fill").font(.system(size: d * 0.58, weight: .bold)), d: d)
+        case .offline: badgeCircle(WidgetGlyph(glyph: .offline, size: d * 0.7), d: d)
+        case .low: badgeCircle(WidgetGlyph(glyph: .low, size: d * 0.7), d: d)
+        case .plug: badgeCircle(WidgetGlyph(glyph: .plug, size: d * 0.7), d: d)
         }
     }
 
@@ -318,8 +338,8 @@ struct FilledRow<Content: View>: View {
             shape.fill(family.track)
             GeometryReader { g in
                 ZStack(alignment: .leading) {
-                    Rectangle().fill(family.fill).widgetAccentable()
-                    if stripes { Stripes().fill(family.track.opacity(0.45)) }
+                    Rectangle().fill(stripes ? family.chargeFill : family.fill).widgetAccentable()
+                    if stripes { Stripes().fill(family.chargeStripe) }
                 }
                 .frame(width: g.size.width * CGFloat(max(0, min(100, level))) / 100)
                 .clipped()

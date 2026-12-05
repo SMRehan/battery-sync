@@ -31,14 +31,19 @@ import com.rehansyed.batterysync.shared.GlyphStyle
 import com.rehansyed.batterysync.shared.DeviceIcon
 import com.rehansyed.batterysync.shared.DeviceKind
 import com.rehansyed.batterysync.shared.DisplayRules
+import com.rehansyed.batterysync.shared.Viewer
+import com.rehansyed.batterysync.wear.WearLevels
 import com.rehansyed.batterysync.wear.R
 import com.rehansyed.batterysync.wear.WearState
 import java.time.Instant
 
 /** Wear colours (DESIGN.md "Wear": dark only, tone 80). */
 internal object WearColors {
-    val phone = Color.parseColor("#B4D273")
-    val accessory = Color.parseColor("#82D2E8")
+    // Tile rings by connection level on the watch (WearLevels, from tokens.json): blue = the watch, purple = its own Bluetooth
+    // devices, teal = through the phone. Green is only the charging complication below.
+    val self = WearLevels.self.ring.toInt()
+    val direct = WearLevels.direct.ring.toInt()
+    val relayed = WearLevels.relayed.ring.toInt()
     val low = Color.parseColor("#FFB4AB")
     val stale = Color.parseColor("#909284")
 
@@ -82,10 +87,11 @@ internal fun stateIconRes(s: BatteryState, now: Long, style: GlyphStyle): Int {
     }
 }
 
-/** The tiles' colour (and the ring's): the family colours, unchanged by the complication redesign. */
-internal fun tileColor(s: BatteryState, now: Long): Int = when (DisplayRules.family(s, now)) {
-    DisplayRules.Family.PHONE -> WearColors.phone
-    DisplayRules.Family.ACCESSORY -> WearColors.accessory
+/** The tiles' colour: the connection level's colour on the watch (critical red, not connected grey). */
+internal fun tileColor(s: BatteryState, now: Long): Int = when (DisplayRules.family(s, now, viewer = Viewer.WATCH)) {
+    DisplayRules.Family.SELF -> WearColors.self
+    DisplayRules.Family.DIRECT -> WearColors.direct
+    DisplayRules.Family.RELAYED -> WearColors.relayed
     DisplayRules.Family.LOW -> WearColors.low
     DisplayRules.Family.STALE -> WearColors.stale
 }
@@ -193,10 +199,10 @@ internal fun buildDeviceData(
 ): ComplicationData? {
     val stale = DisplayRules.isStale(s, now)
     val look = lookOf(s, now)
-    val word = ComplicationLook.title(look)
+    val word = ComplicationLook.title(look, s.level)
     val desc = text(buildString {
         append("${s.name} ${s.level}%")
-        append(ComplicationLook.spoken(look))
+        append(ComplicationLook.spoken(look, s.level))
         if (stale) append(", not connected")
     })
     val levelText = text("${s.level}%")
@@ -290,8 +296,8 @@ internal fun buildCombined(c: Context, phone: BatteryState, watch: BatteryState?
     val watchRes = watch?.let { stateIconRes(it, now, style) } ?: R.drawable.ic_bs_watch
     val phoneLook = lookOf(phone, now)
     val watchLook = watch?.let { lookOf(it, now) } ?: ComplicationLook.State.NORMAL
-    val desc = "Phone ${phone.level}%${ComplicationLook.spoken(phoneLook)}" +
-        (watch?.let { ", watch ${it.level}%${ComplicationLook.spoken(watchLook)}" } ?: "")
+    val desc = "Phone ${phone.level}%${ComplicationLook.spoken(phoneLook, phone.level)}" +
+        (watch?.let { ", watch ${it.level}%${ComplicationLook.spoken(watchLook, it.level)}" } ?: "")
     val small = if (neutral == NeutralImage.NEVER) {
         null
     } else if (ComplicationLook.ownsColour(phoneLook) || ComplicationLook.ownsColour(watchLook)) {

@@ -11,9 +11,12 @@ public enum WidgetItemBuilder {
         if let w = powerW, abs(w) >= 0.05 { rate = WidgetRate(value: w, unit: .watts) }
         else if let v = voltageMv, let a = currentMa, a != 0 { rate = WidgetRate(value: Double(v) * Double(a) / 1_000_000, unit: .watts) }
         let trend = tracker.record(id: "mac", level: level, charging: charging, atMs: atMs)
-        return WidgetItem(id: "mac", name: "This Mac", kind: "MAC", level: level, charging: charging && !full, full: full,
-                          fullSince: tracker.fullSince(id: "mac", full: full, nowMs: atMs), readingAtMs: atMs, source: .macBattery,
-                          rate: rate, pctPerHour: trend)
+        var item = WidgetItem(id: "mac", name: "This Mac", kind: "MAC", level: level, charging: charging && !full, full: full,
+                              fullSince: tracker.fullSince(id: "mac", full: full, nowMs: atMs), readingAtMs: atMs, source: .macBattery,
+                              rate: rate, pctPerHour: trend)
+        // On power but not charging below full (AC attached, macOS holding the charge): plugged in.
+        item.plugged = (external && !charging && !full) ? true : nil
+        return item
     }
 
     /// A device this Mac read (BtDevice fields). `kind` is the exported DeviceKind; `minorType` (Keyboard, Mouse...) refines OTHER.
@@ -72,11 +75,12 @@ public enum WidgetItemBuilder {
                        source: WidgetSource, left: Int?, right: Int?, caseLevel: Int?, tracker: WidgetRateTracker) -> WidgetItem {
         let charging = state == "CHARGING"
         let full = state == "FULL" || (state == "NOT_CHARGING" && level >= 100)
+        let plugged = state == "NOT_CHARGING" && !full
         let trend = tracker.record(id: id, level: level, charging: charging, atMs: readingAtMs)
         return WidgetItem(id: id, name: name, kind: kind, level: level, charging: charging, full: full,
                           fullSinceMs: tracker.fullSince(id: id, full: full, nowMs: readingAtMs), connected: connected,
                           readingAtMs: readingAtMs, source: source, rate: trend.map { WidgetRate(value: $0, unit: .percentPerHour) },
-                          pctPerHour: trend, left: left, right: right, caseLevel: caseLevel)
+                          pctPerHour: trend, left: left, right: right, caseLevel: caseLevel, plugged: plugged)
     }
 
     /// OTHER refined by the profiler's minor type or the name (keyboards and mice export as OTHER).

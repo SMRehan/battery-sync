@@ -94,7 +94,7 @@ object WidgetRefreshRule {
     /** Everything a widget draws other than the phone's current, as comparable values. */
     fun contentKey(rows: List<WidgetRow>, units: DisplayUnits): List<Any?> = listOf(units) + rows.map {
         listOf(
-            it.rowId, it.name, it.level, it.family, it.status, it.full, it.stripes, it.left, it.right, it.case,
+            it.rowId, it.name, it.level, it.family, it.status, it.full, it.plugged, it.stripes, it.left, it.right, it.case,
             if (it.showsAge) DisplayRules.shortAge(it.ageMs) else null,
             it.state.chargeState, it.state.nextPrediction, it.state.fullAtMs?.div(60_000), it.state.fullApprox,
             // The estimated rate in the second line ("≈ −9 %/h"), to a tenth.

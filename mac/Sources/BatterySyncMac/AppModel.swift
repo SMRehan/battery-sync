@@ -21,6 +21,9 @@ final class AppModel: ObservableObject {
     @Published var devicesLoaded = false
     @Published var link = LinkStatus(bluetoothReady: false, bluetoothNote: nil, advertising: false, pairedPhones: 0,
                                      phoneConnected: false, lastSyncMs: nil, pairing: .idle)
+    /// "Mac was asleep — phone couldn't reach it" when the gap since the last sync overlaps sleep (memory only: a restart forgets it).
+    @Published var sleepNote: String?
+    var sleepLog = SleepLog()
     @Published var login: LoginState = .off
     @Published var loginError: String?
     /// Whether this build may read its pairing keys (KeyAccess.swift); nil until the first check.
@@ -116,7 +119,13 @@ final class AppModel: ObservableObject {
         }
         watcher?.start()
         NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
-            Task { @MainActor in self?.peers.didWake() }
+            Task { @MainActor in
+                self?.sleepLog.didWake(atMs: Self.nowMs()); self?.sleepNote = self?.currentSleepNote()
+                self?.server?.didWake(); self?.peers.didWake()
+            }
+        }
+        NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.willSleepNotification, object: nil, queue: .main) { [weak self] _ in
+            Task { @MainActor in self?.sleepLog.willSleep(atMs: Self.nowMs()) }
         }
         deviceExtras = MacDeviceExtras { [weak self] in self?.refreshDevices() }
         // A key read that failed because this build is not allowed yet (the phone's AUTH, a peer's handshake): check and warn.
@@ -126,7 +135,7 @@ final class AppModel: ObservableObject {
         refreshBattery()
         refreshDevices()
         timer = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in
-            Task { @MainActor in self?.refreshBattery(); self?.refreshDevices() }
+            Task { @MainActor in self?.refreshBattery(); self?.refreshDevices(); self?.sleepNote = self?.currentSleepNote() }
         }
         pruneTimer = Timer.scheduledTimer(withTimeInterval: 3600, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.history.prune(nowMs: Self.nowMs()); self?.refreshHistoryStats() }
@@ -144,6 +153,11 @@ final class AppModel: ObservableObject {
             onPairing?(.idle, true)
         }
         if status.lastSyncMs != before.lastSyncMs { refreshHistoryStats() }
+        sleepNote = currentSleepNote()
+    }
+
+    private func currentSleepNote() -> String? {
+        sleepLog.note(lastSyncMs: link.lastSyncMs, phoneConnected: link.phoneConnected, paired: link.pairedPhones > 0, nowMs: Self.nowMs())
     }
 
     // MARK: Readings (recorded whether or not a phone is connected)
@@ -192,7 +206,8 @@ final class AppModel: ObservableObject {
         guard devicesLoaded else { return }  // the first battery read comes before the first device read; wait for both
         // Low = the alert level when alerts are on, else the window's 15 % (same as its colours).
         widgets.publish(battery: battery, shown: shown, phoneOnly: phoneOnly,
-                        otherMacs: otherMacs + peerSections.flatMap { ($0.battery.map { [$0] } ?? []) + $0.devices.map(\.shown) }, phone: phone,
+                        otherMacs: otherMacs + peerSections.flatMap { ($0.battery.map { [$0] } ?? []) + $0.devices.map(\.shown) },
+                        directMacs: Set(peerSections.map(\.name)), phone: phone,
                         phoneReceivedAtMs: phoneReceivedAtMs, phonePaired: link.pairedPhones > 0, macName: macName,
                         lowLevel: lowAlerts ? lowAlertLevel : WidgetPriority.defaultLowLevel, nowMs: Self.nowMs())
     }
@@ -231,14 +246,14 @@ final class AppModel: ObservableObject {
         guard lowAlerts else { return }
         var items: [LowAlerts.Item] = []
         if let p = phone, let level = p.level {
-            items.append(.init(key: "phone", name: p.name ?? "Your phone", level: level, charging: p.state == "CHARGING" || p.state == "FULL",
+            items.append(.init(key: "phone", name: p.name ?? "Your phone", level: level, charging: p.state == "CHARGING" || p.state == "FULL" || p.state == "NOT_CHARGING",
                                readingAtMs: PhoneMerge.clamp(p.readingAtMs, phoneReceivedAtMs), kind: "PHONE"))
         }
         for d in shown + phoneOnly + otherMacs {
             guard let level = d.device.level else { continue }
             // Mac-read keyboards, mice and trackpads have their own default-on alerts (HIDBatteryHooks.swift): never twice.
             if d.phoneSource == nil, d.fromPhone.isEmpty, LowBatteryAlerts.alertsByDefault(d.device) { continue }
-            let charging = d.state == "CHARGING" || d.state == "FULL" || d.device.charging == true || d.device.leftCharging == true || d.device.rightCharging == true
+            let charging = d.state == "CHARGING" || d.state == "FULL" || d.state == "NOT_CHARGING" || d.device.charging == true || d.device.leftCharging == true || d.device.rightCharging == true
             items.append(.init(key: d.device.addr ?? "\(d.device.name)|\(d.device.kind.rawValue)", name: d.device.name, level: level, charging: charging, readingAtMs: d.readingAtMs,
                                kind: d.device.kind.rawValue, icon: d.icon))
         }

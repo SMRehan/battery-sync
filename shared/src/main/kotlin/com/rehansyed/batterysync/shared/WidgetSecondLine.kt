@@ -35,6 +35,7 @@ object WidgetSecondLine {
             rank == DevicePriority.Rank.DRAINING_FAST ->
                 Line(Reason.FAST_DRAIN, if (rate != null) rate + SEPARATOR + "fast" else "Draining fast", rate)
             rank == DevicePriority.Rank.CHARGING -> Line(Reason.CHARGING, rate ?: "Charging", rate)
+            row.plugged -> Line(Reason.HOLDING, ChargeDisplay.PLUGGED_TEXT, null)
             row.part == WidgetPart.WHOLE && ChargeHold.holding(row.state.chargeState) ->
                 Line(Reason.HOLDING, ChargeHold.statusLine(row.level), null)
             rate != null -> Line(Reason.RATE, rate, rate)

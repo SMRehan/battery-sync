@@ -55,7 +55,7 @@ class BudsRowTest {
         val b = BudsRow.model(buds(l = 10, r = 50), now).boxes
         assertEquals(DisplayRules.Family.LOW, b[0].family)
         assertTrue(b[0].low)
-        assertEquals(DisplayRules.Family.ACCESSORY, b[2].family)
+        assertEquals(DisplayRules.Family.DIRECT, b[2].family)
     }
 
     @Test fun agoText() {

@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- One earbuds part inside the split slot: its own fill (stripes while it charges), label with bolt, percentage. -->
+<!-- One earbuds part inside the split slot: its own fill (stripes while it charges), the bud or case icon with the same corner status badge as the other tiles, percentage. -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/wm_root"
     android:layout_width="0dp"
@@ -7,7 +7,7 @@
     android:layout_marginStart="1dp"
     android:layout_marginEnd="1dp"
     android:layout_weight="1"
-    android:background="@drawable/widget_track_accessory"
+    android:background="@drawable/widget_track_direct"
     android:clipToOutline="true">
 
     <ImageView
@@ -16,7 +16,7 @@
         android:layout_height="match_parent"
         android:importantForAccessibility="no"
         android:scaleType="fitXY"
-        android:src="@drawable/widget_fill_accessory" />
+        android:src="@drawable/widget_fill_direct" />
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -26,38 +26,41 @@
         android:paddingStart="2dp"
         android:paddingEnd="2dp">
 
-        <LinearLayout
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:gravity="center_vertical"
-            android:orientation="horizontal">
-
-            <TextView
-                android:id="@+id/wm_label"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:fontFamily="@font/widget_archivo_semibold"
-                android:includeFontPadding="false"
-                android:maxLines="1"
-                android:textSize="11sp" />
+        <FrameLayout
+            android:id="@+id/wm_icon_frame"
+            android:layout_width="22dp"
+            android:layout_height="22dp">
 
             <ImageView
-                android:id="@+id/wm_label_img"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:adjustViewBounds="true"
+                android:id="@+id/wm_icon"
+                android:layout_width="19dp"
+                android:layout_height="19dp"
+                android:layout_gravity="center"
                 android:importantForAccessibility="no"
-                android:scaleType="fitCenter"
-                android:visibility="gone" />
+                android:scaleType="fitCenter" />
 
-            <ImageView
-                android:id="@+id/wm_bolt"
-                android:layout_width="11dp"
-                android:layout_height="11dp"
-                android:importantForAccessibility="no"
-                android:src="@drawable/ic_bs_bolt"
-                android:visibility="gone" />
-        </LinearLayout>
+            <FrameLayout
+                android:id="@+id/wm_badge"
+                android:layout_width="12dp"
+                android:layout_height="12dp"
+                android:layout_gravity="bottom|end"
+                android:visibility="gone">
+
+                <ImageView
+                    android:id="@+id/wm_badge_bg"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:importantForAccessibility="no"
+                    android:src="@drawable/widget_badge_circle" />
+
+                <ImageView
+                    android:id="@+id/wm_badge_glyph"
+                    android:layout_width="9dp"
+                    android:layout_height="9dp"
+                    android:layout_gravity="center"
+                    android:importantForAccessibility="no" />
+            </FrameLayout>
+        </FrameLayout>
 
         <TextView
             android:id="@+id/wm_pct"

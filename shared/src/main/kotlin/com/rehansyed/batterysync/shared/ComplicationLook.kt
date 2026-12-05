@@ -36,19 +36,22 @@ object ComplicationLook {
         /** Level rising on a charger: bolt, green. */
         CHARGING,
 
-        /** Full on the charger: plug, in the face's colours. */
+        /** On the charger and full, or plugged in and holding at any level: plug, in the face's colours. */
         FULL,
 
         /** At or below the low threshold: "!" badge, in the face's colours. */
         LOW,
 
-        /** At or below [CRITICAL_LEVEL]: "!" badge, the whole icon red. */
+        /** At or below [CRITICAL_LEVEL] and not on power, or plugged in and holding at or below the low threshold: "!" badge, the whole icon red. */
         CRITICAL,
     }
 
     fun state(display: ChargeDisplay.Kind, level: Int, lowLevel: Int = DisplayRules.DEFAULT_LOW_LEVEL): State = when (display) {
         ChargeDisplay.Kind.CHARGING -> State.CHARGING
         ChargeDisplay.Kind.FULL_ON_CHARGER -> State.FULL
+        // Plugged in and holding: the plug in the face's colours, unless the level is critical (at or below the low threshold):
+        // then the critical look (red), as on every other surface. Charging stays green.
+        ChargeDisplay.Kind.PLUGGED -> if (level <= lowLevel) State.CRITICAL else State.FULL
         ChargeDisplay.Kind.NOT_CHARGING -> when {
             level <= CRITICAL_LEVEL -> State.CRITICAL
             level <= lowLevel -> State.LOW
@@ -62,19 +65,19 @@ object ComplicationLook {
     /** True for the two looks that carry a colour of ours (charging green, critical all red); the rest use the face's colours. */
     fun ownsColour(state: State): Boolean = state == State.CHARGING || state == State.CRITICAL
 
-    /** The word for a title slot ("CHG", "LOW", "LOW!", "FULL"), or null when nothing is notable. */
-    fun title(state: State): String? = when (state) {
+    /** The word for a title slot ("CHG", "LOW", "LOW!", "FULL", "PLUG" for plugged in below 100 %), or null when nothing is notable. */
+    fun title(state: State, level: Int = 100): String? = when (state) {
         State.CHARGING -> "CHG"
-        State.FULL -> "FULL"
+        State.FULL -> if (level >= 100) "FULL" else "PLUG"
         State.LOW -> "LOW"
         State.CRITICAL -> "LOW!"
         State.NORMAL -> null
     }
 
-    /** Spoken suffix for a content description: ", charging", ", full, on charger", ", low" or ", critically low". */
-    fun spoken(state: State): String = when (state) {
+    /** Spoken suffix for a content description: ", charging", ", full, on charger", ", plugged in" (below 100 %), ", low" or ", critically low". */
+    fun spoken(state: State, level: Int = 100): String = when (state) {
         State.CHARGING -> ChargeDisplay.spoken(ChargeDisplay.Kind.CHARGING)
-        State.FULL -> ChargeDisplay.spoken(ChargeDisplay.Kind.FULL_ON_CHARGER)
+        State.FULL -> ChargeDisplay.spoken(if (level >= 100) ChargeDisplay.Kind.FULL_ON_CHARGER else ChargeDisplay.Kind.PLUGGED)
         State.LOW -> ", low"
         State.CRITICAL -> ", critically low"
         State.NORMAL -> ""

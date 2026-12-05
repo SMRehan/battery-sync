@@ -5,5 +5,9 @@
         <activity
             android:name=".widget.WidgetPreviewActivity"
             android:exported="true" />
+        <!-- Debug only: the six states at each connection level, as app rows and widgets (see ColourSheetActivity). -->
+        <activity
+            android:name=".widget.ColourSheetActivity"
+            android:exported="true" />
     </application>
 </manifest>

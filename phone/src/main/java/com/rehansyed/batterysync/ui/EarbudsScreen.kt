@@ -29,6 +29,7 @@ import com.rehansyed.batterysync.data.DeviceSettings
 import com.rehansyed.batterysync.shared.AccessoryHealth
 import com.rehansyed.batterysync.shared.BatteryState
 import com.rehansyed.batterysync.shared.BudPart
+import com.rehansyed.batterysync.shared.ConnectionLevel
 import com.rehansyed.batterysync.shared.BudsPartFill
 import com.rehansyed.batterysync.shared.ChargeDisplay
 import com.rehansyed.batterysync.shared.BudsText
@@ -76,7 +77,7 @@ private fun PartPill(p: Part, s: BatteryState, now: Long) {
     val level = p.level
     val family = DisplayRules.family(s.copy(level = level ?: s.level), now.takeIf { level != null } ?: Long.MAX_VALUE)
     // A charging part is never "low", as in the Devices row.
-    val roles = LocalBatteryColors.current.roles(if (p.stripes && family == DisplayRules.Family.LOW) DisplayRules.Family.ACCESSORY else family)
+    val roles = LocalBatteryColors.current.roles(if (p.stripes && family == DisplayRules.Family.LOW) DisplayRules.Family.of(ConnectionLevel.of(s)) else family)
     FillBox(level ?: 0, roles, DeviceRowShape, Modifier.fillMaxWidth().heightIn(min = 56.dp)
         .clearAndSetSemantics { contentDescription = if (level != null) "${p.label} $level%" + ChargeDisplay.spoken(p.charge) else "${p.label}, not seen" + (p.detail?.let { ", $it" } ?: "") },
         stripes = p.stripes) {

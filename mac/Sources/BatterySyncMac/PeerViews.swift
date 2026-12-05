@@ -44,8 +44,9 @@ struct PeerBlock: View {
             if let hint = peer.hint { PeerNotice(hint) }
             if let s = section {
                 if let b = s.battery {
-                    FillRow(level: b.device.level ?? 0, charging: b.state == "CHARGING", family: Brand.family(level: b.device.level ?? 0, base: Brand.own), height: 84, radius: 24) {
-                        PeerMacContent(name: s.name, level: b.device.level ?? 0, line: macLine(b), facts: s.batteryFacts.flatMap(PeerText.facts),
+                    FillRow(level: b.device.level ?? 0, charging: b.state == "CHARGING", family: Brand.family(level: b.device.level ?? 0, base: Brand.direct, charging: b.state == "CHARGING"), height: 84, radius: 24) {
+                        PeerMacContent(name: s.name, level: b.device.level ?? 0, line: macLine(b),
+                                       badge: WidgetBadge.of(charging: b.state == "CHARGING", onPower: b.state == "FULL" || b.state == "NOT_CHARGING", level: b.device.level), facts: s.batteryFacts.flatMap(PeerText.facts),
                                        source: RowSource.of(group: .otherMac(s.name), readerSource: nil, phoneSource: nil, kind: "MAC", isGroupDevice: true))
                     }
                     .accessibilityElement(children: .combine)
@@ -53,11 +54,11 @@ struct PeerBlock: View {
                 ForEach(s.devices.indices, id: \.self) { i in
                     let r = s.devices[i]
                     let level = r.shown.device.level ?? r.shown.device.caseLevel ?? 0
-                    let row = FillRow(level: level, charging: r.shown.device.charging == true, family: Brand.family(level: level, base: Brand.accessory), height: 64, radius: 20) {
-                        DeviceContent(device: r.shown.device, line: PeerText.deviceLine(r, nowMs: now),
-                                      source: RowSource.of(group: .otherMac(s.name), readerSource: r.readerSource, phoneSource: nil, kind: r.shown.device.kind.rawValue, isGroupDevice: false))
+                    let row = FillRow(level: level, charging: r.shown.device.charging == true, family: Brand.family(level: level, base: Brand.relayed, charging: r.shown.device.charging == true), height: partsRowHeight(r.shown.device), radius: 20, stale: r.stale || !r.shown.connected) {
+                        DeviceContent(device: r.shown.device, line: PeerText.deviceLine(r, nowMs: now, partsAsText: false),
+                                      source: RowSource.of(group: .otherMac(s.name), readerSource: r.readerSource, phoneSource: nil, kind: r.shown.device.kind.rawValue, isGroupDevice: false),
+                                      badge: !r.shown.connected ? .offline : WidgetBadge.of(charging: r.shown.device.charging == true || r.shown.device.leftCharging == true || r.shown.device.rightCharging == true, onPower: false, level: level))
                     }
-                    .opacity(r.stale || !r.shown.connected ? 0.55 : 1)
                     .accessibilityElement(children: .combine)
                     // Under the Mac's own row when it has one, as the phone shows devices under a Mac.
                     if s.battery != nil { NestedRow(last: i == s.devices.count - 1) { row } } else { row }
@@ -101,12 +102,13 @@ struct PeerBlock: View {
 
 struct PeerMacContent: View {
     let name: String, level: Int, line: String
+    var badge: WidgetBadge = .none
     let facts: String?
     var source: RowSource? = nil
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                GlyphView(glyph: BSGlyph.device(kind: "MAC", name: name), size: 20).alignmentGuide(.firstTextBaseline) { $0[.bottom] - 4 }
+                BadgedGlyph(glyph: BSGlyph.device(kind: "MAC", name: name), size: 20, badge: badge).alignmentGuide(.firstTextBaseline) { $0[.bottom] - 4 }
                 Text(name).font(Brand.titleMedium).lineLimit(1)
                 Spacer(minLength: 8)
                 Text("\(level)%").font(Brand.titleLarge)

@@ -345,17 +345,42 @@ class WidgetSlotsTest {
 
     // ---- only what is reporting ----------------------------------------------------------------------------------------------
 
-    @Test fun nothingReportingMeansAnEmptyPlanOnEverySizeAndMode() {
+    @Test fun noDevicesMeansAnEmptyPlanButAStaleOneStillShows() {
         val stale = dev("watch", 71, DeviceKind.WATCH).copy(connected = false, timestampMs = now - 120 * min)
         for (size in WidgetSizeClass.entries) for (mode in EarbudsMode.entries) {
-            assertTrue(plan(stale, size = size, settings = WidgetSettings(earbuds = mode)).isEmpty)
+            assertTrue(plan(size = size, settings = WidgetSettings(earbuds = mode)).isEmpty)
+            assertFalse(plan(stale, size = size, settings = WidgetSettings(earbuds = mode)).isEmpty)
         }
     }
 
-    @Test fun staleDevicesFreeTheirSlotsForOthers() {
+    @Test fun staleDevicesComeAfterTheConnectedOnesAndTakeTheLastSlots() {
         val stale = dev("old", 10).copy(timestampMs = now - 90 * min)
-        val p = plan(phone(), stale, *others(5).toTypedArray(), size = WidgetSizeClass.WIDE)
-        assertEquals(listOf("d1", "d2", "d3", "d4", "d5", "phone"), p.shape())
+        val p = plan(phone(), stale, *others(3).toTypedArray(), size = WidgetSizeClass.WIDE)
+        assertEquals(listOf("d1", "d2", "d3", "old", "phone"), p.shape())
+        // When slots are short the phone (lowest priority) is dropped first, then the stale one gives way to connected devices.
+        val full = plan(phone(), stale, *others(5).toTypedArray(), size = WidgetSizeClass.WIDE)
+        assertEquals(listOf("d1", "d2", "d3", "d4", "d5", "old"), full.shape())
+        val over = plan(phone(), stale, *others(6).toTypedArray(), size = WidgetSizeClass.WIDE)
+        assertEquals(listOf("d1", "d2", "d3", "d4", "d5", "+2"), over.shape())
+        // Small widgets: a connected device first; only stale ones left, the phone leads and the stale follows.
+        assertEquals(listOf("phone", "old"), plan(phone(), stale, size = WidgetSizeClass.SMALL).shape())
+        assertEquals(listOf("phone"), plan(phone(), stale, size = WidgetSizeClass.ONE).shape())
+        assertEquals(listOf("d1", "old"), plan(phone(), stale, *others(1).toTypedArray(), size = WidgetSizeClass.SMALL).shape())
+    }
+
+    @Test fun heroTilesUseEachPartsOwnState() {
+        // L charging 60, R full 100, case critical 8: the hero's tile is the case, red and LOW, not charging.
+        val b = buds(l = 60, r = 100, c = 8).copy(leftCharging = true, rightCharging = true, caseCharging = false)
+        val p = plan(b, size = WidgetSizeClass.HERO)
+        val rows = p.cells.map { (it as WidgetCell.Single).row }
+        val case = rows.first()
+        assertEquals(WidgetPart.CASE, case.part)
+        assertEquals(WidgetStatus.LOW, case.status)
+        assertEquals(DisplayRules.Family.LOW, case.family)
+        assertEquals(StateBadge.LOW, StateBadges.of(case))
+        assertEquals(StateBadge.BOLT, StateBadges.of(rows.single { it.part == WidgetPart.LEFT }))
+        assertEquals(StateBadge.FULL, StateBadges.of(rows.single { it.part == WidgetPart.RIGHT }))
+        assertEquals(DevicePriority.Rank.LOW, (p.cells.first() as WidgetCell.Single).rank)
     }
 
     @Test fun nonReportingBudsPartsAreLeftOutAndTheRestShareTheSlot() {

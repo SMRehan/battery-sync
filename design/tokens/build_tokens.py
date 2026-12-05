@@ -10,8 +10,10 @@ Writes, next to this file:
 Colour model (DESIGN.md "Colour"):
   - On Android 12+ the app uses the wallpaper's dynamic scheme. "brand" is the static fallback (Android 8-11, Play
     screenshots, app icon). "wallBlue" and "wallWarm" are two sample wallpaper schemes so boards can show Material You.
-  - Battery roles are tones of a family: primary = the phone, tertiary = accessories (Pixel "Batteries" widget rule),
-    error = low, neutral-variant = not connected. On API 31+ each tone maps to an android.R.color.system_* resource.
+  - Battery roles are tones of a family, by connection level relative to the screen (DESIGN.md "Battery families"):
+    self (blue) = primary, direct (purple) = tertiary, relayed (teal) = secondary, error = critical,
+    neutral-variant = not connected. On API 31+ each tone maps to an android.R.color.system_* resource.
+    Android 8-11, the watch and the Mac use FIXED blue/purple/teal palettes (LEVEL_HUES) instead of the wallpaper's.
 """
 from __future__ import annotations
 
@@ -84,10 +86,26 @@ def role(s: DynamicScheme, r: str) -> str:
 # Light follows Pixel's A16 widget tones exactly. Dark lifts the fill to 40 and the track to 20 so the bar reads on
 # the dark surface (Pixel's 30/10 is near invisible on surface tone 6); content stays >= 4.5:1 on both.
 BATTERY = {
-    "light": {"fill": 70, "track": 90, "content": 10, "statusBg": 10, "statusGlyph": 90, "trackOnWidget": 90},
-    "dark": {"fill": 40, "track": 20, "content": 90, "statusBg": 90, "statusGlyph": 20, "trackOnWidget": 20},
+    "light": {"fill": 70, "track": 90, "content": 10, "statusBg": 10, "statusGlyph": 90, "trackOnWidget": 90,
+              "chargeFill": 60, "chargeStripe": 70, "line": 40},
+    "dark": {"fill": 40, "track": 20, "content": 90, "statusBg": 90, "statusGlyph": 20, "trackOnWidget": 20,
+             "chargeFill": 30, "chargeStripe": 40, "line": 80},
 }
-FAMILIES = {"phone": "primary", "accessory": "tertiary", "low": "error", "stale": "neutral_variant"}
+# Connection levels (viewer-relative). Rehan, 5 Dec 2026: the fills are FIXED blue / purple / teal tonal palettes at
+# chroma 36 on every Android version, the watch and the Mac (blue from the default seed). No Material You for the fills:
+# dynamic palettes made teal grey-ish on blue wallpapers and blue orange on warm ones. FAMILIES is only the fallback
+# mapping for the dynamic schemes' own palettes (low = error, stale = neutral-variant are fixed too).
+FAMILIES = {"self": "primary", "direct": "tertiary", "relayed": "secondary", "low": "error", "stale": "neutral_variant"}
+LEVEL_FIXED = {"self": ("seed", "#3E6DB5"), "direct": ("hue", 314.0), "relayed": ("hue", 190.0)}
+# Not connected is washed out (lighter fill in light, darker in dark) so it stays apart from the low-chroma relayed
+# family (system_accent2) on any wallpaper: deltaE76 >= 12 between them (contrast.json).
+STALE_TONES = {"light": {"fill": 80, "track": 95, "chargeFill": 70, "chargeStripe": 80},
+               "dark": {"fill": 30, "track": 10, "chargeFill": 20, "chargeStripe": 30}}
+LEVEL_CHROMA = 36.0
+# Watch tiles and rings sit on black: bright tone. Watch rows and the Mac use the dark and light battery roles above.
+WEAR_RING_TONE = 80
+CHARGING_GREEN = "#6FDD8B"  # watch complication only (existing WearColors.charging)
+CRITICAL_RED = "#FF5449"    # watch complication (existing WearColors.critical)
 # android.R.color.system_<accent>_<shade>: shade = 1000 - 10*tone (tone 0 -> 1000 ... tone 100 -> 0; tone 99 -> 10, 95 -> 50)
 SYSTEM_RES = {"primary": "system_accent1", "tertiary": "system_accent3", "neutral_variant": "system_neutral2",
               "secondary": "system_accent2", "neutral": "system_neutral1", "error": None}
@@ -97,12 +115,55 @@ def palette(s: DynamicScheme, fam: str) -> TonalPalette:
     return getattr(s, f"{fam}_palette")
 
 
-def battery_roles(s: DynamicScheme, theme: str) -> dict:
+def level_palette(key: str) -> TonalPalette:
+    """Fixed palette of a connection level: blue from the default seed's hue, purple and teal at fixed hues."""
+    kind, v = LEVEL_FIXED[key]
+    if kind == "seed":
+        h = Hct.from_int(argb(v)).hue
+        return TonalPalette.from_hue_and_chroma(h, LEVEL_CHROMA)
+    return TonalPalette.from_hue_and_chroma(v, LEVEL_CHROMA)
+
+
+def battery_roles(s: DynamicScheme, theme: str, fixed: bool = False) -> dict:
     out = {}
     for key, fam in FAMILIES.items():
-        pal = palette(s, fam)
-        out[key] = {k: hx(pal.tone(t)) for k, t in BATTERY[theme].items()}
+        pal = level_palette(key) if fixed and key in LEVEL_FIXED else palette(s, fam)
+        if fixed and key == "stale":  # the same blue-grey on every fixed surface, whatever the scheme's own hue
+            pal = palette(scheme_for("wallBlue", theme == "dark"), "neutral_variant")
+        tones = {**BATTERY[theme], **(STALE_TONES[theme] if key == "stale" else {})}
+        out[key] = {k: hx(pal.tone(t)) for k, t in tones.items()}
     return out
+
+
+def fixed_levels() -> dict:
+    """Blue / purple / teal for the watch and the Mac (and Android 8-11): light, dark, and the watch's ring tone."""
+    s = scheme_for("wallBlue", False)
+    out = {"light": battery_roles(s, "light", True), "dark": battery_roles(scheme_for("wallBlue", True), "dark", True)}
+    out["wearRing"] = {k: hx(level_palette(k).tone(WEAR_RING_TONE)) for k in LEVEL_FIXED}
+    out["wearRing"]["low"] = hx(palette(s, "error").tone(WEAR_RING_TONE))
+    out["wearRing"]["stale"] = hx(palette(s, "neutral_variant").tone(60))
+    out["wearTones"] = {k: {str(t): hx(level_palette(k).tone(t)) for t in (10, 20, 30, 40, 60, 70, 80, 90)} for k in LEVEL_FIXED}
+    out["charging"] = CHARGING_GREEN
+    out["critical"] = CRITICAL_RED
+    out["seeds"] = {"self": LEVEL_FIXED["self"][1], "direct": "hue 314, chroma 36", "relayed": "hue 190, chroma 36"}
+    return out
+
+
+def lab(h: str) -> tuple[float, float, float]:
+    r, g, b = (int(h[i:i + 2], 16) / 255 for i in (1, 3, 5))
+    f = lambda c: c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
+    r, g, b = f(r), f(g), f(b)
+    x = (0.4124 * r + 0.3576 * g + 0.1805 * b) / 0.95047
+    y = 0.2126 * r + 0.7152 * g + 0.0722 * b
+    z = (0.0193 * r + 0.1192 * g + 0.9505 * b) / 1.08883
+    g2 = lambda t: t ** (1 / 3) if t > 0.008856 else 7.787 * t + 16 / 116
+    fx, fy, fz = g2(x), g2(y), g2(z)
+    return 116 * fy - 16, 500 * (fx - fy), 200 * (fy - fz)
+
+
+def delta_e(a: str, b: str) -> float:
+    la, lb = lab(a), lab(b)
+    return round(sum((x - y) ** 2 for x, y in zip(la, lb)) ** 0.5, 1)
 
 
 def heat_roles(s: DynamicScheme, theme: str) -> dict:
@@ -189,6 +250,22 @@ def pairs(c: dict) -> list[tuple[str, str, str, float]]:
     return out
 
 
+LEVEL_KEYS = ("self", "direct", "relayed")
+MIN_DELTA_E = 12.0  # CIE76 between any two level fills (and between level fills and the critical / not-connected fills)
+
+
+def distinct_rows(b: dict) -> list[dict]:
+    """Pairwise distance between the level families' fills: they must read as different colours, not shades."""
+    keys = list(LEVEL_KEYS) + ["low", "stale"]
+    rows = []
+    for i, a in enumerate(keys):
+        for c in keys[i + 1:]:
+            v = delta_e(b[a]["fill"], b[c]["fill"])
+            rows.append({"pair": f"{a} vs {c} (fill, deltaE76)", "a": b[a]["fill"], "b": b[c]["fill"], "deltaE": v,
+                         "need": MIN_DELTA_E, "pass": v >= MIN_DELTA_E})
+    return rows
+
+
 def wear_pairs(w: dict) -> list:
     return [("onSurface/background", w["onSurface"], w["background"], 4.5),
             ("onSurfaceVariant/surfaceContainer", w["onSurfaceVariant"], w["surfaceContainer"], 4.5),
@@ -261,8 +338,10 @@ def build() -> dict:
         schemes[name] = {"label": SEEDS[name]["label"], "seeds": {k: v for k, v in SEEDS[name].items() if k != "label"}}
         for theme in ("light", "dark"):
             s = scheme_for(name, theme == "dark")
-            c = {"m3": {r: role(s, r) for r in ROLES}, "battery": battery_roles(s, theme), "heat": heat_roles(s, theme),
-                 "widget": widget_roles(s, theme)}
+            # brand = the static fallback (Android 8-11, Play screenshots): fixed blue/purple/teal levels.
+            # Battery levels are the same fixed blue/purple/teal/red/grey in every scheme (no Material You for the fills).
+            c = {"m3": {r: role(s, r) for r in ROLES}, "battery": battery_roles(s, theme, fixed=True),
+                 "heat": heat_roles(s, theme), "widget": widget_roles(s, theme)}
             schemes[name][theme] = c
             rows = []
             for label, fg, bg, need in pairs(c):
@@ -270,6 +349,10 @@ def build() -> dict:
                 rows.append({"pair": label, "fg": fg, "bg": bg, "ratio": v, "need": need, "pass": v >= need})
                 if v < need:
                     contrast["fails"].append(f"{name}/{theme}: {label} {v} < {need}")
+            for d in distinct_rows(c["battery"]):
+                rows.append(d)
+                if not d["pass"]:
+                    contrast["fails"].append(f"{name}/{theme}: {d['pair']} {d['deltaE']} < {d['need']}")
             contrast["schemes"][f"{name}/{theme}"] = rows
         sd = scheme_for(name, True)
         schemes[name]["wear"] = wear_roles(sd)
@@ -287,7 +370,8 @@ def build() -> dict:
         "package": "com.rehansyed.batterysync",
         "color": {
             "schemes": schemes,
-            "batteryToneMap": {"families": FAMILIES, "tones": BATTERY, "androidSystemRes": SYSTEM_RES,
+            "levels": fixed_levels(),
+            "batteryToneMap": {"families": FAMILIES, "fixedLevels": {k: LEVEL_FIXED[k] for k in LEVEL_FIXED}, "tones": BATTERY, "androidSystemRes": SYSTEM_RES,
                                "note": "API 31+: tone t of a family = @android:color/<res>_<1000-10t> (t=70 -> _300). "
                                        "Error has no system palette: use the static error tones."},
             "heatSeed": HEAT_SEED,
@@ -319,29 +403,28 @@ def compose_files(tokens: dict) -> dict[str, str]:
         lines.append("")
     lines += ["/** One battery colour family: the pill's fill, its track and the text/icon drawn over both. */",
               "@Immutable", "data class BatteryRoles(val fill: Color, val track: Color, val content: Color,",
-              "    val statusBg: Color, val statusGlyph: Color)", "",
-              "@Immutable", "data class BatteryColors(val phone: BatteryRoles, val accessory: BatteryRoles,",
+              "    val statusBg: Color, val statusGlyph: Color, val chargeFill: Color, val chargeStripe: Color, val line: Color)", "",
+              "/** Colour = connection level relative to the screen: self (blue), direct (purple), relayed (teal); low and stale override. */",
+              "@Immutable", "data class BatteryColors(val self: BatteryRoles, val direct: BatteryRoles, val relayed: BatteryRoles,",
               "    val low: BatteryRoles, val stale: BatteryRoles, val heat: Color, val onHeat: Color,",
               "    val heatContainer: Color, val onHeatContainer: Color)", ""]
     for theme in ("light", "dark"):
         bt, h = b[theme]["battery"], b[theme]["heat"]
         lines.append(f"val Brand{theme.title()}Battery = BatteryColors(")
-        for k in ("phone", "accessory", "low", "stale"):
+        for k in ("self", "direct", "relayed", "low", "stale"):
             r = bt[k]
             lines.append(f"    {k} = BatteryRoles({kt_color(r['fill'])}, {kt_color(r['track'])}, {kt_color(r['content'])}, "
-                         f"{kt_color(r['statusBg'])}, {kt_color(r['statusGlyph'])}),")
+                         f"{kt_color(r['statusBg'])}, {kt_color(r['statusGlyph'])}, {kt_color(r['chargeFill'])}, "
+                         f"{kt_color(r['chargeStripe'])}, {kt_color(r['line'])}),")
         lines.append(f"    heat = {kt_color(h['heat'])}, onHeat = {kt_color(h['onHeat'])}, "
                      f"heatContainer = {kt_color(h['heatContainer'])}, onHeatContainer = {kt_color(h['onHeatContainer'])},")
         lines.append(")")
         lines.append("")
     lines += [
         "/*",
-        " * Dynamic colour (API 31+): build BatteryColors from system tonal resources so pills follow the wallpaper:",
-        " *   phone     = system_accent1_<shade>, accessory = system_accent3_<shade>, stale = system_neutral2_<shade>",
-        " *   light: fill tone 70 (_300), track 90 (_100), content 10 (_900), statusBg 10 (_900), statusGlyph 90 (_100)",
-        " *   dark:  fill tone 40 (_600), track 20 (_800), content 90 (_100), statusBg 90 (_100), statusGlyph 20 (_800)",
-        " *   low uses the static error tones above (there is no system error palette).",
-        " *   heat = harmonize(heatSeed, colorScheme.primary) then tones 40/100/90/10 (light), 80/20/30/90 (dark).",
+        " * Battery fills are these fixed tones on every Android version (no Material You for the fills); only heat is harmonised",
+        " * toward colorScheme.primary (tones 40/100/90/10 light, 80/20/30/90 dark). Roles: fill, track, content, statusBg,",
+        " * statusGlyph, chargeFill/chargeStripe (rising level), line (history chart).",
         " */",
     ]
     color_kt = "\n".join(lines) + "\n"
@@ -392,7 +475,23 @@ def compose_files(tokens: dict) -> dict[str, str]:
         f"    fun <T> stateChange() = tween<T>(durationMillis = {mo['durations']['stateChange']}, easing = Standard)",
         f"    fun <T> spatial() = spring<T>(dampingRatio = {mo['springs']['spatialDefault']['dampingRatio']}f, stiffness = {mo['springs']['spatialDefault']['stiffness']}f)",
         "}", ""])
-    return {"Color.kt": color_kt, "Type.kt": type_kt, "Shape.kt": shape_kt, "Motion.kt": motion_kt}
+    lv = tokens["color"]["levels"]
+    w = ["// GENERATED by design/tokens/build_tokens.py (tokens.json color.levels). Watch colours: blue = the watch, purple = its own",
+         "// Bluetooth devices, teal = through the phone. Green is only the charging complication (WearColors.charging).",
+         "package com.rehansyed.batterysync.wear", "",
+         "/** One connection level on the watch: [ring] on black (tiles), [fill]/[chargeFill]/[chargeStripe] in the app rows. */",
+         "internal class WearLevel(val ring: Long, val fill: Long, val chargeFill: Long, val chargeStripe: Long,",
+         "    val primary: Long, val primaryDim: Long, val container: Long, val onPrimary: Long, val onContainer: Long)", "",
+         "internal object WearLevels {"]
+    for k in ("self", "direct", "relayed"):
+        t = lv["wearTones"][k]
+        d = lv["dark"][k]
+        c = lambda h: "0xFF" + h[1:]
+        w.append(f"    val {k} = WearLevel(ring = {c(lv['wearRing'][k])}, fill = {c(d['fill'])}, chargeFill = {c(d['chargeFill'])}, "
+                 f"chargeStripe = {c(d['chargeStripe'])}, primary = {c(t['80'])}, primaryDim = {c(t['70'])}, container = {c(t['30'])}, "
+                 f"onPrimary = {c(t['20'])}, onContainer = {c(t['90'])})")
+    w += ["}", ""]
+    return {"WearLevels.kt": "\n".join(w), "Color.kt": color_kt, "Type.kt": type_kt, "Shape.kt": shape_kt, "Motion.kt": motion_kt}
 
 
 if __name__ == "__main__":

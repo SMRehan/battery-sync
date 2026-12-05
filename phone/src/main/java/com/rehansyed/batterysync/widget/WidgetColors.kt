@@ -29,8 +29,9 @@ internal class WidgetPalette(private val ctx: Context) {
     private fun role(@ColorRes id: Int) = Role(light.getColor(id), dark.getColor(id))
 
     fun roles(family: Family): Roles = when (family) {
-        Family.PHONE -> Roles(role(R.color.widget_phone_on), role(R.color.widget_phone_sbg), role(R.color.widget_phone_sglyph))
-        Family.ACCESSORY -> Roles(role(R.color.widget_accessory_on), role(R.color.widget_accessory_sbg), role(R.color.widget_accessory_sglyph))
+        Family.SELF -> Roles(role(R.color.widget_self_on), role(R.color.widget_self_sbg), role(R.color.widget_self_sglyph))
+        Family.DIRECT -> Roles(role(R.color.widget_direct_on), role(R.color.widget_direct_sbg), role(R.color.widget_direct_sglyph))
+        Family.RELAYED -> Roles(role(R.color.widget_relayed_on), role(R.color.widget_relayed_sbg), role(R.color.widget_relayed_sglyph))
         Family.LOW -> Roles(role(R.color.widget_low_on), role(R.color.widget_low_sbg), role(R.color.widget_low_sglyph))
         Family.STALE -> Roles(role(R.color.widget_stale_on), role(R.color.widget_stale_sbg), role(R.color.widget_stale_sglyph))
     }

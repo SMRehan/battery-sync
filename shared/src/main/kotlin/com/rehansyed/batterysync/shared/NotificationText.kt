@@ -191,24 +191,24 @@ object NotificationText {
         }
     }
 
-    /** State words after the level, only when the state is not ordinary discharging: "charging", "low", "hot". */
-    private fun stateWords(level: Int, charging: Boolean, low: Boolean, tempC: Float?): String =
+    /** State words after the level, only when the state is not ordinary discharging: "charging", "plugged in", "low", "hot". */
+    private fun stateWords(level: Int, charging: Boolean, low: Boolean, tempC: Float?, plugged: Boolean = false): String =
         listOfNotNull(
-            ChargeDisplay.lowerText(ChargeDisplay.of(level, charging)),
-            "low".takeIf { low && !charging },
+            ChargeDisplay.lowerText(ChargeDisplay.of(level, charging, plugged = plugged)),
+            "low".takeIf { low && !charging && !plugged },
             "hot".takeIf { tempC != null && tempC >= HOT_C },
         ).joinToString("") { " · $it" }
 
     /** Title without the phone name for very large text: "82%", "64% · charging", "100% · full · on charger", "3% · hot". */
-    fun shortTitle(name: String, level: Int?, charging: Boolean, tempC: Float?, low: Boolean = false): String {
+    fun shortTitle(name: String, level: Int?, charging: Boolean, tempC: Float?, low: Boolean = false, plugged: Boolean = false): String {
         if (level == null) return name
-        return "$level%" + stateWords(level, charging, low, tempC)
+        return "$level%" + stateWords(level, charging, low, tempC, plugged)
     }
 
     /** "Pixel 8 · 82%"; a state word only when not ordinary discharging: "· charging", "· low", "· hot". Just the name before the first reading. */
-    fun title(name: String, level: Int?, charging: Boolean, tempC: Float?, low: Boolean = false): String {
+    fun title(name: String, level: Int?, charging: Boolean, tempC: Float?, low: Boolean = false, plugged: Boolean = false): String {
         if (level == null) return name
-        return "$name · $level%" + stateWords(level, charging, low, tempC)
+        return "$name · $level%" + stateWords(level, charging, low, tempC, plugged)
     }
 
     /**
@@ -320,6 +320,7 @@ object NotificationText {
         clock: (Long) -> String,
         certainty: Certainty = Certainty.NONE,
         fullApprox: Boolean = certainty.tilde,
+        plugged: Boolean = false,
     ): HeadBlock {
         val t = certainty.prefix
         val about = if (certainty.tilde) "About " else ""
@@ -338,6 +339,11 @@ object NotificationText {
             }
             // At 100 % on the charger the word is "full · on charger", as in the title and the cells.
             val word = ChargeDisplay.lowerText(ChargeDisplay.of(level, true))
+            return HeadBlock("$level%", word.orEmpty(), false, "$level%, $word")
+        }
+        // On power and holding below 100 %: no countdown to a target, the word is "plugged in".
+        if (plugged && !charging) {
+            val word = ChargeDisplay.lowerText(ChargeDisplay.of(level, false, plugged = true))
             return HeadBlock("$level%", word.orEmpty(), false, "$level%, $word")
         }
         if (minutesToTarget != null && targetLevel != null) {
@@ -467,12 +473,13 @@ object NotificationText {
         clock: (Long) -> String,
         certainty: Certainty = Certainty.NONE,
         fullApprox: Boolean = certainty.tilde,
+        plugged: Boolean = false,
     ): String {
         if (level == null) return "battery-sync"
         val t = certainty.prefix
-        val head = ChargeDisplay.lowerText(ChargeDisplay.of(level, charging))?.let { "$level% $it" } ?: "$level%"
+        val head = ChargeDisplay.lowerText(ChargeDisplay.of(level, charging, plugged = plugged))?.let { "$level% $it" } ?: "$level%"
         val tail = when {
-            ChargeDisplay.of(level, charging) == ChargeDisplay.Kind.FULL_ON_CHARGER -> null
+            ChargeDisplay.plug(ChargeDisplay.of(level, charging, plugged = plugged)) -> null
             charging && alarmLevel != null && minutesToTarget != null -> "$alarmLevel% at $t${clock(nowMs + minutesToTarget * 60_000L)}"
             charging && fullEtaMs != null -> ChargeEta.fullText(fullEtaMs, nowMs, fullApprox, clock, capital = false)
             charging -> null

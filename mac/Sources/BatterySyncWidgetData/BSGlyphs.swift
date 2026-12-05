@@ -64,7 +64,7 @@ public extension BSGlyph {
     }
 
     /// The glyphs that are not device icons (parts of earbuds, the key, status and data-path glyphs): never drawn for a picked icon.
-    private static let notPickable: Set<BSGlyph> = [.budLeft, .budRight, .budCase, .key, .apps, .bolt,
+    private static let notPickable: Set<BSGlyph> = [.budLeft, .budRight, .budCase, .key, .apps, .bolt, .plug, .offline, .low,
                                                     .srcBluetooth, .srcDesktop, .srcHome, .srcLaptop, .srcPhone, .srcSync, .srcWatch]
 
     /// The glyph of an icon the user picked on the phone (the wire key of docs/mac-companion.md, "Picked icon"): the key names the

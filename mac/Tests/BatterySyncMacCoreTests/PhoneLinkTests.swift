@@ -129,7 +129,7 @@ import Testing
     @Test func words() {
         let p = PhoneInfo(name: "Pixel 8", level: 64, state: "CHARGING", tempC: 31.5, healthPct: 96.5, minutesToFull: 42, readingAtMs: now)
         #expect(StatusText.phoneLine(p, readingAtMs: now - 60_000, nowMs: now) == "Charging · full in 42 min · now")
-        #expect(StatusText.phoneLine(PhoneInfo(level: 80, state: "NOT_CHARGING"), readingAtMs: now - 600_000, nowMs: now) == "Plugged in · holding at 80% · 10 min ago")
+        #expect(StatusText.phoneLine(PhoneInfo(level: 80, state: "NOT_CHARGING"), readingAtMs: now - 600_000, nowMs: now) == "Plugged in · 10 min ago")
         #expect(StatusText.phoneLine(PhoneInfo(level: 100, state: "FULL"), readingAtMs: now, nowMs: now) == "Full · on charger · now")
         #expect(StatusText.phoneFacts(p) == "Health 96% · 31.5 °C" || StatusText.phoneFacts(p) == "Health 97% · 31.5 °C")
         let watch = ShownDevice(device: BtDevice(name: "Pixel Watch 3", kind: .watch, level: 45, readingAtMs: now - 3 * 3_600_000, src: "phone"),

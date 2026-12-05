@@ -1,30 +1,35 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Notification pill colours: same families and tones as the widgets (DESIGN.md "Battery colours"). -->
 <resources>
-    <color name="notif_phone_fill">#9AB55B</color>
-    <color name="notif_phone_track">#D0EE8C</color>
-    <color name="notif_phone_content">#151F00</color>
-    <color name="notif_acc_fill">#68B6CA</color>
-    <color name="notif_acc_track">#ACEDFF</color>
-    <color name="notif_acc_content">#001F26</color>
+    <color name="notif_self_fill">#8EACE3</color>
+    <color name="notif_self_track">#D6E3FF</color>
+    <color name="notif_self_content">#001B3E</color>
+    <color name="notif_direct_fill">#C29DDA</color>
+    <color name="notif_direct_track">#F3DAFF</color>
+    <color name="notif_direct_content">#2A0C40</color>
     <color name="notif_low_fill">#FF897D</color>
     <color name="notif_low_track">#FFDAD6</color>
     <color name="notif_low_content">#410002</color>
-    <color name="notif_stale_fill">#ABAC9F</color>
-    <color name="notif_stale_track">#E3E3D6</color>
-    <color name="notif_stale_content">#1A1C14</color>
+    <color name="notif_stale_fill">#C4C6D0</color>
+    <color name="notif_stale_track">#EFF0FA</color>
+    <color name="notif_stale_content">#181C22</color>
     <!-- Strip bitmap and low-row icon: line accent, track, now tick and error tone, light. -->
-    <color name="notif_strip_line">#5B7A20</color>
+    <color name="notif_strip_line">#415F91</color>
     <color name="notif_strip_track">#DCDCCF</color>
     <color name="notif_strip_now">#1A1C14</color>
     <color name="notif_error">#BA1A1A</color>
     <!-- Charging fill (is-chg): deeper fill tone plus the stripe tone; tones 60/70 light, 30/40 dark. -->
-    <color name="notif_phone_chgfill">#809A43</color>
-    <color name="notif_phone_chgstripe">#9AB55B</color>
-    <color name="notif_acc_chgfill">#4C9BAF</color>
-    <color name="notif_acc_chgstripe">#68B6CA</color>
+    <color name="notif_self_chgfill">#7491C6</color>
+    <color name="notif_self_chgstripe">#8EACE3</color>
+    <color name="notif_direct_chgfill">#A683BE</color>
+    <color name="notif_direct_chgstripe">#C29DDA</color>
     <color name="notif_low_chgfill">#FF5449</color>
     <color name="notif_low_chgstripe">#FF897D</color>
-    <color name="notif_stale_chgfill">#909286</color>
-    <color name="notif_stale_chgstripe">#ABAC9F</color>
+    <color name="notif_stale_chgfill">#A9ABB4</color>
+    <color name="notif_stale_chgstripe">#C4C6D0</color>
+    <color name="notif_relayed_fill">#65B9B2</color>
+    <color name="notif_relayed_track">#9DF2E9</color>
+    <color name="notif_relayed_content">#00201E</color>
+    <color name="notif_relayed_chgfill">#489E97</color>
+    <color name="notif_relayed_chgstripe">#65B9B2</color>
 </resources>

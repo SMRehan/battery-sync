@@ -404,7 +404,7 @@ internal object WidgetRenderer {
             return rv
         }
 
-        /** One part of the split slot: its own fill and charging stripes, label and bolt on top, percentage under. */
+        /** One part of the split slot: its own fill and charging stripes, the bud or case icon with its corner badge on top, percentage under. */
         private fun mini(row: WidgetRow, roomDp: Float?): RemoteViews {
             val rv = RemoteViews(ctx.packageName, R.layout.widget_mini)
             val roles = palette.roles(row.family)
@@ -412,23 +412,19 @@ internal object WidgetRenderer {
             rv.setImageViewResource(R.id.wm_fill, fillRes(row.family, row.stripes))
             rv.setInt(R.id.wm_fill, "setImageLevel", row.level.coerceIn(0, 100) * 100)
             val scale = fontScale.coerceAtMost(1.3f)
-            val label = ctx.getString(when (row.part) {
-                WidgetPart.LEFT -> R.string.widget_mini_left
-                WidgetPart.RIGHT -> R.string.widget_mini_right
-                else -> R.string.widget_mini_case
-            })
-            rv.setTextViewTextSize(R.id.wm_label, TypedValue.COMPLEX_UNIT_DIP, 11f * scale)
-            drawText(rv, R.id.wm_label, label, WidgetTextStyle.NAME, WidgetTextImages.dpToPx(ctx, 11f * scale), roles.content)
+            // The bud or case icon where the other tiles carry their device icon, with the same corner badge (bolt, plug, "!", not connected).
+            rv.setImageViewResource(R.id.wm_icon, iconRes(row))
+            palette.set(rv, R.id.wm_icon, "setColorFilter", roles.content)
+            com.rehansyed.batterysync.shared.StateBadges.of(row)?.let { badge ->
+                rv.setViewVisibility(R.id.wm_badge, View.VISIBLE)
+                rv.setImageViewResource(R.id.wm_badge_glyph, com.rehansyed.batterysync.ui.badgeRes(badge))
+                palette.set(rv, R.id.wm_badge_bg, "setColorFilter", roles.statusBg)
+                palette.set(rv, R.id.wm_badge_glyph, "setColorFilter", roles.statusGlyph)
+            }
             // A narrow part (three parts on a 2x2 or a tall widget) shrinks the text so "100%" keeps its sign.
             val pctSp = if (roomDp == null) 13f else WidgetPercentFit.fit(row.level, roomDp, 0f, scale, normalSp = 13f).sizeSp
             rv.setTextViewTextSize(R.id.wm_pct, TypedValue.COMPLEX_UNIT_DIP, pctSp * scale)
             drawText(rv, R.id.wm_pct, "${row.level}%", WidgetTextStyle.PERCENT, WidgetTextImages.dpToPx(ctx, pctSp * scale), roles.content)
-            if (row.status == WidgetStatus.CHARGING) {
-                rv.setViewVisibility(R.id.wm_bolt, View.VISIBLE)
-                // The bolt while charging, the plug mark when this part is full on the charger.
-                com.rehansyed.batterysync.shared.StateBadges.of(row)?.let { rv.setImageViewResource(R.id.wm_bolt, com.rehansyed.batterysync.ui.badgeRes(it)) }
-                palette.set(rv, R.id.wm_bolt, "setColorFilter", roles.content)
-            }
             return rv
         }
 
@@ -516,23 +512,24 @@ internal object WidgetRenderer {
         R.id.wp_line -> R.id.wp_line_img
         R.id.wp_cur_text -> R.id.wp_cur_text_img
         R.id.wp_chg -> R.id.wp_chg_img
-        R.id.wm_label -> R.id.wm_label_img
         R.id.wm_pct -> R.id.wm_pct_img
         R.id.wp_more -> R.id.wp_more_img
         else -> error("no image twin for view $textId")
     }
 
     private fun trackRes(f: Family) = when (f) {
-        Family.PHONE -> R.drawable.widget_track_phone
-        Family.ACCESSORY -> R.drawable.widget_track_accessory
+        Family.SELF -> R.drawable.widget_track_self
+        Family.DIRECT -> R.drawable.widget_track_direct
+        Family.RELAYED -> R.drawable.widget_track_relayed
         Family.LOW -> R.drawable.widget_track_low
         Family.STALE -> R.drawable.widget_track_stale
     }
 
     /** Flat fill, or the charging stripes while the level is rising on a live reading. */
     private fun fillRes(f: Family, charging: Boolean) = when (f) {
-        Family.PHONE -> if (charging) R.drawable.widget_fill_phone_chg else R.drawable.widget_fill_phone
-        Family.ACCESSORY -> if (charging) R.drawable.widget_fill_accessory_chg else R.drawable.widget_fill_accessory
+        Family.SELF -> if (charging) R.drawable.widget_fill_self_chg else R.drawable.widget_fill_self
+        Family.DIRECT -> if (charging) R.drawable.widget_fill_direct_chg else R.drawable.widget_fill_direct
+        Family.RELAYED -> if (charging) R.drawable.widget_fill_relayed_chg else R.drawable.widget_fill_relayed
         Family.LOW -> if (charging) R.drawable.widget_fill_low_chg else R.drawable.widget_fill_low
         Family.STALE -> if (charging) R.drawable.widget_fill_stale_chg else R.drawable.widget_fill_stale
     }
@@ -602,7 +599,8 @@ internal object WidgetText {
             row.status == WidgetStatus.CHARGING -> chargingStatus(ctx, row, s, now)
             row.showsAge -> ctx.getString(R.string.widget_line_updated, DisplayRules.shortAge(row.ageMs))
             com.rehansyed.batterysync.shared.ChargeHold.holding(s.chargeState) -> com.rehansyed.batterysync.shared.ChargeHold.statusLine(s.level)
-            else -> predictionTime(s)?.let { ctx.getString(R.string.widget_status_until, it) }
+            // A bud's or the case's own tile never borrows the device's prediction.
+            else -> predictionTime(s)?.takeIf { row.part == WidgetPart.WHOLE }?.let { ctx.getString(R.string.widget_status_until, it) }
                 ?: ctx.getString(if (row.status == WidgetStatus.LOW) R.string.widget_status_low else R.string.widget_status_on_battery)
         }
     }
@@ -612,6 +610,7 @@ internal object WidgetText {
         val time = predictionTime(s)
         val full = s.fullAtMs?.takeIf { s.chargeState == com.rehansyed.batterysync.shared.ChargeState.CHARGING && s.level < 100 }
         return when {
+            row.plugged -> ctx.getString(R.string.widget_status_plugged)
             row.full -> ctx.getString(R.string.widget_status_charged)
             // The same full time as the notification and the card: "Full ~17:35" / "Full in ~40 min".
             full != null -> com.rehansyed.batterysync.shared.ChargeEta.fullText(full, now, s.fullApprox, com.rehansyed.batterysync.shared.UsualTimes::clock)
@@ -647,7 +646,11 @@ internal object WidgetText {
     }
 
     private fun state(ctx: Context, row: WidgetRow, age: String): String = when {
-        row.status == WidgetStatus.CHARGING -> ctx.getString(if (row.full) R.string.widget_line_charged else R.string.widget_line_charging)
+        row.status == WidgetStatus.CHARGING -> ctx.getString(when {
+            row.plugged -> R.string.widget_line_plugged
+            row.full -> R.string.widget_line_charged
+            else -> R.string.widget_line_charging
+        })
         row.showsAge -> ctx.getString(R.string.widget_line_updated, age)
         row.status == WidgetStatus.LOW -> ctx.getString(R.string.widget_line_low)
         else -> ctx.getString(R.string.widget_line_connected)
@@ -683,6 +686,7 @@ internal object WidgetText {
         cell.name + (cell.parts.firstOrNull()?.source?.label?.let { " ($it)" } ?: "") + ": " + cell.parts.joinToString(", ") { r ->
             "${typeLabelShort(ctx, r)} ${r.level}%" + when {
                 r.status != WidgetStatus.CHARGING -> ""
+                r.plugged -> " " + ctx.getString(R.string.widget_line_plugged).lowercase()
                 r.full -> " " + ctx.getString(R.string.widget_line_charged).lowercase()
                 else -> " " + ctx.getString(R.string.widget_line_charging).lowercase()
             }

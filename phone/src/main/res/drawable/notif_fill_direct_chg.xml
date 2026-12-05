@@ -1,14 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Charging fill: 45° stripes (6dp fill tone + 6dp stripe tone), cut straight from the start edge like notif_fill_acc. -->
+<!-- Charging fill: 45° stripes (6dp fill tone + 6dp stripe tone), cut straight from the start edge like notif_fill_direct. -->
 <clip xmlns:android="http://schemas.android.com/apk/res/android" android:clipOrientation="horizontal" android:gravity="start">
     <layer-list>
         <item>
             <shape android:shape="rectangle">
-                <solid android:color="@color/notif_acc_chgfill" />
+                <solid android:color="@color/notif_direct_chgfill" />
             </shape>
         </item>
         <item>
-            <bitmap android:src="@drawable/chg_stripe_tile" android:tileMode="repeat" android:tint="@color/notif_acc_chgstripe" />
+            <bitmap android:src="@drawable/chg_stripe_tile" android:tileMode="repeat" android:tint="@color/notif_direct_chgstripe" />
         </item>
     </layer-list>
 </clip>

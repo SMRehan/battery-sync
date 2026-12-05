@@ -131,7 +131,7 @@ fun DeviceHistoryCard(deviceId: String, name: String, onFullHistory: () -> Unit)
             val phone = shown.kind == DeviceKind.PHONE
             HistoryLegend(
                 showForecast = false, showScreen = false,
-                family = if (phone) ChartFamily.PHONE else ChartFamily.ACCESSORY, week = false,
+                family = shown.chartFamily, week = false,
                 bluetoothText = if (shown.bluetooth && shown.budsPlot?.hasParts != true) {
                     "${HistoryChartMath.bluetoothDots(shown.points, shown.startMs, shown.endMs).size} readings · the line joins them"
                 } else null,

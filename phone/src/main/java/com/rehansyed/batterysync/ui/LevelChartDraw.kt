@@ -20,6 +20,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.rehansyed.batterysync.shared.BudsSeries
+import com.rehansyed.batterysync.ui.theme.BatteryColors
+import com.rehansyed.batterysync.ui.theme.roles
 import com.rehansyed.batterysync.shared.ChargePeriod
 import com.rehansyed.batterysync.shared.ChartGaps
 import com.rehansyed.batterysync.shared.ChartLabels
@@ -155,11 +157,11 @@ data class LevelChartColors(
     val onSurfaceVariant: Color,
 ) {
     companion object {
-        /** The phone family is primary / primaryContainer, every accessory tertiary (DESIGN.md "Battery families"). */
-        fun of(s: ColorScheme, family: ChartFamily) = LevelChartColors(
-            line = if (family == ChartFamily.PHONE) s.primary else s.tertiary,
-            container = if (family == ChartFamily.PHONE) s.primaryContainer else s.tertiaryContainer,
-            onLine = if (family == ChartFamily.PHONE) s.onPrimary else s.onTertiary,
+        /** The line, its container and the text on the line are the level's battery family (DESIGN.md "Battery families"). */
+        fun of(s: ColorScheme, family: ChartFamily, battery: BatteryColors) = LevelChartColors(
+            line = battery.roles(family).line,
+            container = battery.roles(family).track,
+            onLine = battery.roles(family).statusGlyph,
             screen = s.tertiary,
             ink = s.onSurface,
             grid = s.outlineVariant,

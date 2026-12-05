@@ -168,13 +168,26 @@ func peerStatusLines(dir: URL, now: Int64 = Int64(Date().timeIntervalSince1970 *
         }
         exit(0)
     }
+    if mode == "allstates" {
+        let now = Int64(Date().timeIntervalSince1970 * 1000)
+        let view = AnyView(AllStatesSheet(now: now).fixedSize(horizontal: false, vertical: true))
+        let renderer = ImageRenderer(content: view.environment(\.colorScheme, dark ? .dark : .light))
+        renderer.scale = 2
+        if let cg = renderer.cgImage, let png = NSBitmapImageRep(cgImage: cg).representation(using: .png, properties: [:]) {
+            try? png.write(to: URL(fileURLWithPath: path))
+            exit(0)
+        }
+        exit(1)
+    }
     let model = AppModel(live: false)
     model.macName = "MacBook Pro"  // a sample, never this Mac's own name
     let now = Int64(Date().timeIntervalSince1970 * 1000)
-    model.battery = MacBattery(level: 81, charging: false, external: false, minutesToEmpty: 256, designMah: 6249, fullMah: 5872,
+    // `plugged`: a Mac on power at 80 % that macOS holds there (not charging), the phone and a watch plugged in, earbuds with a charging case.
+    let plugged = mode == "plugged"
+    model.battery = MacBattery(level: plugged ? 80 : 81, charging: false, external: plugged, minutesToEmpty: plugged ? nil : 256, designMah: 6249, fullMah: 5872,
                                healthPct: 94.0, cycles: 212, tempC: 31.2, condition: "Normal")
     model.devices = [
-        BtDevice(addr: "02:00:5E:10:00:01", name: "Pixel Buds Pro 2", kind: .earbuds, level: 85, left: 100, right: 98, caseLevel: 85, readingAtMs: now, src: "profiler", minorType: "Headset"),
+        BtDevice(addr: "02:00:5E:10:00:01", name: "Pixel Buds Pro 2", kind: .earbuds, level: 85, left: 100, right: 98, caseLevel: 85, caseCharging: plugged ? true : nil, readingAtMs: now, src: "profiler", minorType: "Headset"),
         BtDevice(addr: "02:00:5E:10:00:02", name: "MX Master 3", kind: .mouse, level: 12, readingAtMs: now, src: "profiler", minorType: "Mouse"),
         BtDevice(addr: "02:00:5E:10:00:03", name: "Magic Keyboard", kind: .keyboard, level: 73, readingAtMs: now, src: "ioreg", minorType: "Keyboard"),
         // Published to macOS's accessory list by another app (a helper that reads the keyboard itself).
@@ -185,10 +198,10 @@ func peerStatusLines(dir: URL, now: Int64 = Int64(Date().timeIntervalSince1970 *
     func picked(_ key: String) -> String? { mode == "noicons" ? nil : key }
     if mode != "unpaired" {
         let doc = PhoneSnapshotDocument(
-            phone: PhoneInfo(name: "Pixel 8", level: 64, state: "CHARGING", currentMa: 1520, tempC: 31.5, healthPct: 96.5, minutesToFull: 42, readingAtMs: now - 60_000),
+            phone: PhoneInfo(name: "Pixel 8", level: 64, state: plugged ? "NOT_CHARGING" : "CHARGING", currentMa: plugged ? nil : 1520, tempC: 31.5, healthPct: 96.5, minutesToFull: 42, readingAtMs: now - 60_000),
             devices: [
                 PhoneDevice(id: "02:00:5E:10:00:01", addr: "02:00:5E:10:00:01", name: "Pixel Buds Pro 2", kind: "EARBUDS", level: 80, left: 80, right: 96, caseLevel: 85, readingAtMs: now - 30_000, src: "phone"),
-                PhoneDevice(id: "watch", name: "Pixel Watch 3", kind: "WATCH", level: 18, state: "DISCHARGING", connected: true, readingAtMs: now - 240_000, src: "watch"),
+                PhoneDevice(id: "watch", name: "Pixel Watch 3", kind: "WATCH", level: plugged ? 62 : 18, state: plugged ? "NOT_CHARGING" : "DISCHARGING", connected: true, readingAtMs: now - 240_000, src: "watch"),
                 PhoneDevice(id: "watchbt:02:00:5E:10:00:06", name: "Running headphones", kind: "HEADPHONES", level: 64, connected: true, readingAtMs: now - 600_000, src: "watch"),
                 PhoneDevice(id: "ha:sensor.door_battery", name: "Front door", kind: "OTHER", level: 55, readingAtMs: now - 3 * 3_600_000, src: "ha", icon: picked("doorbell")),
                 PhoneDevice(id: "ha:lock.back_door", name: "Back door lock", kind: "OTHER", level: 71, readingAtMs: now - 2 * 3_600_000, src: "ha", icon: picked("lock")),
@@ -267,7 +280,7 @@ if let i = args.firstIndex(of: "--fixture-status") { fixtureStatus(count: (i + 1
 if args.contains("--hid-battery") { hidBatteryWatch(arguments: args) }
 if args.contains("--peer-loopback-demo") { peerLoopbackDemo() }
 if let i = args.firstIndex(of: "--render-preview"), i + 1 < args.count {
-    let mode = ["pair", "waiting", "unpaired", "peers", "keyblocked", "keysnoozed", "noicons", "badge", "glyphs"].first { args.contains($0) }
+    let mode = ["pair", "waiting", "unpaired", "peers", "keyblocked", "keysnoozed", "noicons", "badge", "glyphs", "plugged", "allstates"].first { args.contains($0) }
     MainActor.assumeIsolated { renderPreview(path: args[i + 1], dark: args.contains("dark"), mode: mode) }
 }
 

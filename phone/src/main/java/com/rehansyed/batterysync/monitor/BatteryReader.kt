@@ -10,6 +10,7 @@ import android.os.Build
 import androidx.core.content.ContextCompat
 import com.rehansyed.batterysync.shared.BatteryState
 import com.rehansyed.batterysync.shared.ChargeState
+import com.rehansyed.batterysync.shared.ChargeStateRules
 import com.rehansyed.batterysync.shared.CurrentCalibration
 import com.rehansyed.batterysync.shared.DeviceKind
 import com.rehansyed.batterysync.shared.DeviceNaming
@@ -37,6 +38,10 @@ class BatteryReader(private val context: Context) {
     private val prefs = context.getSharedPreferences("battery-reader", Context.MODE_PRIVATE)
     private val calibrationSamples = mutableListOf<Long>()
     private var loggedPrivileged = false
+
+    /** When this reader first saw the phone on power (null while unplugged, and when the app started with it already plugged in: unknown). */
+    private var pluggedSinceMs: Long? = null
+    private var lastPlugged: Boolean? = null
 
     var calibration: CurrentCalibration = loadCalibration()
         private set
@@ -67,10 +72,11 @@ class BatteryReader(private val context: Context) {
             .takeIf { it != Long.MIN_VALUE && it != 0L }
         rawCurrent?.let { learnCalibration(it, reportedState) }
         val currentUa = rawCurrent?.let { calibration.toMicroAmps(it) }
-        // Plugged in but the battery is giving current (adaptive charging hold, dock flapping):
-        // it is not charging, so never draw "Charging" for it.
-        val chargeState = if (reportedState == ChargeState.CHARGING && plugged && currentUa != null && currentUa < -30_000)
-            ChargeState.NOT_CHARGING else reportedState
+        // Plugged in but the battery is giving current (adaptive charging hold, dock flapping): not charging. Not in the first
+        // minutes after plug-in, when the current is still ramping up and Android already says charging (ChargeStateRules).
+        if (plugged && lastPlugged == false) pluggedSinceMs = nowMs else if (!plugged) pluggedSinceMs = null
+        lastPlugged = plugged
+        val chargeState = ChargeStateRules.shown(reportedState, plugged, currentUa, pluggedSinceMs?.let { nowMs - it })
         val counter = bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CHARGE_COUNTER)
             .takeIf { it != Int.MIN_VALUE && it > 0 }?.toLong()
         val cycles = cycleCountOf(intent)

@@ -32,23 +32,27 @@ The second rule is **every reading has an age**. When a value is older than 2 mi
 
 ### Model
 
-- **Android 12+ uses the wallpaper's dynamic scheme** (Material You). The app never forces its own colours over the user's.
+- **Android 12+ uses the wallpaper's dynamic scheme** (Material You). The app never forces its own colours over the user's, except the battery fills, which are fixed by connection level (below).
 - **`brand`** is the static fallback for Android 8 to 11, Play screenshots and the app icon: a lime primary (seed `#7FA800`) with a cyan tertiary (seed `#1F8FA6`). Chosen so phone and accessories differ in hue and still read as one family. Rejected: teal (other dataquartz apps), blue (generic), violet (assistant palette).
 - Boards have a **Colour** tweak with `brand` plus two sample wallpaper schemes, `wallBlue` (seed `#3E6DB5`, a typical blue watch-face scheme) and `wallWarm` (seed `#B4613A`), so every screen is checked in more than one dynamic scheme.
 - All roles are M3 2021 spec (Compose material3 `ColorScheme`). Full values: `tokens.json` → `color.schemes.<name>.<light|dark>.m3`.
 
-### Battery families (the fill)
+### Battery families (the fill): colour is the connection level
 
-Pixel's widget rule, kept: **the phone uses the primary family, everything else uses tertiary.** Two more families carry state.
+Colour tells you **how a reading reaches the screen you are looking at**, so the same device can be a different colour on the phone, the watch and the Mac. Approved by Rehan on 5 Dec 2026.
 
-| Family | When | Tone family |
-|---|---|---|
-| `phone` | this phone | primary |
-| `accessory` | watch, buds, case, headphones, controller, stylus, any BT device | tertiary |
-| `low` | level at or below the low threshold (`config_lowBatteryWarningLevel`, else 15) | error |
-| `stale` | not connected, or reading older than 30 min | neutral-variant |
+| Family | Meaning | On the phone | On the watch | On a Mac |
+|---|---|---|---|---|
+| `self` (blue) | the device itself | the phone | the watch | that Mac |
+| `direct` (purple) | anything the viewing device has its own link to (Bluetooth, BLE or the Wear data layer); the device type does not decide it | buds, the watch, any Bluetooth device the phone reads, the Mac itself | the phone itself, devices the watch reads over its own Bluetooth (`watchbt:`) | its own Bluetooth mouse, keyboard, trackpad, and the phone it is linked to |
+| `relayed` (teal) | reaches the viewer one hop further, through another device | devices a Mac relays (its mouse, keyboard, peer Macs), devices the watch reads, Home Assistant | the phone's devices, Macs and their devices | the phone's devices, other Macs and theirs |
+| `low` (red) | critical, at any level | level at or below the low threshold (`config_lowBatteryWarningLevel`, else 15), including plugged in and holding (with the plug icon); not while charging | same | same |
+| `stale` (grey) | not connected, or reading older than 30 min | same | same | same |
 
-Each family has five roles at fixed tones:
+- **Green is only the watch complication's charging colour** (`#6FDD8B`). Everywhere else charging is stripes plus the bolt, in the row's own colour.
+- State still lives in the icon: red also keeps the battery-with-"!" badge, grey the not-connected glyph. Nothing is colour alone.
+- One shared function decides the level: `ConnectionLevel.of(state, viewer)` in `shared/` (`Viewer.PHONE`, `Viewer.WATCH`), tested in `ConnectionLevelTest`. It reads the reading's source: `phone` is self; the Mac itself (`mac:<id>`), the watch and Bluetooth the phone reads itself are direct; `watchbt:`, `macdev:`, devices flagged `fromMac`, a Mac or Home Assistant value source are relayed. The Mac app applies the same table in Swift.
+- Each family has the same five roles at fixed tones, plus `chargeFill`, `chargeStripe` and `line` (history chart line):
 
 | Role | Light | Dark | Used for |
 |---|---|---|---|
@@ -56,17 +60,21 @@ Each family has five roles at fixed tones:
 | `track` | 90 | 20 | the empty part (the container) |
 | `content` | 10 | 90 | icon, name, % drawn over fill and track |
 | `statusBg` | 10 | 90 | 22dp circle behind a status glyph |
-| `statusGlyph` | 90 | 20 | bolt, shield, alert glyph |
+| `statusGlyph` | 90 | 20 | bolt, plug, alert glyph |
+| `chargeFill` / `chargeStripe` | 60 / 70 | 30 / 40 | the stripes of a rising level |
+| `line` | 40 | 80 | the history chart's line |
 
-Light matches Pixel's Android 16 widget exactly. Dark lifts fill and track (Pixel uses 30/10, which disappears on a tone-6 surface). Content passes 4.5:1 on both fill and track in all six schemes (`contrast.json`).
+`stale` is washed out so it reads as faded next to the live families: fill 80 and track 95 in light, fill 30 and track 10 in dark.
 
-On API 31+, a family tone maps to a system resource: `@android:color/system_accent1_<1000 − 10·tone>` for the phone, `system_accent3_*` for accessories, `system_neutral2_*` for stale. Error has no system palette, so `low` uses the static error tones. Code: `BatteryColors` in `compose/Color.kt`.
+**Where the hues come from.** Fixed on every surface and every Android version: no Material You for the fills (Rehan, 5 Dec 2026: dynamic palettes made teal grey on blue wallpapers and blue orange on warm ones). Blue = the default seed's hue (`#3E6DB5`, hue 262), purple = hue 314, teal = hue 190, red = the error palette, grey = the neutral-variant palette of the default seed, all tonal palettes at chroma 36 (`tokens.json` → `color.levels` light and dark; `color.levels.wearRing` for tiles on black; `color.levels.wearTones` for the watch's tile scheme). Every scheme's `battery` roles hold these same values. The app's chrome (surfaces, buttons) still follows the wallpaper on Android 12+, and the `brand` scheme's chrome stays lime on Android 8–11; only the battery fills are fixed.
+- `contrast.json` checks, for every scheme and theme, WCAG AA of content on fill and track, and a CIE76 distance of at least 12 between every pair of fills (`self` / `direct` / `relayed` / `low` / `stale`).
+- Code: `BatteryColors` / `batteryColors()` in `ui/theme`, `WearLevels` in `wear`, widget and notification colour resources (`widget_<family>_*`, `notif_<family>_*`, identical in every `values*` folder) written by `design/tokens/build_android_res.py`.
 
 ### Other colour roles
 
 - **Heat**: an amber seed (`#E39A00`) harmonised toward the scheme's primary, tones 40/90/10 light and 80/30/90 dark. Shown as a badge and in alerts, never as a fill.
 - **Widget background**: secondary 95 (light) / 10 (dark), matching Pixel's `system_accent2_50/_800` intent.
-- **Wear**: dark-only. Background `#000000` (Wear OS convention for OLED; this is the one place pure black is allowed, see `review.md`), surfaces neutral 10/15/20, primary tone 80, tertiary tone 80, stale neutral-variant 60.
+- **Wear**: dark-only. Background `#000000` (Wear OS convention for OLED; this is the one place pure black is allowed, see `review.md`), surfaces neutral 10/15/20, stale neutral-variant 60. Battery colours by connection level, not by family: tile rings use the level's tone 80 on black, app rows the dark `fill`/`chargeFill`/`chargeStripe` (`color.levels`, generated into `WearLevels.kt`); the tile theme's primary is the blue `self` palette and its tertiary the purple `direct` palette. Green stays only on the charging complication.
 - No gradients, no glows, no colour used alone. Every state with a colour also has a glyph and words.
 
 ## Type
@@ -116,7 +124,7 @@ Bluetooth accessories report only a level, never charge in mAh, so a design capa
 
 - Devices: the shapes Pixel phones show, from AOSP (Apache 2.0, `design/icons/aosp/`): earbuds `ic_bt_untethered_earbuds`, left/right derived from it, the case is our own drawing (`design/icons/aosp/battery_sync_earbud_case.svg`; it replaced Pixel's closed-source `ic_tws_case`, which is not in this repo), watch `ic_watch_24dp`, headphones `ic_bt_headphones_a2dp`, stylus `ic_stylus`. Material Symbols for `smartphone`, `speaker`, `directions_car`, `sports_esports`, `keyboard`, `bluetooth` and all interface icons. Pixel's own `ic_tws_left/right/case` and Pixel Watch/Pixel 8 icons are closed source and not used.
 - Sources (the glyph before a status line): `sync` (battery-sync on the device), `bluetooth` (level only), `home` (from Home Assistant; also the device icon of a Home Assistant device with no better type). No Home Assistant logo (no brand logos).
-- **State lives in the icon**, on every surface (app, widgets, notification, tile, watch app, complications): charging = bolt badge, low = ! badge (red), not connected = `mobile_off` / `watch_off` or a slash (grey). The badge is knocked out of the surface behind it (`--knock`). Helpers: `sicon()` and `state_badges()` in `common.py`.
+- **State lives in the icon**, on every surface (app, widgets, notification, tile, watch app, complications): charging = bolt badge in the row's own colour (green only on the watch complication), plugged in = plug, low = ! badge (red, at any connection level), not connected = `mobile_off` / `watch_off` or a slash (grey). The badge is knocked out of the surface behind it (`--knock`). Helpers: `sicon()` and `state_badges()` in `common.py`.
 - Device type comes from Bluetooth class and name patterns, as Pixel does. **No brand logos and no product images** (Play IP policy). Names users set are shown as data.
 - App icon: an adaptive icon of two pills filled to different levels (phone over accessory) on the primary container; a monochrome layer for themed icons. Board: **Icons**.
 

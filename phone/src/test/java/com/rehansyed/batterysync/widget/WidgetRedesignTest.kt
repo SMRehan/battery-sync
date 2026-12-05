@@ -20,6 +20,7 @@ import com.rehansyed.batterysync.shared.DeviceKind
 import com.rehansyed.batterysync.shared.DisplayRules
 import com.rehansyed.batterysync.shared.DisplayUnits
 import com.rehansyed.batterysync.shared.WidgetRows
+import androidx.compose.ui.graphics.toArgb
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -183,8 +184,8 @@ class WidgetRedesignTest {
         val chip = visibleChips(view).single()
         val bg = chip.findViewById<ImageView>(R.id.wp_chip_bg)
         val glyph = chip.findViewById<ImageView>(R.id.wp_corner)
-        assertEquals(PorterDuffColorFilter(app.getColor(R.color.widget_accessory_on), PorterDuff.Mode.SRC_ATOP), bg.colorFilter)
-        assertEquals(PorterDuffColorFilter(app.getColor(R.color.widget_accessory_track), PorterDuff.Mode.SRC_ATOP), glyph.colorFilter)
+        assertEquals(PorterDuffColorFilter(app.getColor(R.color.widget_direct_on), PorterDuff.Mode.SRC_ATOP), bg.colorFilter)
+        assertEquals(PorterDuffColorFilter(app.getColor(R.color.widget_direct_track), PorterDuff.Mode.SRC_ATOP), glyph.colorFilter)
         assertNotNull(glyph.drawable)
     }
 
@@ -247,9 +248,9 @@ class WidgetRedesignTest {
     @Test fun eachDeviceDrawsInTheAppsFamily() {
         val low = state("low", DeviceKind.WATCH, 8)
         val rows = WidgetRows.build(listOf(phone, watch, buds, low), now)
-        assertEquals(DisplayRules.Family.PHONE, rows.first { it.deviceId == "phone" }.family)
-        assertEquals(DisplayRules.Family.ACCESSORY, rows.first { it.deviceId == "watch" }.family)
-        assertEquals(DisplayRules.Family.ACCESSORY, rows.first { it.deviceId == "buds" }.family)
+        assertEquals(DisplayRules.Family.SELF, rows.first { it.deviceId == "phone" }.family)
+        assertEquals(DisplayRules.Family.DIRECT, rows.first { it.deviceId == "watch" }.family)
+        assertEquals(DisplayRules.Family.DIRECT, rows.first { it.deviceId == "buds" }.family)
         assertEquals(DisplayRules.Family.LOW, rows.first { it.deviceId == "low" }.family)
         // The percentage bitmap is tinted with its family's content colour: phone accent1, accessory accent3, low the error tones.
         val view = apply(render(WidgetKind.ROW, listOf(phone, watch, low), rowPills = 3))
@@ -257,34 +258,37 @@ class WidgetRedesignTest {
             (img.parent as ViewGroup).findViewById<TextView>(R.id.wp_pct).text.toString() to img.colorFilter
         }
         fun tint(color: Int) = PorterDuffColorFilter(app.getColor(color), PorterDuff.Mode.SRC_ATOP)
-        assertEquals(mapOf("45%" to tint(R.color.widget_phone_on), "72%" to tint(R.color.widget_accessory_on), "8%" to tint(R.color.widget_low_on)), tints)
+        assertEquals(mapOf("45%" to tint(R.color.widget_self_on), "72%" to tint(R.color.widget_direct_on), "8%" to tint(R.color.widget_low_on)), tints)
     }
 
-    @Test fun theWidgetTonesAreTheAppsDynamicTones() {
-        // DESIGN.md "Battery families", Theme.kt dynamicBatteryColors: light content tone 10 (_900), track 90 (_100); dark content 90 (_100), track 20 (_800).
+    @Test fun theWidgetTonesAreTheAppsFixedLevelTones() {
+        // DESIGN.md "Battery families", Theme.kt batteryColors: the same fixed blue / purple / teal / grey tones on every Android version.
+        fun argb(c: androidx.compose.ui.graphics.Color) = c.toArgb()
         val light = withConfig(night = false)
         val dark = withConfig(night = true)
-        val pairs = listOf(
-            R.color.widget_phone_on to android.R.color.system_accent1_900, R.color.widget_phone_track to android.R.color.system_accent1_100,
-            R.color.widget_phone_fill to android.R.color.system_accent1_300,
-            R.color.widget_accessory_on to android.R.color.system_accent3_900, R.color.widget_accessory_track to android.R.color.system_accent3_100,
-            R.color.widget_accessory_fill to android.R.color.system_accent3_300,
-            R.color.widget_stale_on to android.R.color.system_neutral2_900, R.color.widget_stale_fill to android.R.color.system_neutral2_300,
+        val expectLight = mapOf(
+            R.color.widget_self_fill to com.rehansyed.batterysync.ui.theme.BrandLightBattery.self.fill,
+            R.color.widget_self_on to com.rehansyed.batterysync.ui.theme.BrandLightBattery.self.content,
+            R.color.widget_direct_fill to com.rehansyed.batterysync.ui.theme.BrandLightBattery.direct.fill,
+            R.color.widget_relayed_fill to com.rehansyed.batterysync.ui.theme.BrandLightBattery.relayed.fill,
+            R.color.widget_relayed_track to com.rehansyed.batterysync.ui.theme.BrandLightBattery.relayed.track,
+            R.color.widget_stale_fill to com.rehansyed.batterysync.ui.theme.BrandLightBattery.stale.fill,
         )
-        for ((w, sys) in pairs) assertEquals(light.resources.getResourceEntryName(w), light.getColor(sys), light.getColor(w))
-        val darkPairs = listOf(
-            R.color.widget_phone_on to android.R.color.system_accent1_100, R.color.widget_phone_track to android.R.color.system_accent1_800,
-            R.color.widget_phone_fill to android.R.color.system_accent1_600,
-            R.color.widget_accessory_on to android.R.color.system_accent3_100, R.color.widget_accessory_fill to android.R.color.system_accent3_600,
+        for ((w, c) in expectLight) assertEquals(light.resources.getResourceEntryName(w), argb(c), light.getColor(w))
+        val expectDark = mapOf(
+            R.color.widget_self_fill to com.rehansyed.batterysync.ui.theme.BrandDarkBattery.self.fill,
+            R.color.widget_self_track to com.rehansyed.batterysync.ui.theme.BrandDarkBattery.self.track,
+            R.color.widget_direct_on to com.rehansyed.batterysync.ui.theme.BrandDarkBattery.direct.content,
+            R.color.widget_relayed_fill to com.rehansyed.batterysync.ui.theme.BrandDarkBattery.relayed.fill,
         )
-        for ((w, sys) in darkPairs) assertEquals(dark.resources.getResourceEntryName(w), dark.getColor(sys), dark.getColor(w))
+        for ((w, c) in expectDark) assertEquals(dark.resources.getResourceEntryName(w), argb(c), dark.getColor(w))
     }
 
     @Test fun darkModeTintsWithTheDarkTones() {
         val night = withConfig(night = true)
         val view = apply(render(WidgetKind.ROW, listOf(phone), ctx = night, rowPills = 1), night)
         val tint = all<ImageView>(view, R.id.wp_pct_img).single().colorFilter
-        assertEquals(PorterDuffColorFilter(night.getColor(R.color.widget_phone_on), PorterDuff.Mode.SRC_ATOP), tint)
-        assertFalse(night.getColor(R.color.widget_phone_on) == app.getColor(R.color.widget_phone_on))
+        assertEquals(PorterDuffColorFilter(night.getColor(R.color.widget_self_on), PorterDuff.Mode.SRC_ATOP), tint)
+        assertFalse(night.getColor(R.color.widget_self_on) == app.getColor(R.color.widget_self_on))
     }
 }

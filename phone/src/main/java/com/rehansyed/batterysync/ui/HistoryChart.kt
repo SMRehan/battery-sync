@@ -35,6 +35,7 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.rehansyed.batterysync.shared.BudPart
+import com.rehansyed.batterysync.shared.ConnectionLevel
 import com.rehansyed.batterysync.shared.BudsSeries
 import com.rehansyed.batterysync.shared.ChartLabels
 import com.rehansyed.batterysync.shared.ChargePeriod
@@ -49,6 +50,7 @@ import com.rehansyed.batterysync.shared.ReadingPoint
 import com.rehansyed.batterysync.shared.Span
 import com.rehansyed.batterysync.ui.theme.BatteryType
 import com.rehansyed.batterysync.ui.theme.LocalBatteryColors
+import com.rehansyed.batterysync.ui.theme.roles
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -57,8 +59,13 @@ import java.util.Locale
 private val weekdayFmt = DateTimeFormatter.ofPattern("EEE", Locale.ENGLISH)
 private val monthTickFmt = DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH)
 
-/** The device family a chart is drawn in: the phone uses `primary`, every accessory `tertiary`. */
-enum class ChartFamily { PHONE, ACCESSORY }
+/** The connection level a chart is drawn in (DESIGN.md "Battery families"): the device itself, a direct Bluetooth device, a relayed one. */
+typealias ChartFamily = ConnectionLevel
+
+/** The level the selected device is drawn in: its own connection level, the phone when it is not in [HistoryUi.devices]. */
+val HistoryUi.chartFamily: ChartFamily
+    get() = devices.firstOrNull { it.deviceId == selected }?.let { ConnectionLevel.of(it) }
+        ?: if (kind == DeviceKind.PHONE) ConnectionLevel.SELF else ConnectionLevel.DIRECT
 
 /** An x-axis label: where it sits and what it says. */
 data class ChartTick(val ms: Long, val text: String)
@@ -104,7 +111,7 @@ fun HistoryChart(
     ui: HistoryUi, name: String, modifier: Modifier = Modifier,
     ticks: List<ChartTick> = historyTicks(ui.range, ui.startMs), holeMs: Long? = null,
 ) {
-    val family = if (ui.kind == DeviceKind.PHONE) ChartFamily.PHONE else ChartFamily.ACCESSORY
+    val family = ui.chartFamily
     if (ui.range == HistoryRange.WEEK) {
         DailyBars(ui.days, family, historyTicks(ui.range, ui.startMs).map { it.text }, historyChartDescription(name, ui), modifier)
         return
@@ -146,9 +153,8 @@ private data class FamilyColors(val line: Color, val container: Color, val onLin
 
 @Composable
 private fun familyColors(family: ChartFamily): FamilyColors {
-    val s = MaterialTheme.colorScheme
-    return if (family == ChartFamily.PHONE) FamilyColors(s.primary, s.primaryContainer, s.onPrimary)
-    else FamilyColors(s.tertiary, s.tertiaryContainer, s.onTertiary)
+    val r = LocalBatteryColors.current.roles(family)
+    return FamilyColors(r.line, r.track, r.statusGlyph)
 }
 
 /**
@@ -183,7 +189,7 @@ fun LevelChart(
     filled: List<Span> = emptyList(),
 ) {
     val measurer = rememberTextMeasurer()
-    val colors = LevelChartColors.of(MaterialTheme.colorScheme, family)
+    val colors = LevelChartColors.of(MaterialTheme.colorScheme, family, LocalBatteryColors.current)
     val spec = LevelChartSpec(
         series = seriesOverride ?: listOf(LevelSeries(points)), startMs = startMs, endMs = endMs, charging = charging, ticks = ticks, nowMs = nowMs,
         screenOn = screenOn, showScreenStrip = showScreenStrip, forecast = forecast, dots = dots, chips = chips, holeMs = holeMs, filled = filled,
@@ -197,7 +203,7 @@ fun LevelChart(
 @Composable
 fun DailyBars(days: List<DayTotals>, family: ChartFamily, labels: List<String>, description: String, modifier: Modifier = Modifier) {
     val measurer = rememberTextMeasurer()
-    val roles = LocalBatteryColors.current.let { if (family == ChartFamily.PHONE) it.phone else it.accessory }
+    val roles = LocalBatteryColors.current.roles(family)
     val used = familyColors(family).line
     val grid = MaterialTheme.colorScheme.outlineVariant
     val axis = BatteryType.labelMedium.copy(color = MaterialTheme.colorScheme.onSurface, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
@@ -233,13 +239,13 @@ fun DailyBars(days: List<DayTotals>, family: ChartFamily, labels: List<String>, 
 @Composable
 fun HistoryLegend(
     showForecast: Boolean, showScreen: Boolean, modifier: Modifier = Modifier,
-    family: ChartFamily = ChartFamily.PHONE, week: Boolean = false, bluetoothText: String? = null,
+    family: ChartFamily = ChartFamily.SELF, week: Boolean = false, bluetoothText: String? = null,
     parts: List<BudPart> = emptyList(), chargingParts: List<BudPart> = emptyList(), showFilled: Boolean = false,
 ) {
     val fc = familyColors(family)
     val tertiary = MaterialTheme.colorScheme.tertiary
     val gapColor = MaterialTheme.colorScheme.surfaceContainer
-    val charge = LocalBatteryColors.current.let { if (family == ChartFamily.PHONE) it.phone else it.accessory }.chargeFill
+    val charge = LocalBatteryColors.current.roles(family).chargeFill
     FlowRow(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         when {
             week -> {

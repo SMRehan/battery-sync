@@ -87,34 +87,34 @@ val BrandDarkScheme = darkColorScheme(
 /** One battery colour family: the pill's fill, its track and the text/icon drawn over both. */
 @Immutable
 data class BatteryRoles(val fill: Color, val track: Color, val content: Color,
-    val statusBg: Color, val statusGlyph: Color)
+    val statusBg: Color, val statusGlyph: Color, val chargeFill: Color, val chargeStripe: Color, val line: Color)
 
+/** Colour = connection level relative to the screen: self (blue), direct (purple), relayed (teal); low and stale override. */
 @Immutable
-data class BatteryColors(val phone: BatteryRoles, val accessory: BatteryRoles,
+data class BatteryColors(val self: BatteryRoles, val direct: BatteryRoles, val relayed: BatteryRoles,
     val low: BatteryRoles, val stale: BatteryRoles, val heat: Color, val onHeat: Color,
     val heatContainer: Color, val onHeatContainer: Color)
 
 val BrandLightBattery = BatteryColors(
-    phone = BatteryRoles(Color(0xFF9AB55B), Color(0xFFD0EE8C), Color(0xFF151F00), Color(0xFF151F00), Color(0xFFD0EE8C)),
-    accessory = BatteryRoles(Color(0xFF68B6CA), Color(0xFFACEDFF), Color(0xFF001F26), Color(0xFF001F26), Color(0xFFACEDFF)),
-    low = BatteryRoles(Color(0xFFFF897D), Color(0xFFFFDAD6), Color(0xFF410002), Color(0xFF410002), Color(0xFFFFDAD6)),
-    stale = BatteryRoles(Color(0xFFABAC9F), Color(0xFFE3E3D6), Color(0xFF1A1C14), Color(0xFF1A1C14), Color(0xFFE3E3D6)),
+    self = BatteryRoles(Color(0xFF8EACE3), Color(0xFFD6E3FF), Color(0xFF001B3E), Color(0xFF001B3E), Color(0xFFD6E3FF), Color(0xFF7491C6), Color(0xFF8EACE3), Color(0xFF415F91)),
+    direct = BatteryRoles(Color(0xFFC29DDA), Color(0xFFF3DAFF), Color(0xFF2A0C40), Color(0xFF2A0C40), Color(0xFFF3DAFF), Color(0xFFA683BE), Color(0xFFC29DDA), Color(0xFF715188)),
+    relayed = BatteryRoles(Color(0xFF65B9B2), Color(0xFF9DF2E9), Color(0xFF00201E), Color(0xFF00201E), Color(0xFF9DF2E9), Color(0xFF489E97), Color(0xFF65B9B2), Color(0xFF006A64)),
+    low = BatteryRoles(Color(0xFFFF897D), Color(0xFFFFDAD6), Color(0xFF410002), Color(0xFF410002), Color(0xFFFFDAD6), Color(0xFFFF5449), Color(0xFFFF897D), Color(0xFFBA1A1A)),
+    stale = BatteryRoles(Color(0xFFC4C6D0), Color(0xFFEFF0FA), Color(0xFF181C22), Color(0xFF181C22), Color(0xFFE0E2EC), Color(0xFFA9ABB4), Color(0xFFC4C6D0), Color(0xFF5B5E66)),
     heat = Color(0xFF755B00), onHeat = Color(0xFFFFFFFF), heatContainer = Color(0xFFFFE08E), onHeatContainer = Color(0xFF241A00),
 )
 
 val BrandDarkBattery = BatteryColors(
-    phone = BatteryRoles(Color(0xFF4F6614), Color(0xFF263500), Color(0xFFD0EE8C), Color(0xFFD0EE8C), Color(0xFF263500)),
-    accessory = BatteryRoles(Color(0xFF00687A), Color(0xFF003640), Color(0xFFACEDFF), Color(0xFFACEDFF), Color(0xFF003640)),
-    low = BatteryRoles(Color(0xFFBA1A1A), Color(0xFF690005), Color(0xFFFFDAD6), Color(0xFFFFDAD6), Color(0xFF690005)),
-    stale = BatteryRoles(Color(0xFF5D5F55), Color(0xFF2F3128), Color(0xFFE3E3D6), Color(0xFFE3E3D6), Color(0xFF2F3128)),
+    self = BatteryRoles(Color(0xFF415F91), Color(0xFF0A305F), Color(0xFFD6E3FF), Color(0xFFD6E3FF), Color(0xFF0A305F), Color(0xFF274777), Color(0xFF415F91), Color(0xFFAAC7FF)),
+    direct = BatteryRoles(Color(0xFF715188), Color(0xFF412357), Color(0xFFF3DAFF), Color(0xFFF3DAFF), Color(0xFF412357), Color(0xFF583A6F), Color(0xFF715188), Color(0xFFDEB8F7)),
+    relayed = BatteryRoles(Color(0xFF006A64), Color(0xFF003734), Color(0xFF9DF2E9), Color(0xFF9DF2E9), Color(0xFF003734), Color(0xFF00504B), Color(0xFF006A64), Color(0xFF81D5CD)),
+    low = BatteryRoles(Color(0xFFBA1A1A), Color(0xFF690005), Color(0xFFFFDAD6), Color(0xFFFFDAD6), Color(0xFF690005), Color(0xFF93000A), Color(0xFFBA1A1A), Color(0xFFFFB4AB)),
+    stale = BatteryRoles(Color(0xFF44474E), Color(0xFF181C22), Color(0xFFE0E2EC), Color(0xFFE0E2EC), Color(0xFF2D3038), Color(0xFF2D3038), Color(0xFF44474E), Color(0xFFC4C6D0)),
     heat = Color(0xFFEEC139), onHeat = Color(0xFF3D2F00), heatContainer = Color(0xFF584400), onHeatContainer = Color(0xFFFFE08E),
 )
 
 /*
- * Dynamic colour (API 31+): build BatteryColors from system tonal resources so pills follow the wallpaper:
- *   phone     = system_accent1_<shade>, accessory = system_accent3_<shade>, stale = system_neutral2_<shade>
- *   light: fill tone 70 (_300), track 90 (_100), content 10 (_900), statusBg 10 (_900), statusGlyph 90 (_100)
- *   dark:  fill tone 40 (_600), track 20 (_800), content 90 (_100), statusBg 90 (_100), statusGlyph 20 (_800)
- *   low uses the static error tones above (there is no system error palette).
- *   heat = harmonize(heatSeed, colorScheme.primary) then tones 40/100/90/10 (light), 80/20/30/90 (dark).
+ * Battery fills are these fixed tones on every Android version (no Material You for the fills); only heat is harmonised
+ * toward colorScheme.primary (tones 40/100/90/10 light, 80/20/30/90 dark). Roles: fill, track, content, statusBg,
+ * statusGlyph, chargeFill/chargeStripe (rising level), line (history chart).
  */

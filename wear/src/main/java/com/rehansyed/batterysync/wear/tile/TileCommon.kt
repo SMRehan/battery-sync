@@ -15,6 +15,7 @@ import androidx.wear.protolayout.material3.ColorScheme
 import androidx.wear.protolayout.types.LayoutColor
 import com.google.common.util.concurrent.ListenableFuture
 import com.rehansyed.batterysync.wear.MainActivity
+import com.rehansyed.batterysync.wear.WearLevels
 import java.nio.ByteBuffer
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -25,10 +26,10 @@ internal object TileColors {
     private fun c(argb: Long) = LayoutColor(argb.toInt())
 
     val scheme = ColorScheme(
-        primary = c(0xFFB5D173), primaryDim = c(0xFF9AB55B), primaryContainer = c(0xFF394D00),
-        onPrimary = c(0xFF263500), onPrimaryContainer = c(0xFFD0EE8C),
-        tertiary = c(0xFF84D2E7), tertiaryContainer = c(0xFF004E5C),
-        onTertiary = c(0xFF003640), onTertiaryContainer = c(0xFFACEDFF),
+        primary = c(WearLevels.self.primary), primaryDim = c(WearLevels.self.primaryDim), primaryContainer = c(WearLevels.self.container),
+        onPrimary = c(WearLevels.self.onPrimary), onPrimaryContainer = c(WearLevels.self.onContainer),
+        tertiary = c(WearLevels.direct.primary), tertiaryContainer = c(WearLevels.direct.container),
+        onTertiary = c(WearLevels.direct.onPrimary), onTertiaryContainer = c(WearLevels.direct.onContainer),
         surfaceContainerLow = c(0xFF1B1C18), surfaceContainer = c(0xFF262622), surfaceContainerHigh = c(0xFF30312D),
         onSurface = c(0xFFF3F1EA), onSurfaceVariant = c(0xFFC6C7BA),
         outline = c(0xFF909286), outlineVariant = c(0xFF46483E),

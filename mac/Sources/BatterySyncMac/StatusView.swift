@@ -26,7 +26,7 @@ struct StatusView: View {
                 if let note = model.link.bluetoothNote { notice(note) }
                 if let extras = model.deviceExtras { HIDPermissionNote(extras: extras) }
                 if let b = model.battery {
-                    FillRow(level: b.level, charging: b.charging, family: Brand.family(level: b.level, base: Brand.own), height: 100, radius: 24) {
+                    FillRow(level: b.level, charging: b.charging, family: Brand.family(level: b.level, base: Brand.own, charging: b.charging), height: 100, radius: 24) {
                         MacBatteryContent(name: model.macName, battery: b)
                     }
                     .accessibilityElement(children: .combine)
@@ -74,17 +74,18 @@ struct StatusView: View {
             VStack(alignment: .leading, spacing: 8) {
                 if let p = model.phone, let level = p.level {
                     let at = PhoneMerge.clamp(p.readingAtMs, model.phoneReceivedAtMs)
-                    FillRow(level: level, charging: p.state == "CHARGING", family: Brand.family(level: level, base: Brand.own), height: 84, radius: 24) {
-                        PhoneContent(phone: p, line: StatusText.phoneLine(p, readingAtMs: at, nowMs: now),
-                                     source: RowSource.of(group: .phone, readerSource: nil, phoneSource: nil, kind: "PHONE", isGroupDevice: true))
+                    let away = now - at > PeerMerge.staleMs  // DESIGN.md "stale": not connected, or a reading older than 30 min
+                    FillRow(level: level, charging: p.state == "CHARGING" && !away, family: Brand.family(level: level, base: Brand.direct, charging: p.state == "CHARGING"), height: 84, radius: 24, stale: away) {
+                        PhoneContent(phone: p, line: away ? "not connected · \(StatusText.age(at, nowMs: now))" : StatusText.phoneLine(p, readingAtMs: at, nowMs: now),
+                                     source: RowSource.of(group: .phone, readerSource: nil, phoneSource: nil, kind: "PHONE", isGroupDevice: true), away: away)
                     }
                     .accessibilityElement(children: .combine)
                 }
                 ForEach(rows.indices, id: \.self) { i in
                     let d = rows[i]
                     let src = RowSource.of(group: .phone, readerSource: d.device.src, phoneSource: d.phoneSource, kind: d.device.kind.rawValue, isGroupDevice: false)
-                    if model.phone?.level != nil { NestedRow(last: i == rows.count - 1) { shownRow(d, now: now, source: src) } }
-                    else { shownRow(d, now: now, source: src) }
+                    if model.phone?.level != nil { NestedRow(last: i == rows.count - 1) { shownRow(d, now: now, source: src, base: Brand.relayed) } }
+                    else { shownRow(d, now: now, source: src, base: Brand.relayed) }
                 }
             }
         }
@@ -103,7 +104,7 @@ struct StatusView: View {
                     ForEach(model.otherMacs.indices, id: \.self) { i in
                         let mac = model.otherMacs[i]
                         let name = mac.via ?? mac.device.name
-                        shownRow(mac, now: now, source: RowSource.of(group: .otherMac(name), readerSource: nil, phoneSource: "mac", kind: "LAPTOP", isGroupDevice: true))
+                        shownRow(mac, now: now, source: RowSource.of(group: .otherMac(name), readerSource: nil, phoneSource: "mac", kind: "LAPTOP", isGroupDevice: true), base: Brand.relayed)
                         nested(relayed.filter { $0.via == name }, under: name, now: now)
                     }
                     ForEach(orphanNames, id: \.self) { name in
@@ -122,7 +123,7 @@ struct StatusView: View {
     @ViewBuilder private func nested(_ rows: [ShownDevice], under mac: String, now: Int64) -> some View {
         ForEach(rows.indices, id: \.self) { i in
             NestedRow(last: i == rows.count - 1) {
-                shownRow(rows[i], now: now, source: RowSource.of(group: .otherMac(mac), readerSource: nil, phoneSource: "mac", kind: rows[i].device.kind.rawValue, isGroupDevice: false))
+                shownRow(rows[i], now: now, source: RowSource.of(group: .otherMac(mac), readerSource: nil, phoneSource: "mac", kind: rows[i].device.kind.rawValue, isGroupDevice: false), base: Brand.relayed)
             }
         }
     }
@@ -146,12 +147,21 @@ struct StatusView: View {
         }
     }
 
-    private func shownRow(_ d: ShownDevice, now: Int64, source: RowSource? = nil) -> some View {
+    /// The corner badge of a row: plug on power and not charging (full or not), bolt while charging, ! when low; none when not connected.
+    static func badge(of d: ShownDevice) -> WidgetBadge {
+        guard d.connected else { return .offline }
+        let charging = d.state == "CHARGING" || d.device.charging == true || d.device.leftCharging == true || d.device.rightCharging == true
+        let onPower = d.state == "FULL" || d.state == "NOT_CHARGING"
+        return WidgetBadge.of(charging: charging, onPower: onPower, level: d.device.level ?? d.device.caseLevel)
+    }
+
+    /// `base`: the colour level of the row (direct for this Mac's own Bluetooth devices, relayed for what comes through another device).
+    private func shownRow(_ d: ShownDevice, now: Int64, source: RowSource? = nil, base: Brand.Family = Brand.direct) -> some View {
         let level = d.device.level ?? d.device.caseLevel ?? 0
         let isMac = d.device.kind == .laptop
-        return FillRow(level: level, charging: d.state == "CHARGING", family: Brand.family(level: level, base: isMac ? Brand.own : Brand.accessory), height: 64, radius: 20) {
-            DeviceContent(device: d.device, line: StatusText.deviceLine(d, nowMs: now, namesSource: source == nil), source: source,
-                          homeAssistant: d.phoneSource == "ha", icon: d.icon)
+        return FillRow(level: level, charging: d.state == "CHARGING", family: Brand.family(level: level, base: base, charging: d.state == "CHARGING"), height: partsRowHeight(d.device), radius: 20, stale: !d.connected) {
+            DeviceContent(device: d.device, line: StatusText.deviceLine(d, nowMs: now, namesSource: source == nil, partsAsText: false), source: source,
+                          homeAssistant: d.phoneSource == "ha", icon: d.icon, badge: Self.badge(of: d))
         }
         .accessibilityElement(children: .combine)
     }
@@ -247,20 +257,24 @@ struct PairingView: View {
 /// A container filled from the start edge to `level` (DESIGN.md "the idea"); charging draws 45 degree stripes in the fill.
 struct FillRow<Content: View>: View {
     let level: Int, charging: Bool, family: Brand.Family, height: CGFloat, radius: CGFloat
+    /// Not connected (or an old reading): the stale family for fill, track, text and icon, never stripes.
+    var stale = false
     @ViewBuilder var content: () -> Content
     @Environment(\.layoutDirection) private var direction
+    private var fam: Brand.Family { stale ? Brand.stale : family }
 
     var body: some View {
         ZStack(alignment: .leading) {
-            family.track
+            fam.track
             GeometryReader { geo in
                 let w = geo.size.width * CGFloat(max(0, min(100, level))) / 100
                 Group {
-                    if charging { StripedFill(base: family.chargeFill, stripe: family.chargeStripe) } else { family.fill }
+                    if charging && !stale { StripedFill(base: fam.chargeFill, stripe: fam.chargeStripe) } else { fam.fill }
                 }
                 .frame(width: w)
+                .clipped()  // stripes stop at the level, like the plain fill
             }
-            content().foregroundStyle(family.content).padding(.horizontal, 14)
+            content().foregroundStyle(fam.content).padding(.horizontal, 14)
         }
         .frame(height: height)
         .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
@@ -292,9 +306,11 @@ struct MacBatteryContent: View {
     let name: String
     let battery: MacBattery
 
+    private var badge: WidgetBadge { WidgetBadge.of(charging: battery.charging, onPower: battery.external, level: battery.level) }
+
     private var status: String {
         if battery.charging { return battery.minutesToFull.map { "Charging · \(Format.duration(minutes: $0)) to full" } ?? "Charging" }
-        if battery.external { return battery.level >= 100 ? "Plugged in · full" : "Plugged in · holding at \(battery.level)%" }
+        if battery.external { return battery.level >= 100 ? "Full · on charger" : "Plugged in" }
         return battery.minutesToEmpty.map { "On battery · \(Format.duration(minutes: $0)) left" } ?? "On battery"
     }
 
@@ -309,7 +325,7 @@ struct MacBatteryContent: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                GlyphView(glyph: BSGlyph.device(kind: "MAC", name: name), size: 22).alignmentGuide(.firstTextBaseline) { $0[.bottom] - 4 }
+                BadgedGlyph(glyph: BSGlyph.device(kind: "MAC", name: name), size: 22, badge: badge).alignmentGuide(.firstTextBaseline) { $0[.bottom] - 4 }
                 Text(name).font(Brand.titleMedium).lineLimit(1)
                 Spacer(minLength: 8)
                 Text("\(battery.level)%").font(Brand.numeralMedium)
@@ -325,11 +341,13 @@ struct PhoneContent: View {
     let phone: PhoneInfo
     let line: String
     var source: RowSource? = nil
+    /// Not connected: the link-break badge instead of the state badge.
+    var away = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                GlyphView(glyph: .phone, size: 20).alignmentGuide(.firstTextBaseline) { $0[.bottom] - 4 }
+                BadgedGlyph(glyph: .phone, size: 20, badge: away ? .offline : WidgetBadge.of(charging: phone.state == "CHARGING", onPower: phone.state == "FULL" || phone.state == "NOT_CHARGING", level: phone.level)).alignmentGuide(.firstTextBaseline) { $0[.bottom] - 4 }
                 Text(phone.name ?? "Your phone").font(Brand.titleMedium).lineLimit(1)
                 Spacer(minLength: 8)
                 Text("\(phone.level ?? 0)%").font(Brand.titleLarge)
@@ -350,22 +368,20 @@ struct DeviceContent: View {
     var homeAssistant = false
     /// The icon the user picked on the phone; it replaces the kind's glyph.
     var icon: String? = nil
+    /// The state badge on the glyph (bolt, plug, !).
+    var badge: WidgetBadge = .none
+    /// Earbuds with a state of their own per part (plugged, not connected).
+    var partBadges: [WidgetBadge?] = [nil, nil, nil]
 
-    private var parts: String {
-        guard device.hasParts else { return "Connected" }
-        var p: [String] = []
-        if let l = device.left { p.append("L \(l)%") }
-        if let r = device.right { p.append("R \(r)%") }
-        if let c = device.caseLevel { p.append("Case \(c)%") }
-        return p.joined(separator: " · ")
-    }
+    /// Without a given line: "Connected" (parts, when there are some, are drawn as bud glyphs).
+    private var plain: String { device.hasParts ? "" : "Connected" }
 
     var body: some View {
         HStack(spacing: 12) {
-            GlyphView(glyph: BSGlyph.device(kind: device.kind.rawValue, minorType: device.minorType, name: device.name, homeAssistant: homeAssistant, icon: icon), size: 24).frame(width: 28)
+            BadgedGlyph(glyph: BSGlyph.device(kind: device.kind.rawValue, minorType: device.minorType, name: device.name, homeAssistant: homeAssistant, icon: icon), size: 24, badge: badge).frame(width: 28)
             VStack(alignment: .leading, spacing: 1) {
                 Text(device.name).font(Brand.titleMedium).lineLimit(1)
-                SourceLine(source: source, text: line ?? parts)
+                SourceLine(source: source, text: line ?? plain, parts: device, partBadges: partBadges)
             }
             Spacer(minLength: 8)
             if let l = device.level { Text("\(l)%").font(Brand.titleMedium) }
@@ -403,6 +419,9 @@ struct LinkSection: View {
         } else {
             let sync = model.link.lastSyncMs.map { "last sync \(Format.ago(from: $0))" } ?? "not synced yet"
             Text(model.link.phoneConnected ? "Phone connected · \(sync)" : "Phone paired · \(sync)").font(Brand.titleMedium)
+            if let note = model.sleepNote {
+                Text(note).font(Brand.bodyMedium).foregroundStyle(Brand.onSurfaceVariant).fixedSize(horizontal: false, vertical: true)
+            }
         }
         Text(Format.history(count: model.historyCount, oldestMs: model.historyOldestMs, waiting: model.historyWaiting, paired: model.link.pairedPhones > 0))
             .font(Brand.bodyMedium).foregroundStyle(Brand.onSurfaceVariant).fixedSize(horizontal: false, vertical: true)

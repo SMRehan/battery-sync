@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Static level fill for the picker preview (phone, clipped at the level). -->
+<!-- Static level fill for the picker preview (accessory, clipped at the level). -->
 <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
-    <solid android:color="@color/widget_phone_fill" />
+    <solid android:color="@color/widget_direct_fill" />
     <corners android:topLeftRadius="@dimen/widget_inner_radius" android:bottomLeftRadius="@dimen/widget_inner_radius" />
 </shape>

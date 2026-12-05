@@ -83,13 +83,15 @@ data class NotifModel(
     val subText: String = "",
     /** Phone state behind the status-bar small icon. */
     val phoneState: PhoneState = PhoneState.NORMAL,
+    /** The phone is critical (red block), also while plugged in and holding; the plug glyph and words stay. */
+    val critical: Boolean = false,
 )
 
 /** The phone's state as the status-bar small icon shows it. Accessories never change it. */
 enum class PhoneState {
     NORMAL, CHARGING, LOW,
 
-    /** On the charger and full ([ChargeDisplay.Kind.FULL_ON_CHARGER]): the small icon carries the plug, not the bolt. */
+    /** On the charger and full, or plugged in and holding at any level ([ChargeDisplay.plug]): the small icon carries the plug, not the bolt. */
     FULL,
 }
 
@@ -213,14 +215,16 @@ object Notifications {
         val rows = NotificationRows.build(others, nowMs)
         val cells = NotificationCells.plan(NotificationCells.build(others, nowMs, ::time, units, cellExtras, signals), layout)
         val charging = phone != null && DisplayRules.displayCharging(phone, nowMs)
+        // On power and holding (BatteryManager NOT_CHARGING): the plug, "plugged in", at any level.
+        val plugged = phone != null && DisplayRules.displayPlugged(phone, nowMs)
         val alarm = alarmLevel?.takeIf { phone != null && charging && it > phone.level }
         // The reading's countdown, moved on to now (the notification can be rebuilt between readings).
         val minutes = phone?.minutesToTarget?.let { (it - (nowMs - phone.timestampMs) / 60_000L).toInt().coerceAtLeast(0) }
         val target = if (charging) alarm else NotificationText.targetOf(prediction ?: phone?.nextPrediction)
         val summary = NotificationText.summarise(history, nowMs)
-        val low = phone != null && !charging && DisplayRules.family(phone, nowMs) == DisplayRules.Family.LOW
+        val low = phone != null && !charging && !plugged && DisplayRules.family(phone, nowMs) == DisplayRules.Family.LOW
         val block = phone?.let {
-            NotificationText.block(it.level, charging, low, minutes, target, alarm, fullEtaMs, nowMs, ::time, certainty, fullApprox)
+            NotificationText.block(it.level, charging, low, minutes, target, alarm, fullEtaMs, nowMs, ::time, certainty, fullApprox, plugged)
         }
         // Times in the marks and the one-line title carry the weekday when a day or more away.
         val markClock: (Long) -> String = { NotificationText.clockLabel(it, nowMs, ::time, ::weekday) }
@@ -239,16 +243,17 @@ object Notifications {
         return NotifModel(
             phone, charging, alarm, fullEtaMs, fullApprox,
             title = phone?.name.let { name ->
-                if (layout.shortTitle) NotificationText.shortTitle(name ?: "battery-sync", phone?.level, charging, phone?.temperatureC, low)
-                else NotificationText.title(name ?: "battery-sync", phone?.level, charging, phone?.temperatureC, low)
+                if (layout.shortTitle) NotificationText.shortTitle(name ?: "battery-sync", phone?.level, charging, phone?.temperatureC, low, plugged)
+                else NotificationText.title(name ?: "battery-sync", phone?.level, charging, phone?.temperatureC, low, plugged)
             },
             text = headText(layout.textLines), collapsedText = NotificationText.connectedText(rows),
             block = block, rows = rows, cells = cells,
             markStart = start, markEnd = end, stats = stats, minutesToTarget = minutes, targetLevel = target, nowMs = nowMs, layout = layout,
-            minimizedTitle = NotificationText.minimizedTitle(phone?.level, charging, low, minutes, target, alarm, fullEtaMs, nowMs, markClock, certainty, fullApprox),
+            minimizedTitle = NotificationText.minimizedTitle(phone?.level, charging, low, minutes, target, alarm, fullEtaMs, nowMs, markClock, certainty, fullApprox, plugged),
             subText = if (charging) NotificationText.chargingSubText(rows, fullEtaMs, fullApprox, nowMs, ::time) else NotificationText.minimizedSubText(rows),
+            critical = phone != null && DisplayRules.family(phone, nowMs) == DisplayRules.Family.LOW,
             phoneState = when {
-                charging && phone != null && ChargeDisplay.of(phone, nowMs) == ChargeDisplay.Kind.FULL_ON_CHARGER -> PhoneState.FULL
+                phone != null && ChargeDisplay.plug(ChargeDisplay.of(phone, nowMs)) -> PhoneState.FULL
                 charging -> PhoneState.CHARGING
                 low -> PhoneState.LOW
                 else -> PhoneState.NORMAL
@@ -393,7 +398,7 @@ object Notifications {
     /** Not charging: the bar is the battery level in the phone's colour, or the low colour. */
     @RequiresApi(36)
     private fun standardStyle(context: Context, level: Int, low: Boolean): Notification.ProgressStyle {
-        val fill = context.getColor(if (low) R.color.notif_low_fill else R.color.notif_phone_fill)
+        val fill = context.getColor(if (low) R.color.notif_low_fill else R.color.notif_self_fill)
         return Notification.ProgressStyle()
             .setStyledByProgress(true)
             .setProgressSegments(listOf(Notification.ProgressStyle.Segment(100).setColor(fill)))
@@ -459,8 +464,8 @@ object Notifications {
 
     @RequiresApi(36)
     private fun progressStyle(context: Context, level: Int, alarm: Int?): Notification.ProgressStyle {
-        val fill = context.getColor(R.color.notif_phone_fill)
-        val track = context.getColor(R.color.notif_phone_track)
+        val fill = context.getColor(R.color.notif_self_fill)
+        val track = context.getColor(R.color.notif_self_track)
         val segments = if (alarm != null && alarm in 1..99) {
             listOf(Notification.ProgressStyle.Segment(alarm).setColor(fill), Notification.ProgressStyle.Segment(100 - alarm).setColor(track))
         } else {
@@ -469,7 +474,7 @@ object Notifications {
         return Notification.ProgressStyle()
             .setStyledByProgress(true)
             .setProgressSegments(segments)
-            .setProgressPoints(if (alarm != null && alarm in 1..99) listOf(Notification.ProgressStyle.Point(alarm).setColor(context.getColor(R.color.notif_phone_content))) else emptyList())
+            .setProgressPoints(if (alarm != null && alarm in 1..99) listOf(Notification.ProgressStyle.Point(alarm).setColor(context.getColor(R.color.notif_self_content))) else emptyList())
             .setProgress(level)
             .setProgressTrackerIcon(Icon.createWithResource(context, R.drawable.ic_bs_bolt))
     }
@@ -486,8 +491,9 @@ object Notifications {
     }
 
     private fun palette(f: DisplayRules.Family) = when (f) {
-        DisplayRules.Family.PHONE -> Palette(R.drawable.notif_track_phone, R.drawable.notif_fill_phone, R.drawable.notif_fill_phone_chg, R.color.notif_phone_content, R.drawable.notif_cell_track_phone)
-        DisplayRules.Family.ACCESSORY -> Palette(R.drawable.notif_track_acc, R.drawable.notif_fill_acc, R.drawable.notif_fill_acc_chg, R.color.notif_acc_content, R.drawable.notif_cell_track_acc)
+        DisplayRules.Family.SELF -> Palette(R.drawable.notif_track_self, R.drawable.notif_fill_self, R.drawable.notif_fill_self_chg, R.color.notif_self_content, R.drawable.notif_cell_track_self)
+        DisplayRules.Family.DIRECT -> Palette(R.drawable.notif_track_direct, R.drawable.notif_fill_direct, R.drawable.notif_fill_direct_chg, R.color.notif_direct_content, R.drawable.notif_cell_track_direct)
+        DisplayRules.Family.RELAYED -> Palette(R.drawable.notif_track_relayed, R.drawable.notif_fill_relayed, R.drawable.notif_fill_relayed_chg, R.color.notif_relayed_content, R.drawable.notif_cell_track_relayed)
         DisplayRules.Family.LOW -> Palette(R.drawable.notif_track_low, R.drawable.notif_fill_low, R.drawable.notif_fill_low_chg, R.color.notif_low_content, R.drawable.notif_cell_track_low)
         DisplayRules.Family.STALE -> Palette(R.drawable.notif_track_stale, R.drawable.notif_fill_stale, R.drawable.notif_fill_stale_chg, R.color.notif_stale_content, R.drawable.notif_cell_track_stale)
     }
@@ -525,7 +531,7 @@ object Notifications {
             rv.setViewVisibility(R.id.notif_block, View.GONE)
             return
         }
-        val p = palette(if (block.low) DisplayRules.Family.LOW else DisplayRules.Family.PHONE)
+        val p = palette(if (block.low || m.critical) DisplayRules.Family.LOW else DisplayRules.Family.SELF)
         val ink = context.getColor(p.content)
         rv.setInt(R.id.notif_block, "setBackgroundResource", p.track)
         rv.setImageViewResource(R.id.notif_block_fill, p.fill(ChargingFill.shows(m.charging, m.phone?.level ?: 0)))

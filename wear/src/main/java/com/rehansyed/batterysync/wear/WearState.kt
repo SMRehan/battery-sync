@@ -83,11 +83,7 @@ object WearState {
         val raw = i.getIntExtra(BatteryManager.EXTRA_LEVEL, -1).takeIf { it >= 0 } ?: return null
         val scale = i.getIntExtra(BatteryManager.EXTRA_SCALE, 100).takeIf { it > 0 } ?: 100
         val plugged = i.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0
-        val status = when (i.getIntExtra(BatteryManager.EXTRA_STATUS, 0)) {
-            BatteryManager.BATTERY_STATUS_CHARGING -> ChargeState.CHARGING
-            BatteryManager.BATTERY_STATUS_FULL -> ChargeState.FULL
-            else -> if (plugged) ChargeState.CHARGING else ChargeState.DISCHARGING
-        }
+        val status = com.rehansyed.batterysync.shared.WatchPower.chargeState(i.getIntExtra(BatteryManager.EXTRA_STATUS, 0), plugged)
         val bm = c.getSystemService(BatteryManager::class.java)
         val rawCurrent = bm?.getLongProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW)
         val currentMa = WatchCurrent.toMa(rawCurrent, status, learnCurrent(c, rawCurrent, status))
@@ -164,13 +160,13 @@ object WearState {
         // The version and the install permission are part of the key, so the first report after an update
         // (or after the one-time grant) always goes out.
         // The charging screen's grants and turn too, so the phone's setting row follows them within a report.
-        val key = "${s.level}:${s.isCharging}:${s.appVersionCode}:${s.appInstallAllowed}" +
+        val key = "${s.level}:${s.isCharging}:${s.chargeState}:${s.appVersionCode}:${s.appInstallAllowed}" +
             ":${s.chargingRotationAllowed}:${s.chargingAutoAllowed}:${s.chargingTurns}"
         val last = prefs(c).getString(KEY_LAST_SENT, null)
         val now = System.currentTimeMillis()
         val lastMs = prefs(c).getLong(KEY_LAST_SENT_MS, 0L).takeIf { it > 0 }
         if (!force && key == last && !ReadingStoreRule.repeatDue(lastMs, now)) return
-        val chargeChanged = last?.split(':')?.getOrNull(1) != s.isCharging.toString()
+        val chargeChanged = last?.split(':')?.getOrNull(1) != s.isCharging.toString() || last?.split(':')?.getOrNull(2) != s.chargeState.toString()
         val req = PutDataMapRequest.create(Protocol.PATH_WATCH_BATTERY).apply {
             dataMap.putByteArray(Protocol.KEY_PAYLOAD, Protocol.encode(s))
             // Makes every report a changed item, so the Data Layer delivers a heartbeat too.
