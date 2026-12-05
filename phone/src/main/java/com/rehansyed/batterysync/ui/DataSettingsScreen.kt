@@ -144,6 +144,12 @@ fun DataSettingsScreen(vm: AppViewModel) {
                 ToggleRule("Screen-on band", "Along the bottom of the chart", settings.showScreenBand) { v -> change { s -> s.copy(showScreenBand = v) } }
             }
         }
+        item { GroupLabel("Widget") }
+        item {
+            SettingsGroup {
+                ToggleRule("Hide disconnected devices", "Leave devices that are not connected out of the home-screen widget. The app's list keeps them.", settings.hideDisconnectedOnWidget) { v -> change { s -> s.copy(hideDisconnectedOnWidget = v) } }
+            }
+        }
         item { GroupLabel("Summaries") }
         item {
             SettingsGroup {

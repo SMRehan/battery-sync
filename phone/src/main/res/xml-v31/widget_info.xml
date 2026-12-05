@@ -1,14 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- The one widget: 4x2 when placed, any size from 1x1 up when resized. Android 12+ takes the target cells and lists every size it can be shown at;
+     earlier versions use the minimum size and the reported min/max sizes (WidgetSizes). -->
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
-    android:description="@string/widget_desc_wide"
+    android:description="@string/widget_desc"
     android:minWidth="250dp"
     android:minHeight="110dp"
-    android:resizeMode="none"
+    android:minResizeWidth="40dp"
+    android:minResizeHeight="40dp"
+    android:resizeMode="horizontal|vertical"
     android:targetCellWidth="4"
     android:targetCellHeight="2"
     android:updatePeriodMillis="1800000"
-    android:previewImage="@drawable/widget_preview_hero"
-    android:previewLayout="@layout/widget_preview_hero"
+    android:previewImage="@drawable/widget_preview"
+    android:previewLayout="@layout/widget_preview"
     android:initialLayout="@layout/widget_flow_root"
     android:configure="com.rehansyed.batterysync.widget.WidgetConfigActivity"
     android:widgetFeatures="reconfigurable|configuration_optional"
