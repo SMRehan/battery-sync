@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Debug builds only: the ring bitmap preview, the glyph sheet and the complication state seeding hook (no phone needed). -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- The probe variants read a resource of the Analog M4 face package. -->
+    <queries><package android:name="com.amoledwatchfaces.analogm4" /></queries>
     <application>
         <activity android:name=".complication.RingPreviewActivity" android:exported="true" android:taskAffinity="" />
         <activity android:name=".complication.IconSheetActivity" android:exported="true" android:taskAffinity="" />

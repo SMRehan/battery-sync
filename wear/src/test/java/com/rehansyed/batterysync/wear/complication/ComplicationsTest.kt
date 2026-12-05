@@ -230,17 +230,18 @@ class ComplicationsTest {
             // Each icon tinted only while its device charges (green) or is critical (red).
             assertEquals(tag, tintFor(pl), tintOf(d.monochromaticImage!!.image))
             assertEquals(tag, tintFor(wl), tintOf(d.monochromaticImage!!.ambientImage!!))
-            // No SmallImage, whatever the state: the colour is the tint of the monochromatic image alone.
-            assertNull(tag, d.smallImage)
+            // A SmallImage in every state (Analog M4 draws only that and keeps the last one): the watch rides in its ambient image.
+            assertEquals(tag, SmallImageType.ICON, d.smallImage!!.type)
+            assertNotNull(tag, d.smallImage!!.ambientImage)
             assertTargetsLauncher(tag, d.tapAction)
         }
         val noWatch = buildCombined(c, device(State.NORMAL), null, GlyphStyle.INSIDE, now) as LongTextComplicationData
         assertEquals(R.drawable.ic_bs_watch, noWatch.monochromaticImage!!.ambientImage!!.resId)
-        assertNull(noWatch.smallImage)
+        assertNotNull(noWatch.smallImage)
         val away = buildCombined(c, away().copy(level = 50), device(State.NORMAL, DeviceKind.WATCH), GlyphStyle.INSIDE, now) as LongTextComplicationData
         assertEquals("﻿50% 1h", away.text.getTextAt(c.resources, java.time.Instant.EPOCH).toString())
         assertEquals(R.drawable.ic_bs_phoneoff, away.monochromaticImage!!.image.resId)
-        assertNull(away.smallImage)
+        assertNotNull(away.smallImage) // a not-connected phone is drawn too: a white not-connected glyph, never nothing
     }
 
     private fun assertTargetsLauncher(tag: String, tap: PendingIntent?) {
@@ -330,14 +331,9 @@ class ComplicationsTest {
 
     private val replacing = listOf(NeutralImage.ICON_RES, NeutralImage.PHOTO_RES, NeutralImage.TRANSPARENT, NeutralImage.WHITE)
 
-    @Test fun theDefaultSendsNoSmallImageInAnyState() {
-        // A face keeps drawing the last SmallImage it was given, so none is ever sent: the state is the glyph and the mono tint.
+    @Test fun theDeviceComplicationsSendNoSmallImageInAnyState() {
+        // A face keeps drawing the last SmallImage it was given, so none is sent: the state is the glyph and the mono tint.
         assertEquals(NeutralImage.NEVER, NEUTRAL_IMAGE)
-        for (pl in State.entries) for (wl in State.entries) {
-            val d = buildCombined(c, device(pl), device(wl, DeviceKind.WATCH), GlyphStyle.INSIDE, now)
-            assertNull("$pl/$wl", smallOf(d))
-            assertNotNull("$pl/$wl", (d as LongTextComplicationData).monochromaticImage)
-        }
         for (type in listOf(ComplicationType.RANGED_VALUE, ComplicationType.SHORT_TEXT, ComplicationType.LONG_TEXT, ComplicationType.MONOCHROMATIC_IMAGE))
             for (look in State.entries) {
                 val d = buildDeviceData(c, type, device(look), "Phone", ComplicationSource.PHONE, GlyphStyle.INSIDE, now)!!
@@ -345,57 +341,30 @@ class ComplicationsTest {
             }
     }
 
-    @Test fun aStrategyThatAttachesASmallImageAttachesOneInEveryState() {
-        // Charging, critical and neutral alike: each update then carries its own SmallImage, so none can be left over from an earlier one.
-        for (mode in replacing) for (pl in State.entries) for (wl in State.entries) {
-            val tag = "$mode $pl $wl"
-            val d = buildCombined(c, device(pl), device(wl, DeviceKind.WATCH), GlyphStyle.INSIDE, now, mode) as LongTextComplicationData
-            assertNotNull(tag, d.smallImage)
-            assertNotNull(tag, d.smallImage!!.ambientImage)
-            assertEquals(tag, if (mode == NeutralImage.PHOTO_RES && pl !in setOf(State.CHARGING, State.CRITICAL) && wl !in setOf(State.CHARGING, State.CRITICAL)) SmallImageType.PHOTO else SmallImageType.ICON, d.smallImage!!.type)
-        }
-    }
-
-    @Test fun neverAttachesNoSmallImageInAnyStateAndTheStateStaysInTheMonochromeImage() {
+    @Test fun theCombinedComplicationSendsASmallImageInEveryState() {
+        // Analog M4 draws only the SmallImage there (times its theme colour) and keeps the last one, so every update carries its own.
+        assertEquals(NeutralImage.WHITE, COMBINED_NEUTRAL_IMAGE)
         for (pl in State.entries) for (wl in State.entries) {
-            val tag = "$pl $wl"
-            val d = buildCombined(c, device(pl), device(wl, DeviceKind.WATCH), GlyphStyle.INSIDE, now, NeutralImage.NEVER) as LongTextComplicationData
-            assertNull(tag, d.smallImage)
-            assertEquals(tag, tintFor(pl), tintOf(d.monochromaticImage!!.image))
-            assertEquals(tag, ComplicationIcons.glyph(DeviceKind.PHONE, pl, GlyphStyle.INSIDE), d.monochromaticImage!!.image.resId)
+            val d = buildCombined(c, device(pl), device(wl, DeviceKind.WATCH), GlyphStyle.INSIDE, now) as LongTextComplicationData
+            assertNotNull("$pl/$wl", d.smallImage)
+            assertNotNull("$pl/$wl", d.smallImage!!.ambientImage)
+            assertNotNull("$pl/$wl", d.monochromaticImage)
         }
     }
 
-    @Test fun noneAttachesOnlyWhileColouredWhichIsWhatCanStick() {
-        val charging = buildCombined(c, device(State.CHARGING), device(State.NORMAL, DeviceKind.WATCH), GlyphStyle.INSIDE, now, NeutralImage.NONE) as LongTextComplicationData
-        val neutral = buildCombined(c, device(State.NORMAL), device(State.NORMAL, DeviceKind.WATCH), GlyphStyle.INSIDE, now, NeutralImage.NONE) as LongTextComplicationData
-        assertNotNull(charging.smallImage); assertNull(neutral.smallImage)
-    }
-
-    /** The watch's icon (the monochromatic image's ambient image: the slot Analog M4 reads for it) is the same whatever the neutral strategy. */
-    @Test fun theWatchIconDoesNotChangeWithTheStrategy() {
-        for (pl in State.entries) for (wl in State.entries) {
-            val base = buildCombined(c, device(pl), device(wl, DeviceKind.WATCH), GlyphStyle.INSIDE, now, NeutralImage.NONE) as LongTextComplicationData
-            for (mode in NeutralImage.entries) {
-                val d = buildCombined(c, device(pl), device(wl, DeviceKind.WATCH), GlyphStyle.INSIDE, now, mode) as LongTextComplicationData
-                val tag = "$mode $pl $wl"
-                assertEquals(tag, base.monochromaticImage!!.ambientImage!!.resId, d.monochromaticImage!!.ambientImage!!.resId)
-                assertEquals(tag, tintOf(base.monochromaticImage!!.ambientImage!!), tintOf(d.monochromaticImage!!.ambientImage!!))
-            }
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Test fun theCombinedSmallImageIsWhiteWhenNeutralGreenWhenChargingRedWhenCritical() {
+        fun opaque(look: State): List<Int> {
+            val d = buildCombined(c, device(look), device(State.NORMAL, DeviceKind.WATCH), GlyphStyle.INSIDE, now) as LongTextComplicationData
+            val drawable = d.smallImage!!.image.loadDrawable(c)!!
+            val b = Bitmap.createBitmap(ColourIcons.SIZE, ColourIcons.SIZE, Bitmap.Config.ARGB_8888)
+            drawable.setBounds(0, 0, b.width, b.height)
+            drawable.draw(android.graphics.Canvas(b))
+            return pixels(b).filter { Color.alpha(it) > 200 }
         }
-    }
-
-    @Test fun deviceDataFollowsTheSameStrategies() {
-        val types = listOf(ComplicationType.SHORT_TEXT, ComplicationType.RANGED_VALUE, ComplicationType.LONG_TEXT)
-        for (type in types) for (look in listOf(State.CHARGING, State.NORMAL, State.CRITICAL)) {
-            for (mode in replacing) assertNotNull("$type $look $mode", smallOf(buildDeviceData(c, type, device(look), "Phone", ComplicationSource.PHONE, GlyphStyle.INSIDE, now, mode)!!))
-            assertNull("$type $look NEVER", smallOf(buildDeviceData(c, type, device(look), "Phone", ComplicationSource.PHONE, GlyphStyle.INSIDE, now, NeutralImage.NEVER)!!))
-        }
-        // A SMALL_IMAGE complication must carry an image: it gets the neutral white one, whatever the strategy.
-        for (mode in NeutralImage.entries) for (look in State.entries) {
-            val d = buildDeviceData(c, ComplicationType.SMALL_IMAGE, device(look), "Phone", ComplicationSource.PHONE, GlyphStyle.INSIDE, now, mode)
-            assertNotNull("$mode $look", smallOf(d!!))
-        }
+        assertTrue(opaque(State.NORMAL).let { it.size > 100 && it.all(::isWhite) })
+        assertTrue(opaque(State.CHARGING).let { it.size > 100 && it.all(::isGreen) })
+        assertTrue(opaque(State.CRITICAL).let { it.size > 100 && it.all(::isRed) })
     }
 
     @Test fun criticalIsAFilledGlyphLikeCharging() {

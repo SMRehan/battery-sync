@@ -3,11 +3,6 @@ package com.rehansyed.batterysync.mac
 import android.bluetooth.le.ScanSettings
 import android.content.Context
 import android.util.Log
-import androidx.work.CoroutineWorker
-import androidx.work.ExistingPeriodicWorkPolicy
-import androidx.work.PeriodicWorkRequestBuilder
-import androidx.work.WorkManager
-import androidx.work.WorkerParameters
 import com.rehansyed.batterysync.data.Repository
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -20,12 +15,12 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import com.rehansyed.batterysync.shared.MacMerge
 import com.rehansyed.batterysync.shared.PhoneSnapshot
+import com.rehansyed.batterysync.shared.PollBackoff
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.TimeUnit
 
 /**
  * [MacLinkStore] over the app's [MacPairingStore] for ONE Mac: [slot] is that Mac's pairing (null until a pairing is saved by
@@ -75,6 +70,8 @@ class MacSync private constructor(private val app: Context) {
     private val prefs = app.getSharedPreferences("mac-sync", Context.MODE_PRIVATE)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val gates = ConcurrentHashMap<String, Mutex>()
+    /** Per Mac: unreachable results in a row and the time of the last attempt, for the 15-minute job's back-off ([PollBackoff]). */
+    private val backoffPrefs = app.getSharedPreferences("mac-backoff", Context.MODE_PRIVATE)
 
     init { migrateSyncPrefs() }
 
@@ -158,6 +155,7 @@ class MacSync private constructor(private val app: Context) {
     private fun note(r: MacSyncResult, link: PairingStoreAdapter, transport: BleMacTransport?, nowMs: Long = System.currentTimeMillis()) {
         if (r.failure == MacLinkFailure.BUSY) return
         val slot = link.slot ?: return
+        noteReach(slot, r, nowMs)
         pairingStore.update(slot) { p ->
             var next = p
             if (r.recorded > 0) next = next.copy(lastSyncMs = nowMs, address = transport?.peerAddress ?: next.address)
@@ -181,7 +179,7 @@ class MacSync private constructor(private val app: Context) {
      * No wake lock: it runs inside the job or service that called it. [minGapMs] skips a Mac (BUSY) whose snapshot was recorded more
      * recently than that. The result adds up the Macs; its failure is the first one, and only when nothing was recorded at all.
      */
-    suspend fun syncOnce(budgetMs: Long = 20_000, minGapMs: Long = 0): MacSyncResult {
+    suspend fun syncOnce(budgetMs: Long = 20_000, minGapMs: Long = 0, backoff: Boolean = false): MacSyncResult {
         val recs = pairingStore.all()
         if (recs.isEmpty()) return MacSyncResult(0, 0, MacLinkFailure.NOT_PAIRED)
         var recorded = 0
@@ -190,7 +188,7 @@ class MacSync private constructor(private val app: Context) {
         var failure: MacLinkFailure? = null
         var attempted = false
         for (rec in recs) {
-            val r = syncMac(rec.slot, budgetMs, minGapMs)
+            val r = syncMac(rec.slot, budgetMs, minGapMs, backoff)
             if (r.failure == MacLinkFailure.BUSY) { lastSeq = maxOf(lastSeq, r.lastSeq); continue }
             attempted = true
             recorded += r.recorded; history += r.historyRecords; lastSeq = maxOf(lastSeq, r.lastSeq)
@@ -200,9 +198,25 @@ class MacSync private constructor(private val app: Context) {
         return MacSyncResult(recorded, lastSeq, if (recorded > 0) null else failure, history)
     }
 
-    private suspend fun syncMac(slot: String, budgetMs: Long, minGapMs: Long): MacSyncResult {
+    /** The unreachable-in-a-row count and the last attempt time of [slot]. */
+    private fun backoffOf(slot: String): Pair<Int, Long> = backoffPrefs.getInt("$slot.fails", 0) to backoffPrefs.getLong("$slot.at", 0L)
+
+    /** Counts an attempt: a recorded snapshot clears the count, a Mac that could not be reached adds to it, anything else leaves it. */
+    private fun noteReach(slot: String, r: MacSyncResult, nowMs: Long) {
+        val unreachable = r.recorded == 0 && r.failure in UNREACHABLE
+        val fails = when {
+            r.recorded > 0 -> 0
+            unreachable -> backoffOf(slot).first + 1
+            else -> backoffOf(slot).first
+        }
+        backoffPrefs.edit().putInt("$slot.fails", fails).putLong("$slot.at", nowMs).apply()
+    }
+
+    private suspend fun syncMac(slot: String, budgetMs: Long, minGapMs: Long, backoff: Boolean): MacSyncResult {
         val rec = pairingStore.bySlot(slot) ?: return MacSyncResult(0, 0, MacLinkFailure.NOT_PAIRED)
         val now = System.currentTimeMillis()
+        // A Mac that has been out of reach for a while is not scanned for on every tick (a skip says nothing, like a busy one).
+        if (backoff && backoffOf(slot).let { (fails, at) -> PollBackoff.inWait(fails, at, now) }) return MacSyncResult(0, rec.lastSeq, MacLinkFailure.BUSY)
         if (minGapMs > 0 && now - rec.lastSyncMs < minGapMs) return MacSyncResult(0, rec.lastSeq, MacLinkFailure.BUSY)
         if (pairingActive) return MacSyncResult(0, rec.lastSeq, MacLinkFailure.BUSY)
         val mutex = gate(slot)
@@ -288,7 +302,7 @@ class MacSync private constructor(private val app: Context) {
                                 pairingStore.update(slot) { it.copy(failure = null, lastSyncMs = if (synced) System.currentTimeMillis() else 0L, address = transport.peerAddress ?: it.address) }
                             }
                             refresh()
-                            MacSyncWorker.schedule(app)
+                            com.rehansyed.batterysync.sync.PeriodicSync.ensure(app)
                         }
                     }
                 } finally {
@@ -319,7 +333,7 @@ class MacSync private constructor(private val app: Context) {
         val rec = pairingStore.all().firstOrNull { it.slot == macIdOrSlot || it.macId == macIdOrSlot }
         rec?.let { holds.remove(it.slot)?.cancel() }
         pairingStore.forget(macIdOrSlot)
-        if (!pairingStore.isPaired) MacSyncWorker.cancel(app)
+        if (!pairingStore.isPaired) com.rehansyed.batterysync.sync.PeriodicSync.ensure(app)
         refresh()
     }
 
@@ -330,6 +344,8 @@ class MacSync private constructor(private val app: Context) {
 
     companion object {
         private const val TAG = "MacLink"
+        /** Results that mean the Mac was not there to talk to (asleep, away, Bluetooth off at its end). */
+        private val UNREACHABLE = setOf(MacLinkFailure.NOT_FOUND, MacLinkFailure.CONNECT_FAILED, MacLinkFailure.TIMEOUT, MacLinkFailure.GATT_ERROR, MacLinkFailure.DISCONNECTED)
         private const val KEY_LAST_SYNC = "lastSyncMs"
         private const val KEY_FAILURE = "failure"
         private const val KEY_ADDRESS = "address"
@@ -341,33 +357,6 @@ class MacSync private constructor(private val app: Context) {
 
         fun get(context: Context): MacSync = instance ?: synchronized(this) {
             instance ?: MacSync(context.applicationContext).also { instance = it }
-        }
-    }
-}
-
-/** The 15 minute Mac sync (WorkManager periodic work, the shortest period it allows): one [MacSync.syncOnce] with a 20 s budget. */
-class MacSyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
-    override suspend fun doWork(): Result {
-        val store = MacPairingStore(applicationContext)
-        if (!store.isPaired) { cancel(applicationContext); return Result.success() }
-        runCatching { MacSync.get(applicationContext).syncOnce(budgetMs = BUDGET_MS) }
-        // Failures are in the status the Macs card shows; a retry with WorkManager's backoff would only burn battery.
-        return Result.success()
-    }
-
-    companion object {
-        const val NAME = "mac_sync"
-        const val BUDGET_MS = 20_000L
-        const val PERIOD_MIN = 15L
-
-        /** Keeps the queued job when there is one; call on app start (when a Mac is paired) and after pairing. */
-        fun schedule(context: Context) {
-            val request = PeriodicWorkRequestBuilder<MacSyncWorker>(PERIOD_MIN, TimeUnit.MINUTES).build()
-            WorkManager.getInstance(context).enqueueUniquePeriodicWork(NAME, ExistingPeriodicWorkPolicy.KEEP, request)
-        }
-
-        fun cancel(context: Context) {
-            WorkManager.getInstance(context).cancelUniqueWork(NAME)
         }
     }
 }

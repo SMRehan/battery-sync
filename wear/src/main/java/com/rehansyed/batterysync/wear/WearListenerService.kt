@@ -24,14 +24,20 @@ class WearListenerService : WearableListenerService() {
         events.filter { it.type == DataEvent.TYPE_CHANGED && it.dataItem.uri.path != Protocol.PATH_WATCH_RESTORE }.forEach { e ->
             val bytes = DataMapItem.fromDataItem(e.dataItem).dataMap.getByteArray(Protocol.KEY_PAYLOAD) ?: return@forEach
             when (e.dataItem.uri.path) {
-                Protocol.PATH_PHONE_BATTERY -> { WearState.savePhone(this, bytes); changed = true }
-                Protocol.PATH_DEVICES -> { WearState.saveDevices(this, bytes); changed = true }
+                // Only a report that differs from the stored one redraws the complications and tiles.
+                Protocol.PATH_PHONE_BATTERY -> if (WearState.savePhone(this, bytes)) changed = true
+                Protocol.PATH_DEVICES -> if (WearState.saveDevices(this, bytes)) changed = true
                 Protocol.PATH_WATCH_SETTINGS -> ChargingScreenRotation.onSettings(this, bytes)
             }
         }
         if (changed) WearState.refreshComplications(this)
-        // Piggyback: whenever the phone talks to us, report the watch too if it changed.
-        runBlocking { WearState.reportWatch(this@WearListenerService); WatchDeviceReporter.report(this@WearListenerService) }
+        // Piggyback: when the phone talks to us, report the watch too if it changed. At most once a minute: the checks read the battery
+        // and the bonded devices, and the periodic report and the charge worker cover the rest.
+        val now = System.currentTimeMillis()
+        if (now - lastPiggybackMs >= PIGGYBACK_GAP_MS || now < lastPiggybackMs) {
+            lastPiggybackMs = now
+            runBlocking { WearState.reportWatch(this@WearListenerService); WatchDeviceReporter.report(this@WearListenerService) }
+        }
     }
 
     /** The phone sending a newer watch build (sideload builds only; the Play build ignores it).
@@ -63,5 +69,10 @@ class WearListenerService : WearableListenerService() {
         WearState.refreshComplications(this)
         // The phone is back: send the readings it missed.
         if (info.nodes.isNotEmpty()) runBlocking { WatchBacklogSync.sync(this@WearListenerService, force = true) }
+    }
+
+    private companion object {
+        const val PIGGYBACK_GAP_MS = 60_000L
+        @Volatile var lastPiggybackMs = 0L
     }
 }
