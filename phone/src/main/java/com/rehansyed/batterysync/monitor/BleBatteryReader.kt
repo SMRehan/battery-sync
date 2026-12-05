@@ -12,6 +12,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
+import com.rehansyed.batterysync.shared.PollBackoff
 import java.util.UUID
 
 /**
@@ -19,7 +20,7 @@ import java.util.UUID
  * (`BluetoothDevice.getBatteryLevel` / the battery broadcast): reads the standard BLE Battery
  * Service (0x180F, characteristic 0x2A19) over GATT. Needs BLUETOOTH_CONNECT only (no location).
  *
- * Reads once on connect and again every 15 min while the device stays connected. When the
+ * Reads once on connect and again every 15 min while the device stays connected (the gap doubles, up to 2 h, while reads give nothing; a device with no battery service is left alone until it reconnects). When the
  * characteristic supports notifications the GATT link is kept for them; otherwise it is closed
  * right after each read. Everything is closed on [forget] (ACL disconnect) and [stop].
  */
@@ -37,6 +38,17 @@ class BleBatteryReader(
         var timeout: Runnable? = null
         var next: Runnable? = null
         var notifying = false
+        /** Reads in a row that gave no level (a timeout, an error); a level resets it. Stretches the gap to the next read. */
+        var failures = 0
+        var gotLevel = false
+        /** The device has no battery service: reading it again cannot help until it reconnects (a new session). */
+        var noService = false
+
+        /** Ends this attempt without a level: counts it, then closes. */
+        fun failed() {
+            if (!gotLevel) failures++
+            closeGatt()
+        }
 
         @SuppressLint("MissingPermission")
         fun closeGatt() {
@@ -78,9 +90,10 @@ class BleBatteryReader(
 
     @SuppressLint("MissingPermission")
     private fun attempt(s: Session) {
-        if (sessions[s.device.address] !== s) return
+        if (sessions[s.device.address] !== s || s.noService) return
         s.next?.let(handler::removeCallbacks)
-        s.next = Runnable { attempt(s) }.also { handler.postDelayed(it, REREAD_MS) }
+        s.next = Runnable { attempt(s) }.also { handler.postDelayed(it, PollBackoff.bleReadGapMs(s.failures)) }
+        s.gotLevel = false
         // The system may have started reporting a level since: then it is the better source.
         if (systemLevel(s.device) != null) return
         if (s.gatt != null) {
@@ -94,7 +107,7 @@ class BleBatteryReader(
             if (Build.VERSION.SDK_INT >= 23) s.device.connectGatt(context, false, callback, BluetoothDevice.TRANSPORT_LE)
             else s.device.connectGatt(context, false, callback)
         }.onFailure { Log.w(TAG, "connectGatt failed: ${it.message}") }.getOrNull()
-        s.timeout = Runnable { Log.d(TAG, "gatt timeout ${s.device.address}"); s.closeGatt() }.also { handler.postDelayed(it, TIMEOUT_MS) }
+        s.timeout = Runnable { Log.d(TAG, "gatt timeout ${s.device.address}"); s.failed() }.also { handler.postDelayed(it, TIMEOUT_MS) }
     }
 
     @SuppressLint("MissingPermission")
@@ -103,7 +116,7 @@ class BleBatteryReader(
             if (newState == BluetoothProfile.STATE_CONNECTED && status == BluetoothGatt.GATT_SUCCESS) {
                 runCatching { gatt.discoverServices() }
             } else if (newState == BluetoothProfile.STATE_DISCONNECTED || status != BluetoothGatt.GATT_SUCCESS) {
-                handler.post { if (s.gatt === gatt) s.closeGatt() else runCatching { gatt.close() } }
+                handler.post { if (s.gatt === gatt) s.failed() else runCatching { gatt.close() } }
             }
         }
 
@@ -111,7 +124,15 @@ class BleBatteryReader(
             val c = gatt.getService(BATTERY_SERVICE)?.getCharacteristic(BATTERY_LEVEL)
             if (status != BluetoothGatt.GATT_SUCCESS || c == null) {
                 Log.d(TAG, "no battery service on ${s.device.address}")
-                handler.post { s.closeGatt() }
+                handler.post {
+                    if (status == BluetoothGatt.GATT_SUCCESS) {
+                        // Services read fine and there is no battery one: stop asking until the device reconnects.
+                        s.noService = true
+                        s.next?.let(handler::removeCallbacks)
+                        s.next = null
+                        s.closeGatt()
+                    } else s.failed()
+                }
                 return
             }
             runCatching { gatt.readCharacteristic(c) }
@@ -135,11 +156,11 @@ class BleBatteryReader(
         override fun onCharacteristicChanged(gatt: BluetoothGatt, c: BluetoothGattCharacteristic, value: ByteArray) = publish(c, value)
 
         override fun onDescriptorWrite(gatt: BluetoothGatt, d: BluetoothGattDescriptor, status: Int) {
-            if (status != BluetoothGatt.GATT_SUCCESS) handler.post { s.closeGatt() }
+            if (status != BluetoothGatt.GATT_SUCCESS) handler.post { s.failed() }
         }
 
         private fun handleRead(gatt: BluetoothGatt, c: BluetoothGattCharacteristic, value: ByteArray?, status: Int) {
-            if (status != BluetoothGatt.GATT_SUCCESS) { handler.post { s.closeGatt() }; return }
+            if (status != BluetoothGatt.GATT_SUCCESS) { handler.post { s.failed() }; return }
             publish(c, value)
             if (s.notifying || (c.properties and BluetoothGattCharacteristic.PROPERTY_NOTIFY != 0 && enableNotifications(gatt, c))) {
                 s.notifying = true
@@ -153,7 +174,7 @@ class BleBatteryReader(
             if (c.uuid != BATTERY_LEVEL) return
             val level = value?.firstOrNull()?.toInt()?.and(0xFF) ?: return
             Log.d(TAG, "ble level ${s.device.address} = $level")
-            if (level in 0..100) handler.post { onLevel(s.device, level) }
+            if (level in 0..100) handler.post { s.gotLevel = true; s.failures = 0; onLevel(s.device, level) }
         }
 
         private fun enableNotifications(gatt: BluetoothGatt, c: BluetoothGattCharacteristic): Boolean = runCatching {
@@ -172,7 +193,6 @@ class BleBatteryReader(
 
     companion object {
         private const val TAG = "BleBatteryReader"
-        private const val REREAD_MS = 15 * 60_000L
         private const val TIMEOUT_MS = 20_000L
         private val BATTERY_SERVICE: UUID = UUID.fromString("0000180F-0000-1000-8000-00805F9B34FB")
         private val BATTERY_LEVEL: UUID = UUID.fromString("00002A19-0000-1000-8000-00805F9B34FB")

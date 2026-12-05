@@ -45,6 +45,8 @@ import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.isActive
@@ -225,9 +227,12 @@ class MonitorService : LifecycleService() {
             WidgetUpdater.update(this) // home-screen widgets (debounced)
             lifecycleScope.launch { engine.onOtherDevices(others, System.currentTimeMillis()) }
             lifecycleScope.launch { checkAccessories(others) }
-        }.debounce(5_000).onEach { all ->
-            PhoneWearSync.pushDevices(this, all.filter { it.deviceId != BatteryReader.PHONE_ID && it.kind != DeviceKind.WATCH })
-        }.launchIn(lifecycleScope)
+        }.debounce(5_000)
+            // The list also changes with the phone's own row (every 1 % step); the watch only needs it when another device changed.
+            .map { all -> all.filter { it.deviceId != BatteryReader.PHONE_ID && it.kind != DeviceKind.WATCH } }
+            .distinctUntilChanged()
+            .onEach { toWatch -> PhoneWearSync.pushDevices(this, toWatch) }
+            .launchIn(lifecycleScope)
     }
 
     private fun handle(intent: Intent?, forcePush: Boolean = false) {

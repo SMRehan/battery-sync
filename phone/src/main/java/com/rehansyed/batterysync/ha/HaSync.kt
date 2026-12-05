@@ -5,11 +5,9 @@ import android.os.Build
 import android.util.Log
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
-import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
-import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.rehansyed.batterysync.data.Repository
@@ -19,7 +17,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.withLock
-import java.util.concurrent.TimeUnit
 
 /**
  * Reads the ticked Home Assistant sensors: every 15 minutes (WorkManager, needs a network), when the app opens or
@@ -27,7 +24,6 @@ import java.util.concurrent.TimeUnit
  * since the last good sync (10 days for a newly ticked one) and stores the readings under Home Assistant's own times.
  */
 object HaSync {
-    private const val PERIODIC = "home-assistant-poll"
     private const val NOW = "home-assistant-poll-now"
     /** App-open syncs at most this often; the periodic one covers the rest. */
     const val OPEN_GAP_MS = 2 * 60_000L
@@ -44,22 +40,13 @@ object HaSync {
 
     private val network = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
 
-    /** Queues the 15-minute sync while sensors are ticked and a token is saved; cancels it otherwise. */
-    fun schedule(context: Context) {
-        val app = context.applicationContext
-        val wm = WorkManager.getInstance(app)
-        if (!active(app)) {
-            wm.cancelUniqueWork(PERIODIC)
-            return
-        }
-        val request = PeriodicWorkRequestBuilder<HaPollWorker>(15, TimeUnit.MINUTES).setConstraints(network).build()
-        wm.enqueueUniquePeriodicWork(PERIODIC, ExistingPeriodicWorkPolicy.KEEP, request)
-    }
+    /** Queues the 15-minute tick (shared with the Mac sync, see [com.rehansyed.batterysync.sync.PeriodicSync]) while sensors are ticked and a token is saved. */
+    fun schedule(context: Context) = com.rehansyed.batterysync.sync.PeriodicSync.ensure(context)
 
     /** A sync soon (app open or resume), at most every [OPEN_GAP_MS]. */
     fun syncOnOpen(context: Context, nowMs: Long = System.currentTimeMillis()) {
         val app = context.applicationContext
-        if (!active(app)) return
+        if (!isActive(app)) return
         synchronized(this) {
             if (nowMs - lastOpenMs < OPEN_GAP_MS && nowMs >= lastOpenMs) return
             lastOpenMs = nowMs
@@ -68,7 +55,8 @@ object HaSync {
         WorkManager.getInstance(app).enqueueUniqueWork(NOW, ExistingWorkPolicy.KEEP, request)
     }
 
-    private fun active(app: Context): Boolean =
+    /** Sensors are ticked and a token is saved. */
+    internal fun isActive(app: Context): Boolean =
         HaStore.get(app).current().let { it.configured && it.selections.isNotEmpty() } && HaTokenStore(app).hasToken
 
     /** One sync now. Safe to call from several places: syncs never overlap. */
