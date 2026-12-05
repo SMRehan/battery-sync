@@ -80,12 +80,19 @@ object ComplicationLook {
         State.NORMAL -> ""
     }
 
-    /** The icon family a device kind draws: the five designed silhouettes, everything else the generic one. */
+    /** The key of the solid (style A) silhouette a device kind draws: its own plain glyph's outline, filled. */
     fun iconKey(kind: DeviceKind): String = when (kind) {
         DeviceKind.PHONE -> "phone"
         DeviceKind.WATCH -> "watch"
         DeviceKind.EARBUDS -> "buds"
         DeviceKind.LAPTOP -> "laptop"
-        DeviceKind.HEADPHONES, DeviceKind.SPEAKER, DeviceKind.CAR, DeviceKind.CONTROLLER, DeviceKind.STYLUS, DeviceKind.KEYBOARD, DeviceKind.MOUSE, DeviceKind.OTHER -> "generic"
+        DeviceKind.HEADPHONES -> "headphones"
+        DeviceKind.SPEAKER -> "speaker"
+        DeviceKind.CAR -> "car"
+        DeviceKind.CONTROLLER -> "controller"
+        DeviceKind.STYLUS -> "stylus"
+        DeviceKind.KEYBOARD -> "keyboard"
+        DeviceKind.MOUSE -> "mouse"
+        DeviceKind.OTHER -> "bluetooth"
     }
 }
