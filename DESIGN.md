@@ -44,14 +44,14 @@ Colour tells you **how a reading reaches the screen you are looking at**, so the
 | Family | Meaning | On the phone | On the watch | On a Mac |
 |---|---|---|---|---|
 | `self` (blue) | the device itself | the phone | the watch | that Mac |
-| `direct` (purple) | connected directly to it over Bluetooth | buds, the watch, any Bluetooth device the phone reads | devices the watch reads over its own Bluetooth (`watchbt:`) | its own Bluetooth mouse, keyboard, trackpad |
-| `relayed` (teal) | comes through another device | devices a Mac relays, other Macs, Home Assistant, devices the watch reports | the phone and everything the phone reports, Macs | the phone and its devices, other Macs and theirs |
-| `low` (red) | critical, at any level | level at or below the low threshold (`config_lowBatteryWarningLevel`, else 15) and not on power | same | same |
+| `direct` (purple) | anything the viewing device has its own link to (Bluetooth, BLE or the Wear data layer); the device type does not decide it | buds, the watch, any Bluetooth device the phone reads, the Mac itself | the phone itself, devices the watch reads over its own Bluetooth (`watchbt:`) | its own Bluetooth mouse, keyboard, trackpad, and the phone it is linked to |
+| `relayed` (teal) | reaches the viewer one hop further, through another device | devices a Mac relays (its mouse, keyboard, peer Macs), devices the watch reads, Home Assistant | the phone's devices, Macs and their devices | the phone's devices, other Macs and theirs |
+| `low` (red) | critical, at any level | level at or below the low threshold (`config_lowBatteryWarningLevel`, else 15), including plugged in and holding (with the plug icon); not while charging | same | same |
 | `stale` (grey) | not connected, or reading older than 30 min | same | same | same |
 
 - **Green is only the watch complication's charging colour** (`#6FDD8B`). Everywhere else charging is stripes plus the bolt, in the row's own colour.
 - State still lives in the icon: red also keeps the battery-with-"!" badge, grey the not-connected glyph. Nothing is colour alone.
-- One shared function decides the level: `ConnectionLevel.of(state, viewer)` in `shared/` (`Viewer.PHONE`, `Viewer.WATCH`), tested in `ConnectionLevelTest`. It reads the reading's source: `phone` is self; Bluetooth the phone reads itself is direct; `watchbt:`, `mac:`, `macdev:` or a Mac or Home Assistant value source is relayed. The Mac app applies the same table in Swift.
+- One shared function decides the level: `ConnectionLevel.of(state, viewer)` in `shared/` (`Viewer.PHONE`, `Viewer.WATCH`), tested in `ConnectionLevelTest`. It reads the reading's source: `phone` is self; the Mac itself (`mac:<id>`), the watch and Bluetooth the phone reads itself are direct; `watchbt:`, `macdev:`, devices flagged `fromMac`, a Mac or Home Assistant value source are relayed. The Mac app applies the same table in Swift.
 - Each family has the same five roles at fixed tones, plus `chargeFill`, `chargeStripe` and `line` (history chart line):
 
 | Role | Light | Dark | Used for |
