@@ -74,6 +74,14 @@ class WidgetPreviewActivity : Activity() {
         }
         val hide = intent.getBooleanExtra("hide", false)
         for (name in cells) {
+            if (name == "picker") {
+                // The picker's preview layout (previewLayout, and the source of widget_preview.png) at 384 x 184 dp; the PNG is this at 2x (768 x 368).
+                val w = 384
+                val h = 184
+                column.addView(TextView(ctx).apply { text = "picker ${w}x$h dp" ; setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f) })
+                column.addView(layoutInflater.cloneInContext(ctx).inflate(com.rehansyed.batterysync.R.layout.widget_preview, null), LinearLayout.LayoutParams(px(w), px(h)))
+                continue
+            }
             val (c, r) = name.split('x').map { it.toInt() }
             // A launcher never reports a widget wider than the screen: cap the frame at it.
             val w = com.rehansyed.batterysync.shared.WidgetBuckets.widthOf(c).coerceAtMost(resources.configuration.screenWidthDp - 28)
