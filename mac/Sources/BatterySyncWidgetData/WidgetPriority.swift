@@ -18,10 +18,13 @@ public enum WidgetPriority {
     /// A drain at least this steep (in %/h) counts as draining fast.
     public static let fastDrainPctPerHour = 10.0
 
+    /// Critical: at or below the low level and not charging. On power but not charging still counts (the row is red, with the plug badge).
+    public static func isCritical(level: Int, charging: Bool, lowLevel: Int = defaultLowLevel) -> Bool { level <= lowLevel && !charging }
+
     public static func tier(_ item: WidgetItem, nowMs: Int64, lowLevel: Int = defaultLowLevel) -> Tier {
         if item.full, item.connected, let since = item.fullSinceMs, nowMs - since <= justFullWindowMs { return .justFull }
         if !item.connected { return .notConnected }
-        if item.level <= lowLevel && !item.charging && !item.onPower { return .low }
+        if isCritical(level: item.level, charging: item.charging, lowLevel: lowLevel) { return .low }
         if !item.charging, let r = item.pctPerHour, r <= -fastDrainPctPerHour { return .drainingFast }
         if item.charging { return .charging }
         return .connected

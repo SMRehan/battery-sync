@@ -26,7 +26,7 @@ struct StatusView: View {
                 if let note = model.link.bluetoothNote { notice(note) }
                 if let extras = model.deviceExtras { HIDPermissionNote(extras: extras) }
                 if let b = model.battery {
-                    FillRow(level: b.level, charging: b.charging, family: Brand.family(level: b.level, base: Brand.own), height: 100, radius: 24) {
+                    FillRow(level: b.level, charging: b.charging, family: Brand.family(level: b.level, base: Brand.own, charging: b.charging), height: 100, radius: 24) {
                         MacBatteryContent(name: model.macName, battery: b)
                     }
                     .accessibilityElement(children: .combine)
@@ -75,7 +75,7 @@ struct StatusView: View {
                 if let p = model.phone, let level = p.level {
                     let at = PhoneMerge.clamp(p.readingAtMs, model.phoneReceivedAtMs)
                     let away = now - at > PeerMerge.staleMs  // DESIGN.md "stale": not connected, or a reading older than 30 min
-                    FillRow(level: level, charging: p.state == "CHARGING" && !away, family: Brand.family(level: level, base: Brand.own), height: 84, radius: 24, stale: away) {
+                    FillRow(level: level, charging: p.state == "CHARGING" && !away, family: Brand.family(level: level, base: Brand.relayed, charging: p.state == "CHARGING"), height: 84, radius: 24, stale: away) {
                         PhoneContent(phone: p, line: away ? "not connected · \(StatusText.age(at, nowMs: now))" : StatusText.phoneLine(p, readingAtMs: at, nowMs: now),
                                      source: RowSource.of(group: .phone, readerSource: nil, phoneSource: nil, kind: "PHONE", isGroupDevice: true), away: away)
                     }
@@ -84,8 +84,8 @@ struct StatusView: View {
                 ForEach(rows.indices, id: \.self) { i in
                     let d = rows[i]
                     let src = RowSource.of(group: .phone, readerSource: d.device.src, phoneSource: d.phoneSource, kind: d.device.kind.rawValue, isGroupDevice: false)
-                    if model.phone?.level != nil { NestedRow(last: i == rows.count - 1) { shownRow(d, now: now, source: src) } }
-                    else { shownRow(d, now: now, source: src) }
+                    if model.phone?.level != nil { NestedRow(last: i == rows.count - 1) { shownRow(d, now: now, source: src, base: Brand.relayed) } }
+                    else { shownRow(d, now: now, source: src, base: Brand.relayed) }
                 }
             }
         }
@@ -104,7 +104,7 @@ struct StatusView: View {
                     ForEach(model.otherMacs.indices, id: \.self) { i in
                         let mac = model.otherMacs[i]
                         let name = mac.via ?? mac.device.name
-                        shownRow(mac, now: now, source: RowSource.of(group: .otherMac(name), readerSource: nil, phoneSource: "mac", kind: "LAPTOP", isGroupDevice: true))
+                        shownRow(mac, now: now, source: RowSource.of(group: .otherMac(name), readerSource: nil, phoneSource: "mac", kind: "LAPTOP", isGroupDevice: true), base: Brand.relayed)
                         nested(relayed.filter { $0.via == name }, under: name, now: now)
                     }
                     ForEach(orphanNames, id: \.self) { name in
@@ -123,7 +123,7 @@ struct StatusView: View {
     @ViewBuilder private func nested(_ rows: [ShownDevice], under mac: String, now: Int64) -> some View {
         ForEach(rows.indices, id: \.self) { i in
             NestedRow(last: i == rows.count - 1) {
-                shownRow(rows[i], now: now, source: RowSource.of(group: .otherMac(mac), readerSource: nil, phoneSource: "mac", kind: rows[i].device.kind.rawValue, isGroupDevice: false))
+                shownRow(rows[i], now: now, source: RowSource.of(group: .otherMac(mac), readerSource: nil, phoneSource: "mac", kind: rows[i].device.kind.rawValue, isGroupDevice: false), base: Brand.relayed)
             }
         }
     }
@@ -155,10 +155,11 @@ struct StatusView: View {
         return WidgetBadge.of(charging: charging, onPower: onPower, level: d.device.level ?? d.device.caseLevel)
     }
 
-    private func shownRow(_ d: ShownDevice, now: Int64, source: RowSource? = nil) -> some View {
+    /// `base`: the colour level of the row (direct for this Mac's own Bluetooth devices, relayed for what comes through another device).
+    private func shownRow(_ d: ShownDevice, now: Int64, source: RowSource? = nil, base: Brand.Family = Brand.direct) -> some View {
         let level = d.device.level ?? d.device.caseLevel ?? 0
         let isMac = d.device.kind == .laptop
-        return FillRow(level: level, charging: d.state == "CHARGING", family: Brand.family(level: level, base: isMac ? Brand.own : Brand.accessory), height: partsRowHeight(d.device), radius: 20, stale: !d.connected) {
+        return FillRow(level: level, charging: d.state == "CHARGING", family: Brand.family(level: level, base: base, charging: d.state == "CHARGING"), height: partsRowHeight(d.device), radius: 20, stale: !d.connected) {
             DeviceContent(device: d.device, line: StatusText.deviceLine(d, nowMs: now, namesSource: source == nil, partsAsText: false), source: source,
                           homeAssistant: d.phoneSource == "ha", icon: d.icon, badge: Self.badge(of: d))
         }

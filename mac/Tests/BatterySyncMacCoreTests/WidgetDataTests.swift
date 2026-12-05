@@ -171,9 +171,9 @@ import Testing
         #expect(chg.plugged == nil && WidgetBadge.of(chg, lowLevel: 15) == .charging)
         let bat = WidgetItemBuilder.mac(level: 60, charging: false, external: false, voltageMv: 12_000, currentMa: -900, atMs: now, tracker: t)
         #expect(!bat.onPower && WidgetBadge.of(bat, lowLevel: 15) == .none)
-        // Plugged at a low level is not critical: it is on power.
+        // Plugged at a low level: still critical (red row), with the plug badge.
         let low = WidgetItemBuilder.mac(level: 8, charging: false, external: true, voltageMv: 12_000, currentMa: 0, atMs: now, tracker: t)
-        #expect(WidgetBadge.of(low, lowLevel: 15) == .plug && WidgetPriority.tier(low, nowMs: now) == .connected)
+        #expect(WidgetBadge.of(low, lowLevel: 15) == .plug && WidgetPriority.tier(low, nowMs: now) == .low)
     }
 
     @Test func relayedStatesMapToThePlug() {
@@ -199,5 +199,24 @@ import Testing
         #expect(!json.contains("plugged"))
         let back = try JSONDecoder().decode(WidgetSnapshot.self, from: Data(json.utf8))
         #expect(back.items[0].plugged == nil && !back.items[0].onPower)
+    }
+}
+
+@Suite struct PluggedCriticalTests {
+    let now: Int64 = 1_795_950_000_000
+
+    @Test func pluggedInAtOrBelowFifteenIsCriticalWithThePlug() {
+        let t = WidgetRateTracker()
+        let mac = WidgetItemBuilder.mac(level: 9, charging: false, external: true, voltageMv: nil, currentMa: nil, atMs: now, tracker: t)
+        #expect(WidgetPriority.isCritical(level: mac.level, charging: mac.charging))
+        #expect(WidgetPriority.tier(mac, nowMs: now) == .low)
+        #expect(WidgetBadge.of(mac, lowLevel: 15) == .plug)          // red row, plug icon
+        let dev = WidgetItemBuilder.phoneDevice(id: "d", name: "D", kind: "OTHER", level: 9, state: "NOT_CHARGING", left: nil, right: nil, caseLevel: nil,
+                                                connected: true, readingAtMs: now, src: "phone", tracker: t)!
+        #expect(WidgetPriority.tier(dev, nowMs: now) == .low && WidgetBadge.of(dev, lowLevel: 15) == .plug)
+        // Charging keeps its behaviour: not critical, bolt.
+        let chg = WidgetItemBuilder.mac(level: 9, charging: true, external: true, voltageMv: nil, currentMa: nil, atMs: now, tracker: t)
+        #expect(!WidgetPriority.isCritical(level: 9, charging: true) && WidgetBadge.of(chg, lowLevel: 15) == .charging)
+        #expect(!WidgetPriority.isCritical(level: 16, charging: false))
     }
 }
