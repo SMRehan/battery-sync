@@ -18,10 +18,13 @@ public enum WidgetPriority {
     /// A drain at least this steep (in %/h) counts as draining fast.
     public static let fastDrainPctPerHour = 10.0
 
+    /// Critical: at or below the low level and not charging. On power but not charging still counts (the row is red, with the plug badge).
+    public static func isCritical(level: Int, charging: Bool, lowLevel: Int = defaultLowLevel) -> Bool { level <= lowLevel && !charging }
+
     public static func tier(_ item: WidgetItem, nowMs: Int64, lowLevel: Int = defaultLowLevel) -> Tier {
         if item.full, item.connected, let since = item.fullSinceMs, nowMs - since <= justFullWindowMs { return .justFull }
         if !item.connected { return .notConnected }
-        if item.level <= lowLevel && !item.charging { return .low }
+        if isCritical(level: item.level, charging: item.charging, lowLevel: lowLevel) { return .low }
         if !item.charging, let r = item.pctPerHour, r <= -fastDrainPctPerHour { return .drainingFast }
         if item.charging { return .charging }
         return .connected
@@ -66,6 +69,7 @@ public enum WidgetPriority {
         case .charging: return trend ?? item.rate.map(\.text) ?? "Charging"
         case .connected:
             if item.full { return "Full · on charger" }
+            if item.plugged == true { return "Plugged in" }
             return trend ?? item.rate.flatMap { $0.value != 0 ? $0.text : nil }
         }
     }
@@ -95,14 +99,20 @@ public enum WidgetPriority {
     }
 }
 
-/// The state badge on a device glyph: bolt = charging, PLUG = full on the charger, ! = low.
+/// The state badge on a device glyph: bolt = charging, PLUG = on power and not charging (full or not), ! = low, link-break = not connected.
 public enum WidgetBadge: Sendable, Equatable {
-    case none, charging, plug, low
+    case none, charging, plug, low, offline
 
     public static func of(_ item: WidgetItem, lowLevel: Int) -> WidgetBadge {
-        if item.full && item.connected { return .plug }
-        if item.charging && item.connected { return .charging }
-        if item.level <= lowLevel && !item.charging { return .low }
+        item.connected ? of(charging: item.charging, onPower: item.onPower, level: item.level, lowLevel: lowLevel) : .offline
+    }
+
+    /// The badge for plain values (the status window): plug when on power and not charging, bolt while charging, ! when low and
+    /// not on power, else none. Plug and bolt win over low: a device on power is not draining.
+    public static func of(charging: Bool, onPower: Bool, level: Int?, lowLevel: Int = WidgetPriority.defaultLowLevel) -> WidgetBadge {
+        if charging { return .charging }
+        if onPower { return .plug }
+        if let l = level, l <= lowLevel { return .low }
         return .none
     }
 }

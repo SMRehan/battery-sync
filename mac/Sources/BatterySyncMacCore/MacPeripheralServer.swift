@@ -61,6 +61,14 @@ public final class MacPeripheralServer: NSObject, CBPeripheralManagerDelegate, @
     private var pairSubscribed: Set<UUID> = []
     private var pendingUpdates: [(Data, CBMutableCharacteristic, UUID)] = []
     private var serviceAdded = false
+    /// The state the current manager reported before the present one (nil until it reports); an Off to On change rebuilds it.
+    private var lastManagerState: CBManagerState?
+    /// The current manager had a service added: only then does a return to On mean the service is gone and must be rebuilt.
+    private var managerHadService = false
+    private var advertisingSince: Date?
+    private var lastAuthAt: Date?
+    private var lastRebuildAt: Date?
+    private var rebuildPending = false
     private var timer: DispatchSourceTimer?
 
     /// Called on an arbitrary queue whenever the status changes.
@@ -96,8 +104,37 @@ public final class MacPeripheralServer: NSObject, CBPeripheralManagerDelegate, @
         }
     }
 
+    /// The Mac woke from sleep: start over with a fresh manager (after a pause for Bluetooth to come back).
+    public func didWake() { scheduleRebuild("wake", after: 3) }
+
+    private func scheduleRebuild(_ reason: String, after delay: TimeInterval = 1) {
+        queue.async { [self] in
+            guard manager != nil, !rebuildPending else { return }
+            rebuildPending = true
+            queue.asyncAfter(deadline: .now() + delay) { [self] in
+                rebuildPending = false
+                rebuild(reason)
+            }
+        }
+    }
+
+    /// Tears the peripheral manager down and makes a new one, which adds the service and advertises when it reports On.
+    private func rebuild(_ reason: String) {
+        guard let old = manager else { return }
+        log.notice("rebuilding the Bluetooth peripheral manager: \(reason, privacy: .public)")
+        old.delegate = nil
+        old.stopAdvertising()
+        old.removeAllServices()
+        centrals.removeAll(); pairCentral = nil; pairSubscribed.removeAll(); pendingUpdates.removeAll(); peerReads.removeAll()
+        serviceAdded = false; managerHadService = false; lastManagerState = nil; advertisingSince = nil
+        lastRebuildAt = Date()
+        manager = CBPeripheralManager(delegate: self, queue: queue)
+        publishStatus()
+    }
+
     public func stop() {
         queue.async {
+            self.manager?.delegate = nil
             self.manager?.stopAdvertising()
             self.manager?.removeAllServices()
             self.manager = nil
@@ -142,10 +179,19 @@ public final class MacPeripheralServer: NSObject, CBPeripheralManagerDelegate, @
     // MARK: CBPeripheralManagerDelegate
 
     public func peripheralManagerDidUpdateState(_ peripheral: CBPeripheralManager) {
+        guard peripheral === manager else { return }
+        let previous = lastManagerState
+        lastManagerState = peripheral.state
         if peripheral.state == .poweredOn {
-            if !serviceAdded { addService(to: peripheral) }
+            // Off to On on a manager that had the service (a sleep, Bluetooth switched off and on): its service and advertising are
+            // not to be trusted, so a new manager is made instead of adding to this one.
+            if previous != nil, previous != .poweredOn, managerHadService {
+                log.notice("Bluetooth is On again after \(String(describing: previous), privacy: .public)")
+                scheduleRebuild("Bluetooth state Off to On")
+            } else if !serviceAdded { addService(to: peripheral) }
         } else {
             serviceAdded = false
+            advertisingSince = nil
         }
         publishStatus()
     }
@@ -173,12 +219,15 @@ public final class MacPeripheralServer: NSObject, CBPeripheralManagerDelegate, @
     }
 
     public func peripheralManager(_ peripheral: CBPeripheralManager, didAdd service: CBService, error: Error?) {
+        guard peripheral === manager else { return }
+        if error == nil { managerHadService = true }
         if let error { log.error("add service failed: \(error.localizedDescription)"); serviceAdded = false; return }
         peripheral.startAdvertising([CBAdvertisementDataServiceUUIDsKey: [CBUUID(string: MacProtocol.serviceUUIDString)]])
     }
 
     public func peripheralManagerDidStartAdvertising(_ peripheral: CBPeripheralManager, error: Error?) {
-        if let error { log.error("advertising failed: \(error.localizedDescription)") }
+        guard peripheral === manager else { return }
+        if let error { log.error("advertising failed: \(error.localizedDescription)") } else { advertisingSince = Date() }
         publishStatus()
     }
 
@@ -285,7 +334,7 @@ public final class MacPeripheralServer: NSObject, CBPeripheralManagerDelegate, @
                 continue
             } else if uuid == authChar.uuid {
                 if let ch = c.challenge, let phoneId = Auth.verify(value, challenge: ch, keyStore: keyStore) {
-                    c.phoneId = phoneId; c.key = keyStore.key(for: phoneId); c.authedAt = Date()
+                    c.phoneId = phoneId; c.key = keyStore.key(for: phoneId); c.authedAt = Date(); lastAuthAt = c.authedAt
                 } else {
                     c.phoneId = nil; c.key = nil; c.authedAt = nil; result = .insufficientAuthorization
                 }
@@ -345,6 +394,10 @@ public final class MacPeripheralServer: NSObject, CBPeripheralManagerDelegate, @
         let cutoff = Date().addingTimeInterval(-3600)
         centrals = centrals.filter { $0.value.lastSeen > cutoff }
         if peerReads.count > 32 { peerReads.removeAll() }
+        if AdvertisingWatchdog.shouldRebuild(now: Date(), advertising: manager?.isAdvertising ?? false, paired: !keyStore.allPhoneIds().isEmpty,
+                                             since: advertisingSince, lastAuth: lastAuthAt, lastRebuild: lastRebuildAt) {
+            scheduleRebuild("advertising for over \(Int(AdvertisingWatchdog.limit / 60)) min with a paired phone and no authenticated request")
+        }
     }
 
     private func publishStatus() {

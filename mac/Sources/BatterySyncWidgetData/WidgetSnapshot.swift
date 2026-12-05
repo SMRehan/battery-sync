@@ -137,6 +137,9 @@ public struct WidgetItem: Codable, Equatable, Sendable, Identifiable {
     public var charging: Bool
     /// Charged and still on its charger (the unplug nudge).
     public var full: Bool
+    /// On power but not charging, below full (macOS holding the charge, a phone at its charge limit): the plug state.
+    /// Absent in files an older app wrote: false.
+    public var plugged: Bool?
     /// When `full` was first seen (for the 30-minute "just reached full" window).
     public var fullSinceMs: Int64?
     public var connected: Bool
@@ -156,8 +159,9 @@ public struct WidgetItem: Codable, Equatable, Sendable, Identifiable {
 
     public init(id: String, name: String, kind: String, level: Int, charging: Bool = false, full: Bool = false, fullSinceMs: Int64? = nil,
                 connected: Bool = true, readingAtMs: Int64, source: WidgetSource, rate: WidgetRate? = nil,
-                pctPerHour: Double? = nil, via: String? = nil, left: Int? = nil, right: Int? = nil, caseLevel: Int? = nil, icon: String? = nil) {
-        self.icon = icon
+                pctPerHour: Double? = nil, via: String? = nil, left: Int? = nil, right: Int? = nil, caseLevel: Int? = nil, icon: String? = nil,
+                plugged: Bool = false) {
+        self.icon = icon; self.plugged = plugged ? true : nil
         self.id = id; self.name = name; self.kind = kind; self.level = level; self.charging = charging; self.full = full
         self.fullSinceMs = fullSinceMs; self.connected = connected; self.readingAtMs = readingAtMs; self.source = source; self.rate = rate
         self.pctPerHour = pctPerHour; self.via = via
@@ -165,6 +169,9 @@ public struct WidgetItem: Codable, Equatable, Sendable, Identifiable {
     }
 
     public var isThisMac: Bool { source == .macBattery }
+
+    /// On power and not charging, at any level (full or not): the plug badge.
+    public var onPower: Bool { full || plugged == true }
 
     /// The path glyph, with laptop or desktop for the other Mac by its name.
     public var pathGlyph: WidgetSource.PathGlyph {
@@ -203,7 +210,7 @@ public struct WidgetItem: Codable, Equatable, Sendable, Identifiable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, name, kind, level, charging, full, fullSinceMs, connected, readingAtMs, source, rate, pctPerHour, via, left, right, icon
+        case id, name, kind, level, charging, full, plugged, fullSinceMs, connected, readingAtMs, source, rate, pctPerHour, via, left, right, icon
         case caseLevel = "case"
     }
 }

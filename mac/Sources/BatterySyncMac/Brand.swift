@@ -1,4 +1,5 @@
 import AppKit
+import BatterySyncWidgetData
 import CoreText
 import SwiftUI
 
@@ -29,17 +30,27 @@ enum Brand {
         let fill: Color, track: Color, content: Color, chargeFill: Color, chargeStripe: Color
     }
 
-    /// This Mac: the primary ("phone") family.
-    static let own = Family(fill: c(0x9AB55B, 0x4F6614), track: c(0xD0EE8C, 0x263500), content: c(0x151F00, 0xD0EE8C),
-                            chargeFill: c(0x809A43, 0x394D00), chargeStripe: c(0x9AB55B, 0x4F6614))
-    /// Accessories: the tertiary family.
-    static let accessory = Family(fill: c(0x68B6CA, 0x00687A), track: c(0xACEDFF, 0x003640), content: c(0x001F26, 0xACEDFF),
-                                  chargeFill: c(0x4C9BAF, 0x004E5C), chargeStripe: c(0x68B6CA, 0x00687A))
-    /// Level at or below 15.
+    // Colour levels (design/tokens color.levels): the colour says how the reading reaches this Mac.
+    /// This Mac itself: blue.
+    static let own = Family(fill: c(0x8EACE3, 0x415F91), track: c(0xD6E3FF, 0x0A305F), content: c(0x001B3E, 0xD6E3FF),
+                            chargeFill: c(0x7491C6, 0x274777), chargeStripe: c(0x8EACE3, 0x415F91))
+    /// Connected directly to this Mac over Bluetooth (its own mouse, keyboard, earbuds): purple.
+    static let direct = Family(fill: c(0xC29DDA, 0x715188), track: c(0xF3DAFF, 0x412357), content: c(0x2A0C40, 0xF3DAFF),
+                               chargeFill: c(0xA683BE, 0x583A6F), chargeStripe: c(0xC29DDA, 0x715188))
+    /// Comes through another device (the phone, its devices, other Macs and theirs): teal.
+    static let relayed = Family(fill: c(0x65B9B2, 0x006A64), track: c(0x9DF2E9, 0x003734), content: c(0x00201E, 0x9DF2E9),
+                                chargeFill: c(0x489E97, 0x00504B), chargeStripe: c(0x65B9B2, 0x006A64))
+    /// Not connected, or a reading older than 30 min: grey.
+    static let stale = Family(fill: c(0xC4C6D0, 0x44474E), track: c(0xEFF0FA, 0x181C22), content: c(0x181C22, 0xE0E2EC),
+                              chargeFill: c(0xA9ABB4, 0x2D3038), chargeStripe: c(0xC4C6D0, 0x44474E))
+    /// Critical, at any level: red.
     static let low = Family(fill: c(0xFF897D, 0xBA1A1A), track: c(0xFFDAD6, 0x690005), content: c(0x410002, 0xFFDAD6),
                             chargeFill: c(0xFF5449, 0x93000A), chargeStripe: c(0xFF897D, 0xBA1A1A))
 
-    static func family(level: Int, base: Family) -> Family { level <= 15 ? low : base }
+    /// Red at or below 15 % unless charging; a device plugged in but not charging is still red (its badge is the plug).
+    static func family(level: Int, base: Family, charging: Bool = false) -> Family {
+        WidgetPriority.isCritical(level: level, charging: charging, lowLevel: WidgetPriority.defaultLowLevel) ? low : base
+    }
 
     // MARK: Type (Archivo, bundled; falls back to the system font if it cannot be registered)
 

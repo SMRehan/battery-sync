@@ -23,7 +23,7 @@ public enum StatusText {
         switch state {
         case "CHARGING": return "Charging"
         case "FULL": return "Full · on charger"
-        case "NOT_CHARGING": return (level ?? 0) >= 100 ? "Full · on charger" : "Plugged in · holding at \(level ?? 0)%"
+        case "NOT_CHARGING": return (level ?? 0) >= 100 ? "Full · on charger" : "Plugged in"
         case "DISCHARGING": return "On battery"
         default: return nil
         }
@@ -61,15 +61,18 @@ public enum StatusText {
     /// The second line of a device row: parts or charge words, then where the values came from and how old they are.
     /// - Parameter namesSource: false when a source glyph already says where the reading came from (the status window's rows,
     ///   whose glyph carries the words for VoiceOver): the line then keeps the parts, charge words and age only.
-    public static func deviceLine(_ d: ShownDevice, nowMs: Int64, namesSource: Bool = true) -> String {
+    /// - Parameter partsAsText: false when the window draws the earbud parts itself (bud glyphs with their levels).
+    public static func deviceLine(_ d: ShownDevice, nowMs: Int64, namesSource: Bool = true, partsAsText: Bool = true) -> String {
         var parts: [String] = []
         let dev = d.device
         if dev.hasParts {
+            if partsAsText {
             var p: [String] = []
             if let l = dev.left { p.append("L \(l)%" + (dev.leftCharging == true ? " charging" : "")) }
             if let r = dev.right { p.append("R \(r)%" + (dev.rightCharging == true ? " charging" : "")) }
             if let c = dev.caseLevel { p.append("Case \(c)%") }
             parts.append(p.joined(separator: " · "))
+            }
         } else if let c = charge(d.state, level: dev.level), d.state != "DISCHARGING" || dev.kind == .laptop {
             parts.append(c)
         } else if dev.charging == true {
@@ -80,7 +83,7 @@ public enum StatusText {
             parts.append(d.connected ? age(d.readingAtMs, nowMs: nowMs) : "not connected · \(age(d.readingAtMs, nowMs: nowMs))")
         } else if !d.fromPhone.isEmpty {
             parts.append("partly \(d.via.map { "via \($0)" } ?? "via your phone") · \(age(d.readingAtMs, nowMs: nowMs))")
-        } else if parts.isEmpty {
+        } else if parts.isEmpty && !(dev.hasParts && !partsAsText) {
             parts.append("Connected")
         }
         return parts.joined(separator: " · ")

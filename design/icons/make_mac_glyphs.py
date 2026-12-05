@@ -31,7 +31,7 @@ GLYPHS = {
     "phone": "ic_bs_phone", "watch": "ic_bs_watch", "buds": "ic_bs_buds", "budLeft": "ic_bs_budl", "budRight": "ic_bs_budr",
     "budCase": "ic_bs_case", "headphones": "ic_bs_headphones", "speaker": "ic_bs_speaker", "car": "ic_bs_car",
     "controller": "ic_bs_controller", "stylus": "ic_bs_stylus", "keyboard": "ic_bs_keyboard", "bluetooth": "ic_bs_bluetooth",
-    "laptop": "ic_bs_laptop", "home": "ic_bs_home", "mouse": "ic_bs_mouse", "key": "ic_bs_key", "apps": "ic_bs_apps", "bolt": "ic_bs_bolt",
+    "laptop": "ic_bs_laptop", "home": "ic_bs_home", "mouse": "ic_bs_mouse", "key": "ic_bs_key", "apps": "ic_bs_apps", "bolt": "ic_bs_bolt", "plug": "ic_bs_full", "offline": "ic_bs_offline", "low": "ic_bs_low",
     "srcBluetooth": "ic_src_bluetooth", "srcDesktop": "ic_src_desktop", "srcHome": "ic_src_home", "srcLaptop": "ic_src_laptop",
     "srcPhone": "ic_src_phone", "srcSync": "ic_src_sync", "srcWatch": "ic_src_watch",
 }

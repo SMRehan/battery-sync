@@ -156,3 +156,67 @@ import Testing
         #expect(sources == Set(WidgetSource.allCases))
     }
 }
+
+@Suite struct PluggedStateTests {
+    let now: Int64 = 1_795_950_000_000
+
+    @Test func aMacOnPowerButNotChargingIsPluggedAtAnyLevel() {
+        let t = WidgetRateTracker()
+        let m80 = WidgetItemBuilder.mac(level: 80, charging: false, external: true, voltageMv: 12_000, currentMa: 0, atMs: now, tracker: t)
+        #expect(m80.plugged == true && !m80.full && m80.onPower && WidgetBadge.of(m80, lowLevel: 15) == .plug)
+        #expect(WidgetPriority.reason(m80, nowMs: now) == "Plugged in")
+        let m100 = WidgetItemBuilder.mac(level: 100, charging: false, external: true, voltageMv: 12_000, currentMa: 0, atMs: now, tracker: t)
+        #expect(m100.full && m100.onPower && WidgetBadge.of(m100, lowLevel: 15) == .plug)
+        let chg = WidgetItemBuilder.mac(level: 60, charging: true, external: true, voltageMv: 12_000, currentMa: 900, atMs: now, tracker: t)
+        #expect(chg.plugged == nil && WidgetBadge.of(chg, lowLevel: 15) == .charging)
+        let bat = WidgetItemBuilder.mac(level: 60, charging: false, external: false, voltageMv: 12_000, currentMa: -900, atMs: now, tracker: t)
+        #expect(!bat.onPower && WidgetBadge.of(bat, lowLevel: 15) == .none)
+        // Plugged at a low level: still critical (red row), with the plug badge.
+        let low = WidgetItemBuilder.mac(level: 8, charging: false, external: true, voltageMv: 12_000, currentMa: 0, atMs: now, tracker: t)
+        #expect(WidgetBadge.of(low, lowLevel: 15) == .plug && WidgetPriority.tier(low, nowMs: now) == .low)
+    }
+
+    @Test func relayedStatesMapToThePlug() {
+        let t = WidgetRateTracker()
+        func dev(_ state: String, _ level: Int) -> WidgetItem {
+            WidgetItemBuilder.phoneDevice(id: "d", name: "D", kind: "OTHER", level: level, state: state, left: nil, right: nil, caseLevel: nil,
+                                          connected: true, readingAtMs: now, src: "phone", tracker: t)!
+        }
+        #expect(dev("NOT_CHARGING", 70).plugged == true && WidgetBadge.of(dev("NOT_CHARGING", 70), lowLevel: 15) == .plug)
+        #expect(dev("FULL", 100).full && WidgetBadge.of(dev("FULL", 100), lowLevel: 15) == .plug)
+        #expect(WidgetBadge.of(dev("CHARGING", 50), lowLevel: 15) == .charging)
+        #expect(WidgetBadge.of(dev("DISCHARGING", 9), lowLevel: 15) == .low)
+        #expect(WidgetBadge.of(charging: false, onPower: true, level: 80) == .plug && WidgetBadge.of(charging: true, onPower: false, level: 5) == .charging)
+        let phone = WidgetItemBuilder.phone(name: "P", level: 80, state: "NOT_CHARGING", currentMa: nil, readingAtMs: now, tracker: t)
+        #expect(phone.plugged == true)
+    }
+
+    @Test func oldFilesWithoutPluggedStillDecode() throws {
+        let t = WidgetRateTracker()
+        let m = WidgetItemBuilder.mac(level: 80, charging: false, external: true, voltageMv: nil, currentMa: nil, atMs: now, tracker: t)
+        let snap = WidgetSnapshot(writtenAtMs: now, macName: "Test", phonePaired: true, items: [m])
+        let json = String(data: try snap.jsonData(), encoding: .utf8)!.replacingOccurrences(of: "\"plugged\":true,", with: "")
+        #expect(!json.contains("plugged"))
+        let back = try JSONDecoder().decode(WidgetSnapshot.self, from: Data(json.utf8))
+        #expect(back.items[0].plugged == nil && !back.items[0].onPower)
+    }
+}
+
+@Suite struct PluggedCriticalTests {
+    let now: Int64 = 1_795_950_000_000
+
+    @Test func pluggedInAtOrBelowFifteenIsCriticalWithThePlug() {
+        let t = WidgetRateTracker()
+        let mac = WidgetItemBuilder.mac(level: 9, charging: false, external: true, voltageMv: nil, currentMa: nil, atMs: now, tracker: t)
+        #expect(WidgetPriority.isCritical(level: mac.level, charging: mac.charging))
+        #expect(WidgetPriority.tier(mac, nowMs: now) == .low)
+        #expect(WidgetBadge.of(mac, lowLevel: 15) == .plug)          // red row, plug icon
+        let dev = WidgetItemBuilder.phoneDevice(id: "d", name: "D", kind: "OTHER", level: 9, state: "NOT_CHARGING", left: nil, right: nil, caseLevel: nil,
+                                                connected: true, readingAtMs: now, src: "phone", tracker: t)!
+        #expect(WidgetPriority.tier(dev, nowMs: now) == .low && WidgetBadge.of(dev, lowLevel: 15) == .plug)
+        // Charging keeps its behaviour: not critical, bolt.
+        let chg = WidgetItemBuilder.mac(level: 9, charging: true, external: true, voltageMv: nil, currentMa: nil, atMs: now, tracker: t)
+        #expect(!WidgetPriority.isCritical(level: 9, charging: true) && WidgetBadge.of(chg, lowLevel: 15) == .charging)
+        #expect(!WidgetPriority.isCritical(level: 16, charging: false))
+    }
+}
