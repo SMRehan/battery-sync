@@ -75,7 +75,7 @@ struct StatusView: View {
                 if let p = model.phone, let level = p.level {
                     let at = PhoneMerge.clamp(p.readingAtMs, model.phoneReceivedAtMs)
                     let away = now - at > PeerMerge.staleMs  // DESIGN.md "stale": not connected, or a reading older than 30 min
-                    FillRow(level: level, charging: p.state == "CHARGING" && !away, family: Brand.family(level: level, base: Brand.relayed, charging: p.state == "CHARGING"), height: 84, radius: 24, stale: away) {
+                    FillRow(level: level, charging: p.state == "CHARGING" && !away, family: Brand.family(level: level, base: Brand.direct, charging: p.state == "CHARGING"), height: 84, radius: 24, stale: away) {
                         PhoneContent(phone: p, line: away ? "not connected · \(StatusText.age(at, nowMs: now))" : StatusText.phoneLine(p, readingAtMs: at, nowMs: now),
                                      source: RowSource.of(group: .phone, readerSource: nil, phoneSource: nil, kind: "PHONE", isGroupDevice: true), away: away)
                     }

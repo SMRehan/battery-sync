@@ -44,7 +44,7 @@ struct PeerBlock: View {
             if let hint = peer.hint { PeerNotice(hint) }
             if let s = section {
                 if let b = s.battery {
-                    FillRow(level: b.device.level ?? 0, charging: b.state == "CHARGING", family: Brand.family(level: b.device.level ?? 0, base: Brand.relayed, charging: b.state == "CHARGING"), height: 84, radius: 24) {
+                    FillRow(level: b.device.level ?? 0, charging: b.state == "CHARGING", family: Brand.family(level: b.device.level ?? 0, base: Brand.direct, charging: b.state == "CHARGING"), height: 84, radius: 24) {
                         PeerMacContent(name: s.name, level: b.device.level ?? 0, line: macLine(b),
                                        badge: WidgetBadge.of(charging: b.state == "CHARGING", onPower: b.state == "FULL" || b.state == "NOT_CHARGING", level: b.device.level), facts: s.batteryFacts.flatMap(PeerText.facts),
                                        source: RowSource.of(group: .otherMac(s.name), readerSource: nil, phoneSource: nil, kind: "MAC", isGroupDevice: true))

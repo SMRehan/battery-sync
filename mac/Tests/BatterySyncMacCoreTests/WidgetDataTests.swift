@@ -220,3 +220,29 @@ import Testing
         #expect(!WidgetPriority.isCritical(level: 16, charging: false))
     }
 }
+
+@Suite struct LinkLevelTests {
+    let now: Int64 = 1_795_950_000_000
+
+    private func item(_ source: WidgetSource, direct: Bool = false) -> WidgetItem {
+        WidgetItem(id: "x", name: "X", kind: "OTHER", level: 50, readingAtMs: now, source: source, direct: direct)
+    }
+
+    @Test func purpleIsAnyLinkOfThisMacsOwnTealIsOneHopFurther() {
+        // This Mac's own Bluetooth readers, the phone itself and a directly paired Mac: purple.
+        #expect(item(.macBluetooth).hasDirectLink && item(.macHID).hasDirectLink)
+        #expect(item(.phone).hasDirectLink)
+        #expect(item(.otherMac, direct: true).hasDirectLink)
+        // The phone's devices, the watch, Home Assistant, a Mac known only through the phone and a peer's devices: teal.
+        #expect(!item(.phoneBluetooth).hasDirectLink && !item(.watchApp).hasDirectLink && !item(.homeAssistant).hasDirectLink)
+        #expect(!item(.otherMac).hasDirectLink)
+    }
+
+    @Test func directFlagSurvivesTheFileAndOldFilesReadFalse() throws {
+        let snap = WidgetSnapshot(writtenAtMs: now, macName: "T", phonePaired: true, items: [item(.otherMac, direct: true)])
+        let data = try snap.jsonData()
+        #expect(try JSONDecoder().decode(WidgetSnapshot.self, from: data).items[0].direct == true)
+        let old = String(data: data, encoding: .utf8)!.replacingOccurrences(of: "\"direct\":true,", with: "")
+        #expect(try JSONDecoder().decode(WidgetSnapshot.self, from: Data(old.utf8)).items[0].hasDirectLink == false)
+    }
+}

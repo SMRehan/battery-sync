@@ -15,10 +15,14 @@ struct AllStatesSheet: View {
         VStack(alignment: .leading, spacing: 8) {
             Text("battery-sync · every state").font(Brand.titleLarge)
             header("This Mac")
-            ForEach(S.allCases, id: \.self) { s in mac(s) }
+            ForEach(S.allCases.filter { $0 != .away }, id: \.self) { s in mac(s) }  // this Mac is never "not connected"
             header("Phone")
             ForEach(S.allCases, id: \.self) { s in phone(s) }
-            header("A device relayed by the phone")
+            header("Another Mac, directly linked (peer link)")
+            ForEach(S.allCases, id: \.self) { s in peerMac(s, base: Brand.direct, group: "Mac mini") }
+            header("Another Mac, known only through the phone")
+            ForEach(S.allCases, id: \.self) { s in peerMac(s, base: Brand.relayed, group: "Mac Studio") }
+            header("A device the phone has (teal) or a peer Mac reads")
             ForEach(S.allCases, id: \.self) { s in relayed(s) }
             header("A device on this Mac's own Bluetooth")
             ForEach(S.allCases, id: \.self) { s in relayed(s, base: Brand.direct, thisMac: true) }
@@ -34,15 +38,25 @@ struct AllStatesSheet: View {
 
     private func header(_ t: String) -> some View { Text(t).font(Brand.labelMedium).foregroundStyle(Brand.onSurfaceVariant).padding(.top, 6) }
 
+    /// Another Mac's own battery row; `base` says how this Mac reaches it (direct peer link: purple, through the phone: teal).
+    @ViewBuilder private func peerMac(_ s: S, base: Brand.Family, group: String) -> some View {
+        let l = level(s)
+        let state: String? = [S.charging: "CHARGING", .plugged: "NOT_CHARGING", .pluggedLow: "NOT_CHARGING", .full: "FULL", .normal: "DISCHARGING", .critical: "DISCHARGING"][s]
+        let at = s == .away ? now - 3 * 86_400_000 : now - 120_000
+        let d = BtDevice(name: group, kind: .laptop, level: l, readingAtMs: at, src: "peer")
+        let sd = ShownDevice(device: d, state: state, readingAtMs: at, fromPhone: ["level"], phoneSource: "mac", connected: s != .away, via: group)
+        row(l, charging: s == .charging, base: base, height: 84, radius: 24, dim: s == .away) {
+            PeerMacContent(name: group, level: l, line: s == .away ? "not connected · \(StatusText.age(at, nowMs: now))" : (StatusText.charge(state, level: l).map { $0 + " · " } ?? "") + StatusText.age(at, nowMs: now),
+                           badge: StatusView.badge(of: sd), facts: nil,
+                           source: RowSource.of(group: .otherMac(group), readerSource: nil, phoneSource: nil, kind: "MAC", isGroupDevice: true))
+        }
+    }
+
     @ViewBuilder private func mac(_ s: S) -> some View {
         let l = level(s)
         if s == .away {
-            // Another Mac the phone relays, last seen 3 days ago.
-            let d = BtDevice(name: "Mac mini", kind: .laptop, level: l, readingAtMs: now - 3 * 86_400_000, src: "phone")
-            let sd = ShownDevice(device: d, state: nil, readingAtMs: d.readingAtMs, fromPhone: ["level"], phoneSource: "mac", connected: false, via: "Mac mini")
-            row(l, charging: false, base: Brand.relayed, height: 64, radius: 20, dim: true) {
-                DeviceContent(device: d, line: StatusText.deviceLine(sd, nowMs: now, namesSource: false, partsAsText: false), source: nil, badge: StatusView.badge(of: sd))
-            }
+            let b = MacBattery(level: l, charging: false, external: false, healthPct: 94, cycles: 212)
+            row(l, charging: false, base: Brand.own, height: 84, radius: 24, dim: true) { MacBatteryContent(name: "MacBook Pro", battery: b) }
         } else {
             let b = MacBattery(level: l, charging: s == .charging, external: s == .charging || s == .plugged || s == .pluggedLow || s == .full, healthPct: 94, cycles: 212)
             row(l, charging: s == .charging, base: Brand.own, height: 84, radius: 24, dim: false) { MacBatteryContent(name: "MacBook Pro", battery: b) }
@@ -54,7 +68,7 @@ struct AllStatesSheet: View {
         let state: String? = [S.charging: "CHARGING", .plugged: "NOT_CHARGING", .pluggedLow: "NOT_CHARGING", .full: "FULL", .normal: "DISCHARGING", .critical: "DISCHARGING"][s]
         let at = s == .away ? now - 3 * 3_600_000 : now - 60_000
         let info = PhoneInfo(name: "Pixel 8", level: l, state: state, readingAtMs: at)
-        row(l, charging: s == .charging, base: Brand.relayed, height: 84, radius: 24, dim: s == .away) {
+        row(l, charging: s == .charging, base: Brand.direct, height: 84, radius: 24, dim: s == .away) {
             PhoneContent(phone: info, line: s == .away ? "not connected · \(StatusText.age(at, nowMs: now))" : StatusText.phoneLine(info, readingAtMs: at, nowMs: now),
                          source: RowSource.of(group: .phone, readerSource: nil, phoneSource: nil, kind: "PHONE", isGroupDevice: true), away: s == .away)
         }
