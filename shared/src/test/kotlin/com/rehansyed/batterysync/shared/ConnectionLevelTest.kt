@@ -24,19 +24,28 @@ class ConnectionLevelTest {
 
     @Test fun phoneScreenRelayedThroughAnotherDevice() {
         assertEquals(ConnectionLevel.RELAYED, ConnectionLevel.of(state("watchbt:02:00:5E:00:53:02", DeviceKind.EARBUDS)))
-        assertEquals(ConnectionLevel.RELAYED, ConnectionLevel.of(state("mac:abc", DeviceKind.LAPTOP)))
+        // A device a Mac relays, and a peer Mac it reports (no `mac:` id of its own on this phone): relayed.
+        assertEquals(ConnectionLevel.RELAYED, ConnectionLevel.of(state("macdev:Other Mac|LAPTOP", DeviceKind.LAPTOP, fromMac = true)))
         assertEquals(ConnectionLevel.RELAYED, ConnectionLevel.of(state("macdev:Keyboard|KEYBOARD", DeviceKind.KEYBOARD, fromMac = true)))
         assertEquals(ConnectionLevel.RELAYED, ConnectionLevel.of(state("AA:BB", DeviceKind.MOUSE, levelSource = MacMerge.SRC_MAC)))
         assertEquals(ConnectionLevel.RELAYED, ConnectionLevel.of(state("ha:sensor.x", DeviceKind.OTHER)))
         assertEquals(ConnectionLevel.RELAYED, ConnectionLevel.of(state("AA:BB", DeviceKind.OTHER, levelSource = MacMerge.SRC_HOME_ASSISTANT)))
     }
 
+    @Test fun phoneScreenTheMacItselfIsDirectButWhatItRelaysIsNot() {
+        assertEquals(ConnectionLevel.DIRECT, ConnectionLevel.of(state("mac:abc", DeviceKind.LAPTOP)))
+        assertEquals(ConnectionLevel.DIRECT, ConnectionLevel.of(state("mac:def", DeviceKind.OTHER)))
+        assertEquals(ConnectionLevel.RELAYED, ConnectionLevel.of(state("02:00:5E:00:53:09", DeviceKind.MOUSE, fromMac = true)))
+        assertEquals(ConnectionLevel.RELAYED, ConnectionLevel.of(state("macdev:Keyboard|KEYBOARD", DeviceKind.KEYBOARD)))
+    }
+
     @Test fun watchScreen() {
         assertEquals(ConnectionLevel.SELF, ConnectionLevel.of(state("watch", DeviceKind.WATCH), Viewer.WATCH))
         assertEquals(ConnectionLevel.DIRECT, ConnectionLevel.of(state("watchbt:02:00:5E:00:53:02", DeviceKind.EARBUDS), Viewer.WATCH))
-        assertEquals(ConnectionLevel.RELAYED, ConnectionLevel.of(state("phone", DeviceKind.PHONE), Viewer.WATCH))
+        assertEquals(ConnectionLevel.DIRECT, ConnectionLevel.of(state("phone", DeviceKind.PHONE), Viewer.WATCH))
         assertEquals(ConnectionLevel.RELAYED, ConnectionLevel.of(state("AA:BB", DeviceKind.EARBUDS), Viewer.WATCH))
         assertEquals(ConnectionLevel.RELAYED, ConnectionLevel.of(state("mac:abc", DeviceKind.LAPTOP), Viewer.WATCH))
+        assertEquals(ConnectionLevel.RELAYED, ConnectionLevel.of(state("macdev:Keyboard|KEYBOARD", DeviceKind.KEYBOARD, fromMac = true), Viewer.WATCH))
     }
 
     @Test fun criticalIsRedAtAnyLevelAndNotConnectedIsGrey() {
@@ -49,7 +58,8 @@ class ConnectionLevelTest {
     @Test fun familyFollowsTheLevelAboveTheLowThreshold() {
         assertEquals(DisplayRules.Family.SELF, DisplayRules.family(state("phone", DeviceKind.PHONE), now))
         assertEquals(DisplayRules.Family.DIRECT, DisplayRules.family(state("AA:BB", DeviceKind.EARBUDS), now))
-        assertEquals(DisplayRules.Family.RELAYED, DisplayRules.family(state("mac:abc", DeviceKind.LAPTOP), now))
-        assertEquals(DisplayRules.Family.RELAYED, DisplayRules.family(state("phone", DeviceKind.PHONE), now, viewer = Viewer.WATCH))
+        assertEquals(DisplayRules.Family.DIRECT, DisplayRules.family(state("mac:abc", DeviceKind.LAPTOP), now))
+        assertEquals(DisplayRules.Family.RELAYED, DisplayRules.family(state("macdev:K|KEYBOARD", DeviceKind.KEYBOARD, fromMac = true), now))
+        assertEquals(DisplayRules.Family.DIRECT, DisplayRules.family(state("phone", DeviceKind.PHONE), now, viewer = Viewer.WATCH))
     }
 }

@@ -33,14 +33,15 @@ import com.rehansyed.batterysync.ui.theme.BatterySyncTheme
  * as real app rows and real widget RemoteViews, in the system's current light or dark mode.
  *
  *   adb shell cmd uimode night yes|no
- *   adb shell am start -n com.rehansyed.batterysync/.widget.ColourSheetActivity --es level self|direct|relayed
+ *   adb shell am start -n com.rehansyed.batterysync/.widget.ColourSheetActivity --es level self|direct|relayed|mac
  */
 class ColourSheetActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val level = ConnectionLevel.valueOf((intent.getStringExtra("level") ?: "self").uppercase())
+        val mac = intent.getStringExtra("level") == "mac"
+        val level = if (mac) ConnectionLevel.DIRECT else ConnectionLevel.valueOf((intent.getStringExtra("level") ?: "self").uppercase())
         val now = System.currentTimeMillis()
-        val states = states(level, now)
+        val states = if (mac) macStates(now) else states(level, now)
         setContent {
             BatterySyncTheme {
                 Column(
@@ -48,7 +49,7 @@ class ColourSheetActivity : ComponentActivity() {
                         .padding(horizontal = 14.dp).padding(top = 36.dp, bottom = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    Text("level: ${level.name.lowercase()}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurface)
+                    Text("level: ${if (mac) "mac (itself direct, relayed devices)" else level.name.lowercase()}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurface)
                     states.forEach { (_, s) -> DeviceListRow(s, now, {}) }
                     Text("widgets", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurface)
                     val settings = WidgetSettings(EarbudsMode.parse(null), if (level == ConnectionLevel.SELF) PhonePolicy.ALWAYS else PhonePolicy.NEVER)
@@ -70,6 +71,19 @@ class ColourSheetActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    /** The Mac itself (direct, purple) and what it relays (a mouse and a keyboard, relayed, teal), at two levels each. */
+    private fun macStates(now: Long): List<Pair<String, BatteryState>> {
+        fun s(id: String, name: String, kind: DeviceKind, lvl: Int, fromMac: Boolean, charge: ChargeState = ChargeState.DISCHARGING) = BatteryState(
+            deviceId = id, name = name, kind = kind, level = lvl, chargeState = charge, connected = true, timestampMs = now, fromMac = fromMac,
+        )
+        return listOf(
+            "mac" to s("mac:00000000-0000-0000-0000-000000000001", "The Mac itself", DeviceKind.LAPTOP, 64, false),
+            "macCharging" to s("mac:00000000-0000-0000-0000-000000000001", "The Mac itself charging", DeviceKind.LAPTOP, 80, false, ChargeState.CHARGING),
+            "mouse" to s("02:00:5E:00:53:41", "Mac-relayed mouse", DeviceKind.MOUSE, 58, true),
+            "keyboard" to s("macdev:Keyboard|KEYBOARD", "Mac-relayed keyboard", DeviceKind.KEYBOARD, 8, true),
+        )
     }
 
     /** One state per row: the names say which. Ids and sources decide the level (see [ConnectionLevel.of]). */

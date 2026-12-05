@@ -131,10 +131,10 @@ fun SourceGroupRow(row: SourceGroups.Row, now: Long, lastNested: Boolean, onOpen
     }
 }
 
-/** A Mac that reports no battery (Mac mini): the empty fill of a relayed-level row, its name and "No battery · reports 2 devices". */
+/** A Mac that reports no battery (Mac mini): the empty fill of a direct-level row (the Mac itself), its name and "No battery · reports 2 devices". */
 @Composable
 private fun MacNoBatteryRow(row: SourceGroups.Row) {
-    val roles = LocalBatteryColors.current.roles(DisplayRules.Family.RELAYED)
+    val roles = LocalBatteryColors.current.roles(DisplayRules.Family.DIRECT)
     val title = row.title ?: "Mac"
     FillBox(
         0, roles, DeviceRowShape,
