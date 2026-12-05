@@ -154,8 +154,13 @@ internal enum class NeutralImage {
     NEVER,
 }
 
-/** The neutral SmallImage the complications use. */
-internal val NEUTRAL_IMAGE = NeutralImage.NONE
+/**
+ * What the complications send as a SmallImage: nothing, in every state. A face keeps drawing the last SmallImage bitmap it was given when a
+ * later update has none (Analog M4 kept the green bolt, and a NoData answer in between does not clear it), so none is ever sent. The state is
+ * carried by the glyph (bolt, "!") and the tint of the monochromatic image, which a face does honour (green charging, red critical, none
+ * otherwise so the face uses its own colour). Only the SMALL_IMAGE complication type, which must carry an image, has one.
+ */
+internal val NEUTRAL_IMAGE = NeutralImage.NEVER
 
 /** The neutral SmallImage of [mode] for glyph [res] ([ambient] is the face's ambient image), or null for [NeutralImage.NONE]. */
 internal fun neutralSmall(c: Context, res: Int, ambient: Icon?, mode: NeutralImage): SmallImage? {
@@ -171,10 +176,10 @@ internal fun neutralSmall(c: Context, res: Int, ambient: Icon?, mode: NeutralIma
 }
 
 /**
- * Builds RANGED / SHORT / LONG / MONO / SMALL_IMAGE data for one device's reading. Colour of ours only when charging or critical:
- * then the full-colour image and the arc's colour ramp are attached; otherwise neither is, so a face falls back to its own tint of
- * the monochrome image and its own arc colour (the SMALL_IMAGE type, which must carry an image, gets the neutral white one).
- * Tapping it opens the watch app ([source] picks the request code).
+ * Builds RANGED / SHORT / LONG / MONO / SMALL_IMAGE data for one device's reading. The colour of ours is the tint of the monochromatic
+ * image and the arc's colour ramp, only while charging or critical; otherwise neither is set, so a face uses its own colour. No SmallImage
+ * is attached ([NEUTRAL_IMAGE]); the SMALL_IMAGE type, which must carry an image, gets the full-colour one while charging or critical and a
+ * white one otherwise. Tapping it opens the watch app ([source] picks the request code).
  */
 internal fun buildDeviceData(
     c: Context, type: ComplicationType, s: BatteryState, title: String, source: ComplicationSource,
@@ -228,8 +233,7 @@ class PhoneComplicationService : SuspendingComplicationDataSourceService() {
     override suspend fun onComplicationRequest(request: ComplicationRequest): ComplicationData? {
         val phone = WearState.phone(this) ?: return NoDataComplicationData()
         val reachable = WearState.phoneReachable(this)
-        val data = buildDeviceData(this, request.complicationType, phone.withReach(reachable), "Phone", ComplicationSource.PHONE) ?: return null
-        return SmallImageGate.answer(this, PhoneComplicationService::class.java, request.complicationInstanceId, data)
+        return buildDeviceData(this, request.complicationType, phone.withReach(reachable), "Phone", ComplicationSource.PHONE)
     }
 
     override fun getPreviewData(type: ComplicationType): ComplicationData? =
@@ -240,8 +244,7 @@ class PhoneComplicationService : SuspendingComplicationDataSourceService() {
 class WatchComplicationService : SuspendingComplicationDataSourceService() {
     override suspend fun onComplicationRequest(request: ComplicationRequest): ComplicationData? {
         val watch = WearState.watchState(this) ?: return NoDataComplicationData()
-        val data = buildDeviceData(this, request.complicationType, watch, "Watch", ComplicationSource.WATCH) ?: return null
-        return SmallImageGate.answer(this, WatchComplicationService::class.java, request.complicationInstanceId, data)
+        return buildDeviceData(this, request.complicationType, watch, "Watch", ComplicationSource.WATCH)
     }
 
     override fun getPreviewData(type: ComplicationType): ComplicationData? =
@@ -258,8 +261,7 @@ class CombinedComplicationService : SuspendingComplicationDataSourceService() {
         if (request.complicationType != ComplicationType.LONG_TEXT) return null
         val phone = WearState.phone(this)?.withReach(WearState.phoneReachable(this)) ?: return NoDataComplicationData()
         val watch = WearState.watchState(this)
-        val data = buildCombined(this, phone, watch, ComplicationStyle.get(this), System.currentTimeMillis())
-        return SmallImageGate.answer(this, CombinedComplicationService::class.java, request.complicationInstanceId, data)
+        return buildCombined(this, phone, watch, ComplicationStyle.get(this), System.currentTimeMillis())
     }
 
     override fun getPreviewData(type: ComplicationType): ComplicationData? =
@@ -268,9 +270,9 @@ class CombinedComplicationService : SuspendingComplicationDataSourceService() {
 
 /**
  * The combined complication's data. Text keeps the U+FEFF prefix; each device's icon follows its own state: the phone's in the
- * (monochromatic and SmallImage) image, the watch's in the AMBIENT image of both, the slot Analog M4 reads for the watch icon.
- * Colours follow [buildDeviceData]: a full-colour image is attached only while either device is charging or critical (the other
- * device's half then drawn neutral white); otherwise only the monochrome image, for the face to colour. Tapping opens the watch app.
+ * monochromatic image (tinted green while charging, red when critical, untinted otherwise so the face colours it), the watch's in the
+ * AMBIENT image of it, the slot Analog M4 reads for the watch icon (unchanged). No SmallImage is attached ([NEUTRAL_IMAGE]), so a face
+ * has nothing to keep. Tapping opens the watch app.
  */
 internal fun buildCombined(c: Context, phone: BatteryState, watch: BatteryState?, style: GlyphStyle, now: Long, neutral: NeutralImage = NEUTRAL_IMAGE): ComplicationData {
     val stale = DisplayRules.isStale(phone, now)
@@ -302,8 +304,7 @@ class LowestComplicationService : SuspendingComplicationDataSourceService() {
         val now = System.currentTimeMillis()
         val lowest = WearState.devices(this).filter { !DisplayRules.isStale(it, now) }.minByOrNull { it.level }
             ?: return NoDataComplicationData()
-        val data = buildDeviceData(this, request.complicationType, lowest, lowest.kind.name.lowercase(), ComplicationSource.LOWEST) ?: return null
-        return SmallImageGate.answer(this, LowestComplicationService::class.java, request.complicationInstanceId, data)
+        return buildDeviceData(this, request.complicationType, lowest, lowest.kind.name.lowercase(), ComplicationSource.LOWEST)
     }
 
     override fun getPreviewData(type: ComplicationType): ComplicationData? =
