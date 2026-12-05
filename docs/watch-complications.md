@@ -40,18 +40,29 @@ fails), and `<Condition>` on `[COMPLICATION.SMALL_IMAGE] != null` picks between 
 A slot that was ever given a SmallImage keeps that state until the face reloads, so `NEVER` and `NONE` need a face reload on a watch that already ran an
 older build; `WHITE` works at once.
 
-## What the app does now: tint only, no SmallImage
+## What the app does now
 
-No complication sends a SmallImage (`NEUTRAL_IMAGE = NeutralImage.NEVER`). The SMALL_IMAGE complication type, which must carry an image, is the one
-exception. The state is carried by the glyph and by the tint of the monochromatic image: green with the bolt glyph while charging, red with the solid
-"!" glyph (`ic_cs_<key>_crit_a`) while critical, no tint otherwise so the face draws it in its own colour.
+**Device complications** (phone, watch, lowest) send no SmallImage (`NEUTRAL_IMAGE = NeutralImage.NEVER`; the SMALL_IMAGE type must carry one). The state is the
+glyph and the tint of the monochromatic image: green with the bolt while charging, red with the solid "!" while critical, untinted otherwise so the
+face draws it in its own colour. 0.1.14's `SmallImageGate` (NoData once, then the data) did not clear a cached SmallImage on the real watch, and
+`EmptyComplicationData` is rejected by the library ("Cannot send data of TYPE_NOT_CONFIGURED or TYPE_EMPTY") and kills the provider process.
 
-Why: on the real watch (Analog M4, WFF runtime dump) the face held our data with the monochromatic image `ic_bs_phone` and `smallImage=null`, yet it
-still drew the green bolt. A WFF face keeps drawing the last SmallImage bitmap it was given when later data has none. The `SmallImageGate` of 0.1.14
-(answer NoData once, then the real data) did not clear it there: on the test face it removed the green bolt but the either/or pattern then drew
-nothing, and `EmptyComplicationData` is rejected by the library ("Cannot send data of TYPE_NOT_CONFIGURED or TYPE_EMPTY") and kills the provider
-process. The same face does honour the monochromatic image's tint (another provider sends tint `0xffff5356` and the heart is drawn red), so the tint
-is the one channel that follows the data, in both directions.
+**Combined complication** (`COMBINED_NEUTRAL_IMAGE = NeutralImage.WHITE`) sends a SmallImage in every state, because of how Analog M4 draws it. From the face's
+own XML (slot 2, LONG_TEXT): when the text starts with U+FEFF it draws `InlineImage color=[CONFIGURATION.themeColor.0] resource=baseline_watch_white_48
+source=COMPLICATION.SMALL_IMAGE_AMBIENT`, the battery %, then the same for `baseline_smartphone_white_48` with `source=COMPLICATION.SMALL_IMAGE`, then our text.
+It never reads the monochromatic image, so a tint is ignored, and with no SmallImage it falls back to its own white glyphs in the theme colour.
 
-Cost: a face that tints the monochromatic image itself multiplies our tint, so green and red can shift (teal, mauve on the test face).
-A watch that already holds a stale SmallImage from an older build needs the face to load again once (pick another face and back).
+Measured on the emulator with the unchanged Analog M4 (theme colour a near-white lavender, RGB about 219,222,254):
+
+| What we send as SmallImage | What the face draws |
+|---|---|
+| none, in every state | its fallback glyph in the theme colour |
+| white bitmap (type ICON or PHOTO) | exactly the theme colour, same as the fallback: the face multiplies our bitmap by `color` |
+| green or red bitmap | green or red, hue kept, slightly dimmed (multiplied, not replaced) |
+| glyph from our own resource (ICON or PHOTO) | theme colour, slightly dimmer (grey vector) |
+| Icon from the face's own package resource | draws, looks the same as the fallback |
+| green bitmap while charging, then none | the green bitmap is still drawn afterwards (stale), only a face reload clears it |
+| a SmallImage in every state (white, green, red) | each update replaces the previous one at once, nothing stale |
+
+So a white bitmap when neutral gives the face's colour, a green or red one keeps its hue, and because every update carries an image nothing goes stale. ICON vs PHOTO makes no
+difference. Cost: faces that read the monochromatic image of the combined complication (not Analog M4) get the same glyphs and tints there, and a face that draws the SmallImage over it shows white when neutral.
