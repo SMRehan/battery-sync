@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 12+ (API 31): what Google Drive backup and device-to-device transfer take. The reading history, settings, device names,
+     Mac pairings and the Automate token are in; the cloud copy is only made when it can be end-to-end encrypted (a screen lock is set).
+     The Keystore-wrapped Home Assistant token is never in it (it lives in noBackupFilesDir). Keep in step with backup_rules.xml and
+     AutoBackupLogic.PHONE_EXCLUDED_PREFS (AutoBackupRulesTest checks it). -->
+<data-extraction-rules>
+    <cloud-backup disableIfNoEncryptionCapabilities="true">
+        <include domain="database" path="battery-sync.db" />
+        <include domain="sharedpref" path="." />
+        <include domain="file" path="datastore" />
+        <exclude domain="sharedpref" path="app-update.xml" />
+        <exclude domain="sharedpref" path="widget-config.xml" />
+        <exclude domain="sharedpref" path="priority-signals.xml" />
+        <exclude domain="sharedpref" path="home_assistant.xml" />
+        <exclude domain="sharedpref" path="shizuku.xml" />
+        <exclude domain="sharedpref" path="mac-backoff.xml" />
+        <exclude domain="sharedpref" path="status_check.xml" />
+        <exclude domain="sharedpref" path="watch-backlog.xml" />
+    </cloud-backup>
+    <device-transfer>
+        <include domain="database" path="battery-sync.db" />
+        <include domain="sharedpref" path="." />
+        <include domain="file" path="datastore" />
+        <exclude domain="sharedpref" path="app-update.xml" />
+        <exclude domain="sharedpref" path="widget-config.xml" />
+        <exclude domain="sharedpref" path="priority-signals.xml" />
+        <exclude domain="sharedpref" path="home_assistant.xml" />
+        <exclude domain="sharedpref" path="shizuku.xml" />
+        <exclude domain="sharedpref" path="mac-backoff.xml" />
+        <exclude domain="sharedpref" path="status_check.xml" />
+        <exclude domain="sharedpref" path="watch-backlog.xml" />
+    </device-transfer>
+</data-extraction-rules>
