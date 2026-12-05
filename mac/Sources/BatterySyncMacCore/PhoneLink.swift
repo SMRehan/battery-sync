@@ -376,7 +376,12 @@ public enum PhoneMerge {
     /// `otherMacs` are the other paired Macs the phone relays (section 4c); `ownMacId` drops anything about this Mac itself.
     public static func merge(mac: [BtDevice], phone: PhoneSnapshotDocument?, receivedAtMs: Int64?, ownMacId: String? = nil)
         -> (merged: [ShownDevice], phoneOnly: [ShownDevice], otherMacs: [ShownDevice]) {
-        let all = (phone?.devices ?? []).filter { d in ownMacId == nil || (d.macId != ownMacId && d.id != "mac:\(ownMacId!)") }
+        let isOwn: (PhoneDevice) -> Bool = { d in ownMacId != nil && (d.macId == ownMacId || d.id == "mac:\(ownMacId!)") }
+        let all = (phone?.devices ?? []).filter { !isOwn($0) }
+        // Devices of this Mac that are not connected now: the Mac lists only connected ones, so the phone's relay of the last reading
+        // (the phone keeps it) is what shows them, greyed with their age. A connected device of this Mac is never taken back.
+        let ownGone = dedupe((phone?.devices ?? []).filter { isOwn($0) && !$0.isMac && $0.connected == false })
+            .filter { p in !mac.contains { bestMatch($0, in: [p], excluding: []) != nil } }
         let otherMacs = all.filter(\.isMac).compactMap { p -> ShownDevice? in
             guard var d = p.asBtDevice else { return nil }
             d.kind = .laptop
@@ -401,6 +406,13 @@ public enum PhoneMerge {
             var dev = d; dev.readingAtMs = at
             return ShownDevice(device: dev, state: p.state, readingAtMs: at, fromPhone: ["level", "left", "right", "case"],
                                phoneSource: p.src ?? "phone", connected: p.connected ?? true, via: p.via, icon: p.icon)
+        }
+        for p in ownGone {
+            guard let d = p.asBtDevice else { continue }
+            let at = clamp(p.readingAtMs, receivedAtMs)
+            var dev = d; dev.readingAtMs = at
+            merged.append(ShownDevice(device: dev, state: p.state, readingAtMs: at, fromPhone: ["level", "left", "right", "case"],
+                                      phoneSource: "mac", connected: false, via: p.via, icon: p.icon))
         }
         return (merged, only, otherMacs)
     }

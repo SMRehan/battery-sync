@@ -153,6 +153,7 @@ struct StatusView: View {
             DeviceContent(device: d.device, line: StatusText.deviceLine(d, nowMs: now, namesSource: source == nil), source: source,
                           homeAssistant: d.phoneSource == "ha", icon: d.icon)
         }
+        .opacity(d.connected ? 1 : 0.55)  // the stale look: not connected, last reading kept
         .accessibilityElement(children: .combine)
     }
 
@@ -403,6 +404,9 @@ struct LinkSection: View {
         } else {
             let sync = model.link.lastSyncMs.map { "last sync \(Format.ago(from: $0))" } ?? "not synced yet"
             Text(model.link.phoneConnected ? "Phone connected · \(sync)" : "Phone paired · \(sync)").font(Brand.titleMedium)
+            if let note = model.sleepNote {
+                Text(note).font(Brand.bodyMedium).foregroundStyle(Brand.onSurfaceVariant).fixedSize(horizontal: false, vertical: true)
+            }
         }
         Text(Format.history(count: model.historyCount, oldestMs: model.historyOldestMs, waiting: model.historyWaiting, paired: model.link.pairedPhones > 0))
             .font(Brand.bodyMedium).foregroundStyle(Brand.onSurfaceVariant).fixedSize(horizontal: false, vertical: true)
