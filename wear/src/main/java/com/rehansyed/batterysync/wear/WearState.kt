@@ -42,11 +42,19 @@ object WearState {
 
     private fun prefs(c: Context) = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
-    fun savePhone(c: Context, bytes: ByteArray) =
-        prefs(c).edit().putString(KEY_PHONE, Base64.encodeToString(bytes, Base64.NO_WRAP)).apply()
+    /** Stores the phone's report; false when it is the one already stored (nothing to redraw). */
+    fun savePhone(c: Context, bytes: ByteArray): Boolean = saveIfChanged(c, KEY_PHONE, bytes)
 
-    fun saveDevices(c: Context, bytes: ByteArray) =
-        prefs(c).edit().putString(KEY_DEVICES, Base64.encodeToString(bytes, Base64.NO_WRAP)).apply()
+    /** Stores the phone's device list; false when it is the one already stored. */
+    fun saveDevices(c: Context, bytes: ByteArray): Boolean = saveIfChanged(c, KEY_DEVICES, bytes)
+
+    private fun saveIfChanged(c: Context, key: String, bytes: ByteArray): Boolean {
+        val encoded = Base64.encodeToString(bytes, Base64.NO_WRAP)
+        val p = prefs(c)
+        if (p.getString(key, null) == encoded) return false
+        p.edit().putString(key, encoded).apply()
+        return true
+    }
 
     fun phone(c: Context): BatteryState? =
         prefs(c).getString(KEY_PHONE, null)?.let { Protocol.decodeState(Base64.decode(it, Base64.NO_WRAP)) }
