@@ -40,15 +40,18 @@ fails), and `<Condition>` on `[COMPLICATION.SMALL_IMAGE] != null` picks between 
 A slot that was ever given a SmallImage keeps that state until the face reloads, so `NEVER` and `NONE` need a face reload on a watch that already ran an
 older build; `WHITE` works at once.
 
-## SmallImageGate (what the app does now)
+## What the app does now: tint only, no SmallImage
 
-Leaving charging or critical (data with a SmallImage, then data without) first answers `NoDataComplicationData` once, asks for an update at once, and sends the
-real data on that request (`SmallImageGate`, state kept per complication instance). `EmptyComplicationData` is not an option: the library rejects it
-("Cannot send data of TYPE_NOT_CONFIGURED or TYPE_EMPTY") and the provider process dies.
+No complication sends a SmallImage (`NEUTRAL_IMAGE = NeutralImage.NEVER`). The SMALL_IMAGE complication type, which must carry an image, is the one
+exception. The state is carried by the glyph and by the tint of the monochromatic image: green with the bolt glyph while charging, red with the solid
+"!" glyph (`ic_cs_<key>_crit_a`) while critical, no tint otherwise so the face draws it in its own colour.
 
-On the test face, after the NoData the stale green bolt is gone and the monochromatic pattern (B) shows the plain icon in the face colour. The either/or
-pattern (A) and the SmallImage pattern (C) draw nothing, because the face still counts a SmallImage as present (it never reads as null again until the
-face reloads). A face that draws the SmallImage whenever present would therefore show nothing instead of the old green bolt. Analog M4 is not checked.
-Test with `--es variant GATE` (and `GATE_EMPTY`, which crashes the provider on purpose).
+Why: on the real watch (Analog M4, WFF runtime dump) the face held our data with the monochromatic image `ic_bs_phone` and `smallImage=null`, yet it
+still drew the green bolt. A WFF face keeps drawing the last SmallImage bitmap it was given when later data has none. The `SmallImageGate` of 0.1.14
+(answer NoData once, then the real data) did not clear it there: on the test face it removed the green bolt but the either/or pattern then drew
+nothing, and `EmptyComplicationData` is rejected by the library ("Cannot send data of TYPE_NOT_CONFIGURED or TYPE_EMPTY") and kills the provider
+process. The same face does honour the monochromatic image's tint (another provider sends tint `0xffff5356` and the heart is drawn red), so the tint
+is the one channel that follows the data, in both directions.
 
-Critical is a solid silhouette with the "!" cut out (`ic_cs_<key>_crit_a`, style A), matching the charging one; low stays the outline with the "!" disc.
+Cost: a face that tints the monochromatic image itself multiplies our tint, so green and red can shift (teal, mauve on the test face).
+A watch that already holds a stale SmallImage from an older build needs the face to load again once (pick another face and back).
