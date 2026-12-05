@@ -162,6 +162,12 @@ internal enum class NeutralImage {
  */
 internal val NEUTRAL_IMAGE = NeutralImage.NEVER
 
+/**
+ * The combined complication is the exception: Analog M4 draws only the SmallImage there (see [buildCombined]), so it gets one in every
+ * state; a white bitmap when neutral, which that face multiplies by its theme colour, replaces a coloured one at once and never goes stale.
+ */
+internal val COMBINED_NEUTRAL_IMAGE = NeutralImage.WHITE
+
 /** The neutral SmallImage of [mode] for glyph [res] ([ambient] is the face's ambient image), or null for [NeutralImage.NONE]. */
 internal fun neutralSmall(c: Context, res: Int, ambient: Icon?, mode: NeutralImage): SmallImage? {
     fun build(icon: Icon, type: SmallImageType) = SmallImage.Builder(icon, type)
@@ -269,12 +275,15 @@ class CombinedComplicationService : SuspendingComplicationDataSourceService() {
 }
 
 /**
- * The combined complication's data. Text keeps the U+FEFF prefix; each device's icon follows its own state: the phone's in the
- * monochromatic image (tinted green while charging, red when critical, untinted otherwise so the face colours it), the watch's in the
- * AMBIENT image of it, the slot Analog M4 reads for the watch icon (unchanged). No SmallImage is attached ([NEUTRAL_IMAGE]), so a face
- * has nothing to keep. Tapping opens the watch app.
+ * The combined complication's data. Text keeps the U+FEFF prefix. Analog M4 (the face this slot is for) never reads the monochromatic image on
+ * that branch: it draws its own SMALL_IMAGE_AMBIENT (the watch) and SMALL_IMAGE (the phone) inline images, multiplied by its theme colour,
+ * and falls back to its own white glyphs when a slot has no SmallImage; it also keeps drawing the last SmallImage it was given when later data
+ * has none. So the combined complication sends a SmallImage in EVERY state ([COMBINED_NEUTRAL_IMAGE]): the plain glyph as a white bitmap
+ * when neutral (theme colour x white = the face's colour), the green or red full-colour bitmap while charging or critical (hue kept). The
+ * phone's glyph is in the image, the watch's in its AMBIENT image (unchanged: the slot Analog M4 reads for the watch icon). The
+ * monochromatic image carries the same glyphs and tints for faces that read it. Tapping opens the watch app.
  */
-internal fun buildCombined(c: Context, phone: BatteryState, watch: BatteryState?, style: GlyphStyle, now: Long, neutral: NeutralImage = NEUTRAL_IMAGE): ComplicationData {
+internal fun buildCombined(c: Context, phone: BatteryState, watch: BatteryState?, style: GlyphStyle, now: Long, neutral: NeutralImage = COMBINED_NEUTRAL_IMAGE): ComplicationData {
     val stale = DisplayRules.isStale(phone, now)
     val body = if (stale) "\uFEFF${phone.level}% ${DisplayRules.shortAge(DisplayRules.ageMs(phone, now))}" else "\uFEFF${phone.level}%"
     val phoneRes = stateIconRes(phone, now, style)
