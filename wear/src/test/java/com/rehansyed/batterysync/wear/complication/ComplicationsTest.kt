@@ -125,12 +125,12 @@ class ComplicationsTest {
         assertEquals(R.drawable.ic_cs_phone_low, ComplicationIcons.glyph(DeviceKind.PHONE, State.LOW, GlyphStyle.LEFT))
         assertEquals(R.drawable.ic_cs_phone_crit_a, ComplicationIcons.glyph(DeviceKind.PHONE, State.CRITICAL, GlyphStyle.INSIDE))
         assertEquals(R.drawable.ic_cs_phone_crit, ComplicationIcons.glyph(DeviceKind.PHONE, State.CRITICAL, GlyphStyle.LEFT))
-        assertEquals(R.drawable.ic_cs_generic_crit_a, ComplicationIcons.glyph(DeviceKind.MOUSE, State.CRITICAL, GlyphStyle.INSIDE))
+        assertEquals(R.drawable.ic_cs_mouse_crit_a, ComplicationIcons.glyph(DeviceKind.MOUSE, State.CRITICAL, GlyphStyle.INSIDE))
         assertEquals(R.drawable.ic_cs_watch_chg_a, ComplicationIcons.glyph(DeviceKind.WATCH, State.CHARGING, GlyphStyle.INSIDE))
         assertEquals(R.drawable.ic_cs_buds_full_b, ComplicationIcons.glyph(DeviceKind.EARBUDS, State.FULL, GlyphStyle.LEFT))
         assertEquals(R.drawable.ic_cs_laptop_chg_a, ComplicationIcons.glyph(DeviceKind.LAPTOP, State.CHARGING, GlyphStyle.INSIDE))
-        // Kinds without their own silhouette use the generic one in style A and their own outline in style B.
-        assertEquals(R.drawable.ic_cs_generic_chg_a, ComplicationIcons.glyph(DeviceKind.CONTROLLER, State.CHARGING, GlyphStyle.INSIDE))
+        // Every kind has its own solid silhouette in style A (its plain glyph's outline filled) and its own outline in style B.
+        assertEquals(R.drawable.ic_cs_controller_chg_a, ComplicationIcons.glyph(DeviceKind.CONTROLLER, State.CHARGING, GlyphStyle.INSIDE))
         assertEquals(R.drawable.ic_cs_controller_chg_b, ComplicationIcons.glyph(DeviceKind.CONTROLLER, State.CHARGING, GlyphStyle.LEFT))
         // Every kind x state x style resolves (no missing table entry).
         for (k in DeviceKind.entries) for (s in State.entries) for (g in GlyphStyle.entries) assertTrue(ComplicationIcons.glyph(k, s, g) != 0)
