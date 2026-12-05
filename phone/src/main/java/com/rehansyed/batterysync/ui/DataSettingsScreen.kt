@@ -167,6 +167,27 @@ fun DataSettingsScreen(vm: AppViewModel) {
                 ValueRule("Delete all data", "Asks first. Cannot be undone.", null) { confirmDelete = true }
             }
         }
+        item { GroupLabel("Google Drive backup") }
+        item {
+            val backupState = remember { com.rehansyed.batterysync.backup.AutoBackupState.read(context) }
+            SettingsGroup {
+                ValueRule(
+                    "Automatic backup to Google Drive",
+                    com.rehansyed.batterysync.shared.AutoBackupLogic.statusLine(backupState, System.currentTimeMillis()),
+                    null,
+                ) {
+                    // Android's own backup page: this app has no switch of its own, it uses the system backup.
+                    runCatching { context.startActivity(android.content.Intent(android.provider.Settings.ACTION_PRIVACY_SETTINGS).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                        .onFailure { runCatching { context.startActivity(android.content.Intent(android.provider.Settings.ACTION_SETTINGS).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) } }
+                }
+            }
+        }
+        item {
+            Text(
+                "Uses Android's own Google backup (no sign-in or network access by this app). It saves the reading history, settings, device names, Mac pairings and the Automate token, and only when the backup can be encrypted with your screen lock. A restored phone gets them back; the Home Assistant link is set up again. Tap to open Android's backup settings.",
+                style = BatteryType.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 4.dp, top = 8.dp),
+            )
+        }
         item { GroupLabel("Backup and restore") }
         item {
             SettingsGroup {
