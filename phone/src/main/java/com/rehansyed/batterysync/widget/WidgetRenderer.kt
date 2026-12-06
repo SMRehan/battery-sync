@@ -150,7 +150,6 @@ internal object WidgetRenderer {
         b.rowCount = rowCount
         for (row in plan.rows) {
             val rowRv = RemoteViews(ctx.packageName, if (tall(row)) R.layout.widget_flow_row_2 else R.layout.widget_flow_row)
-            b.rowWeight = if (tall(row)) 2 else 1
             for (placed in row) {
                 val slot = RemoteViews(ctx.packageName, if (placed.span >= 2) R.layout.widget_slot_2 else R.layout.widget_slot_1)
                 slot.addView(R.id.slot_body, b.cell(placed))
@@ -184,12 +183,6 @@ internal object WidgetRenderer {
 
     /** A row of the list layouts is never taller than this, dp. */
     private const val MAX_LIST_ROW_DP = 80
-
-    /** A slot at least this tall (dp) has room for the split group's header (glyph chip and name) above the tiles. */
-    private const val SPLIT_HEADER_MIN_DP = 64f
-
-    /** A 2x2 grid slot is about this tall when the launcher reports no size (the emulator's 184dp grid), dp. */
-    private const val SPLIT_GRID_SLOT_DP = 80f
 
     /** The widget is one tap target (opens Devices) with one content description naming everything it shows. */
     private fun finish(ctx: Context, rv: RemoteViews, plan: WidgetPlan, b: Binder): RemoteViews {
@@ -233,14 +226,10 @@ internal object WidgetRenderer {
         /** Rows the flow draws (plan rows and empty ones), for the height a row has; set by [flow]. */
         var rowCount: Int = 1
 
-        /** The weight of the row being built (a split group's row has 2). */
-        var rowWeight: Int = 1
 
         /** The width of a slot of [span] columns on the one resizable widget, dp (6dp padding, 2dp margins); null on the fixed sizes. */
         private fun slotWidthDp(span: Int): Float? = bucket?.let { ((it.widthDp - 12f) / it.geometry.columns) * span - 4f }
 
-        /** The height of one row's slot on the one resizable widget, dp; null on the fixed sizes. */
-        private fun slotHeightDp(): Float? = bucket?.let { (it.heightDp - 12f) / rowCount.coerceAtLeast(1) * rowWeight - 4f }
         private val fontScale = ctx.resources.configuration.fontScale
         private val bigText = fontScale >= ICON_DROP_FONT_SCALE
         private val currentFits = WidgetCurrentRule.shows(kind.sizeClass, fontScale)
@@ -457,9 +446,8 @@ internal object WidgetRenderer {
         }
 
         /**
-         * Split earbuds as ONE device: a single container, an outline in the group's connection colour, around the
-         * L · C · R mini-cells, with the connection glyph once. Where the slot is tall enough the container has a header (the glyph chip and the
-         * device name); otherwise the glyph is a chip on its corner and the buds icon leads the tiles (not in the 4x1 row, 2x1 or at the largest text).
+         * Split earbuds as ONE device: a single container, an outline in the group's connection colour, around the L · C · R mini-cells. The header is
+         * one short row: the app's earbuds icon at the start, no text, and the connection chip at the top end as on the single tiles.
          */
         fun split(c: WidgetCell.Split): RemoteViews {
             val rv = RemoteViews(ctx.packageName, R.layout.widget_cell_split)
@@ -467,37 +455,18 @@ internal object WidgetRenderer {
             val roles = palette.roles(family)
             rv.setViewVisibility(R.id.wp_outline, View.VISIBLE)
             rv.setImageViewResource(R.id.wp_outline, outlineRes(family))
-            val chip = WidgetSourceFit.chip(c.parts.first().source)
-            val slotH = slotHeightDp() ?: (if (kind == WidgetKind.GRID) SPLIT_GRID_SLOT_DP else null)
-            val header = !bigText && slotH != null && slotH >= SPLIT_HEADER_MIN_DP
-            val iconShown = !header && !(kind == WidgetKind.ROW || kind == WidgetKind.SMALL || bigText)
-            val span = if (kind == WidgetKind.TALL) 1 else 2
-            val slotW = cardWidthDp(span)
-            if (header) {
-                rv.setViewVisibility(R.id.wp_head, View.VISIBLE)
-                rv.setViewVisibility(R.id.wp_icon, View.GONE)
-                if (chip != null) {
-                    rv.setViewVisibility(R.id.wp_hchip, View.VISIBLE)
-                    rv.setImageViewResource(R.id.wp_hglyph, sourceRes(chip))
-                    palette.set(rv, R.id.wp_hchip_bg, "setColorFilter", roles.statusBg)
-                    palette.set(rv, R.id.wp_hglyph, "setColorFilter", roles.statusGlyph)
-                }
-                val room = slotW - 6f - 10f - (if (chip != null) 22f else 0f)
-                drawText(rv, R.id.wp_name, c.name, WidgetTextStyle.NAME, WidgetTextImages.spToPx(ctx, 12f), roles.content, room)
-            } else {
-                if (iconShown) {
-                    rv.setImageViewResource(R.id.wp_icon, R.drawable.ic_bs_buds)
-                    palette.set(rv, R.id.wp_icon, "setColorFilter", palette.onBackground)
-                } else rv.setViewVisibility(R.id.wp_icon, View.GONE)
-                if (chip != null) {
-                    rv.setViewVisibility(R.id.wp_chip, View.VISIBLE)
-                    rv.setImageViewResource(R.id.wp_corner, sourceRes(chip))
-                    palette.set(rv, R.id.wp_chip_bg, "setColorFilter", roles.statusBg)
-                    palette.set(rv, R.id.wp_corner, "setColorFilter", roles.statusGlyph)
-                }
+            // No text: the app's earbuds icon at the start of the header and the connection chip at the group's top end, as on the single tiles.
+            rv.setImageViewResource(R.id.wp_icon, R.drawable.ic_bs_buds)
+            palette.set(rv, R.id.wp_icon, "setColorFilter", roles.content)
+            WidgetSourceFit.chip(c.parts.first().source)?.let { chip ->
+                rv.setViewVisibility(R.id.wp_chip, View.VISIBLE)
+                rv.setImageViewResource(R.id.wp_corner, sourceRes(chip))
+                palette.set(rv, R.id.wp_chip_bg, "setColorFilter", roles.statusBg)
+                palette.set(rv, R.id.wp_corner, "setColorFilter", roles.statusGlyph)
             }
-            // The room one part has for its percentage: the slot less its padding, the buds icon (28 + 8 margins, when shown), shared by the parts, less 2 margins and 4 padding.
-            val room = (slotW - 8f - (if (iconShown) 36f else 0f)) / c.parts.size.coerceAtLeast(1) - 6f
+            val slotW = cardWidthDp(if (kind == WidgetKind.TALL) 1 else 2)
+            // The room one part has for its percentage: the slot less its padding, shared by the parts, less 2 margins and 4 padding.
+            val room = (slotW - 8f) / c.parts.size.coerceAtLeast(1) - 6f
             c.parts.forEach { rv.addView(R.id.wp_minis, mini(it, if (kind == WidgetKind.GRID || kind == WidgetKind.TALL || bucket != null) room else null)) }
             return rv
         }
