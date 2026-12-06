@@ -82,9 +82,11 @@ class WidgetPreviewActivity : Activity() {
                 column.addView(layoutInflater.cloneInContext(ctx).inflate(com.rehansyed.batterysync.R.layout.widget_preview, null), LinearLayout.LayoutParams(px(w), px(h)))
                 continue
             }
-            val (c, r) = name.split('x').map { it.toInt() }
+            // "r3", "r4", "r5": the 4x1 row at that many slots.
+            val rowN = if (name.startsWith("r")) name.drop(1).toInt() else null
+            val (c, r) = if (rowN != null) listOf(1, 1) else name.split('x').map { it.toInt() }
             // A launcher never reports a widget wider than the screen: cap the frame at it.
-            val w = com.rehansyed.batterysync.shared.WidgetBuckets.widthOf(c).coerceAtMost(resources.configuration.screenWidthDp - 28)
+            val w = (if (rowN != null) com.rehansyed.batterysync.shared.WidgetSlots.rowWidthDp(rowN) else com.rehansyed.batterysync.shared.WidgetBuckets.widthOf(c)).coerceAtMost(resources.configuration.screenWidthDp - 28)
             val h = com.rehansyed.batterysync.shared.WidgetBuckets.heightOf(r)
             val bucket = com.rehansyed.batterysync.shared.WidgetBuckets.of(w, h)
             column.addView(TextView(ctx).apply { text = "$name  ${w}x$h dp  ${bucket.size}"; setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f); setTextColor(if (night) Color.WHITE else Color.BLACK) })
@@ -110,6 +112,14 @@ class WidgetPreviewActivity : Activity() {
                 s("buds", "Pixel Buds Pro 2", DeviceKind.EARBUDS, 58, left = 64, right = 58, case = 41),
                 s("pad", "Controller", DeviceKind.CONTROLLER, 22, ChargeState.CHARGING),
                 s("hp", "Headphones", DeviceKind.HEADPHONES, 80),
+            )
+            "six" -> listOf(
+                s("phone", "Pixel 8", DeviceKind.PHONE, 58, pred = "15% at 23:40"),
+                s("watch", "Pixel Watch 2", DeviceKind.WATCH, 71),
+                s("buds", "Alex's Buds", DeviceKind.EARBUDS, 58, left = 64, right = 58, case = 41),
+                s("pad", "Controller", DeviceKind.CONTROLLER, 22, ChargeState.CHARGING),
+                s("kb", "Desk keyboard", DeviceKind.KEYBOARD, 91),
+                s("mouse", "Travel mouse", DeviceKind.MOUSE, 58),
             )
             "kinds" -> listOf(
                 s("phone", "Pixel 8", DeviceKind.PHONE, 58, pred = "15% at 23:40"),
