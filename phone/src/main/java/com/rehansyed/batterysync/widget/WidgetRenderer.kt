@@ -486,7 +486,7 @@ internal object WidgetRenderer {
                 drawText(rv, R.id.wp_name, c.name, WidgetTextStyle.NAME, WidgetTextImages.spToPx(ctx, 12f), roles.content, room)
             } else {
                 if (iconShown) {
-                    rv.setImageViewResource(R.id.wp_icon, R.drawable.ic_bs_budl)
+                    rv.setImageViewResource(R.id.wp_icon, R.drawable.ic_bs_buds)
                     palette.set(rv, R.id.wp_icon, "setColorFilter", palette.onBackground)
                 } else rv.setViewVisibility(R.id.wp_icon, View.GONE)
                 if (chip != null) {
@@ -662,7 +662,7 @@ internal object WidgetRenderer {
         else -> com.rehansyed.batterysync.ui.pickedIconRes(row.state) ?: when (row.kind) {
             DeviceKind.PHONE -> R.drawable.ic_bs_phone
             DeviceKind.WATCH -> R.drawable.ic_bs_watch
-            DeviceKind.EARBUDS -> R.drawable.ic_bs_budl
+            DeviceKind.EARBUDS -> R.drawable.ic_bs_buds
             DeviceKind.HEADPHONES -> R.drawable.ic_bs_headphones
             DeviceKind.SPEAKER -> R.drawable.ic_bs_speaker
             DeviceKind.CAR -> R.drawable.ic_bs_car
