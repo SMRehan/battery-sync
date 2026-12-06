@@ -130,6 +130,8 @@ object WidgetSlots {
         val smallRule = (size == WidgetSizeClass.ONE || size == WidgetSizeClass.SMALL) && geo.capacity <= 2 && policy == PhonePolicy.WHEN_ROOM
         val noMore = (size == WidgetSizeClass.ONE || size == WidgetSizeClass.SMALL || size == WidgetSizeClass.PAIR) && geo.capacity <= 2
 
+        val flat = flat(phone, combined.second, geo, policy, smallRule, noMore, phoneFirst(size))
+        val combinedPlaced = place(flat, geo) ?: flat.chunked(geo.columns).map { it }
         var fellBack = false
         if (settings.earbuds == EarbudsMode.SPLIT && geo.splits) {
             val split = items(WidgetRows.build(chosen, nowMs, lowLevel, EarbudsMode.SPLIT), geo, size, nowMs, signals, hideAway).second
@@ -138,14 +140,16 @@ object WidgetSlots {
                 val withPhone = if (phone == null) null else if (phoneFirst(size)) listOf(phone) + split else split + phone
                 val placed = (if (phone != null && !smallRule) place(withPhone!!, geo) else null)
                     ?: if (policy == PhonePolicy.ALWAYS && phone != null) null else place(split, geo)
-                if (placed != null) return finish(placed, geo, combined.first, policy)
+                // Split earbuds only while they hide no more devices than the combined layout would: when space is low the earbuds go combined.
+                if (placed != null && devicesShown(placed) >= devicesShown(combinedPlaced)) return finish(placed, geo, combined.first, policy)
                 fellBack = true
             }
         }
-        val flat = flat(phone, combined.second, geo, policy, smallRule, noMore, phoneFirst(size))
-        val placed = place(flat, geo) ?: flat.chunked(geo.columns).map { it }
-        return finish(placed, geo, combined.first, policy, fellBack)
+        return finish(combinedPlaced, geo, combined.first, policy, fellBack)
     }
+
+    /** How many devices a layout draws: every cell but "+N" (a split group is one device). */
+    private fun devicesShown(placed: List<List<Item>>): Int = placed.sumOf { row -> row.count { it.cell !is WidgetCell.More } }
 
     // ---- internals ---------------------------------------------------------------------------------------------------
 

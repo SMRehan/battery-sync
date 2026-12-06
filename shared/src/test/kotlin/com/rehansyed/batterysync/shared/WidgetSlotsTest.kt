@@ -185,6 +185,46 @@ class WidgetSlotsTest {
         assertEquals(listOf(listOf(1), listOf(1), listOf(1), listOf(1)), tall.rowSizes())
     }
 
+    // ---- split goes combined when space is low (it must hide no more devices than combined would) -----------------------
+
+    private fun WidgetPlan.devices() = cells.count { it !is WidgetCell.More }
+
+    @Test fun aNarrowRowWithManyDevicesIsCombined() {
+        // Four slots: phone + split pair (2) + a + b = 5 would drop the phone; combined shows all five devices in four slots? No: combined
+        // is phone + buds + a + b = 4 and shows every device, the split would show one fewer. Combined wins.
+        val p = plan(phone(), buds(), dev("a", 40), dev("b", 50), size = WidgetSizeClass.ROW, settings = split, rowSlots = 4)
+        assertTrue(p.splitFellBack)
+        assertTrue(p.cells.none { it is WidgetCell.Split })
+        assertEquals(4, p.devices())
+        // Five slots, more devices than fit: combined has "+N"; the split group never pushes devices into it.
+        val many = plan(phone(), buds(), dev("a", 40), dev("b", 50), dev("c", 60), dev("d", 70), size = WidgetSizeClass.ROW, settings = split)
+        assertTrue(many.cells.none { it is WidgetCell.Split })
+        assertTrue(many.splitFellBack)
+    }
+
+    @Test fun aWideRowWhereEverythingFitsIsSplit() {
+        // Five slots: phone (1) + split trio (2) + a + b = 5; combined shows the same four devices.
+        val p = plan(phone(), buds(), dev("a", 40), dev("b", 50), size = WidgetSizeClass.ROW, settings = split)
+        assertFalse(p.splitFellBack)
+        assertTrue(p.cells.any { it is WidgetCell.Split })
+        assertEquals(4, p.devices())
+        assertTrue(p.phoneShown)
+    }
+
+    @Test fun aTallSizeWithRoomIsSplit() {
+        val p = plan(phone(), buds(), dev("a", 40), dev("b", 50), dev("c", 60), size = WidgetSizeClass.TALL, settings = split)
+        assertFalse(p.splitFellBack)
+        assertTrue(p.cells.any { it is WidgetCell.Split })
+        assertEquals(5, p.devices())
+    }
+
+    @Test fun theChoiceFollowsTheSize() {
+        // The same devices: split where they fit, combined once the row is too narrow (the size map re-plans on every resize).
+        val s = arrayOf(phone(), buds(), dev("a", 40), dev("b", 50))
+        assertTrue(plan(*s, size = WidgetSizeClass.ROW, settings = split, rowSlots = 5).cells.any { it is WidgetCell.Split })
+        assertTrue(plan(*s, size = WidgetSizeClass.ROW, settings = split, rowSlots = 4).cells.none { it is WidgetCell.Split })
+    }
+
     @Test fun aSplitPairTakesTwoSlotsInTheRow() {
         val pair = buds(r = null) // left + case reporting
         // Row of 5: phone (1) + split pair (2) + 2 devices = 5.
@@ -193,20 +233,22 @@ class WidgetSlotsTest {
         assertEquals(listOf(1, 1, 2, 1).sum() , row.rowSizes().single().sum())
         assertEquals(2, row.rows.single().first { it.cell is WidgetCell.Split }.span)
         assertTrue(row.phoneShown)
-        // One more device would be 6 > 5: the phone goes before anything else gives way.
+        // One more device would be 6 > 5: dropping the phone for the pair would show fewer devices than combined does, so the buds go combined.
         val more = plan(phone(), pair, dev("a", 50), dev("b", 65), dev("c", 70), size = WidgetSizeClass.ROW, settings = split)
-        assertTrue(more.phoneDropped)
-        assertFalse(more.splitFellBack)
+        assertTrue(more.splitFellBack)
+        assertTrue(more.phoneShown)
+        assertTrue(more.cells.none { it is WidgetCell.Split })
     }
 
     @Test fun d6sRightBudNotSeenWideFallsBackToCombinedTallKeepsSplit() {
         val s = arrayOf(
             phone(), dev("watch", 70, DeviceKind.WATCH), dev("a", 30), dev("b", 40), dev("c", 50), buds(r = null, id = "buds"),
         )
-        // Wide: phone dropped? weights: phone 1 + watch 1 + a b c 3 + split 2 = 7 > 6 -> without phone 6 fits: phone dropped, split kept.
+        // Wide: phone 1 + watch 1 + a b c 3 + split 2 = 7 > 6. Without the phone the split fits, but combined shows all six devices: combined.
         val wide = plan(*s, size = WidgetSizeClass.WIDE, settings = split)
-        assertTrue(wide.cells.any { it is WidgetCell.Split })
-        assertTrue(wide.phoneDropped)
+        assertTrue(wide.cells.none { it is WidgetCell.Split })
+        assertTrue(wide.splitFellBack)
+        assertTrue(wide.phoneShown)
         // Six other devices besides the buds would not fit even without the phone: the buds fall back to combined.
         val crowd = arrayOf(phone(), dev("watch", 70, DeviceKind.WATCH), dev("a", 30), dev("b", 40), dev("c", 50), dev("d", 60), buds(r = null))
         val wide2 = plan(*crowd, size = WidgetSizeClass.WIDE, settings = split)
@@ -221,12 +263,15 @@ class WidgetSlotsTest {
     }
 
     @Test fun aSplitGroupIsNeverCutToTwoPartsItFallsBackWholeFirst() {
-        // ROW with 3 slots: phone + trio(2) fits, phone + trio + a does not; phone dropped then trio + a = 3 fits.
-        val p = plan(phone(), buds(), dev("a", 20), size = WidgetSizeClass.ROW, settings = split, rowSlots = 3)
+        // ROW with 3 slots and no phone: trio (2) + a = 3 fits and hides nothing.
+        val p = plan(buds(), dev("a", 20), size = WidgetSizeClass.ROW, settings = split, rowSlots = 3)
         assertTrue(p.cells.any { it is WidgetCell.Split })
         val parts = (p.cells.first { it is WidgetCell.Split } as WidgetCell.Split).parts
         assertEquals(3, parts.size)
-        assertTrue(p.phoneDropped)
+        // With a phone too, the trio would hide it: combined.
+        val withPhone = plan(phone(), buds(), dev("a", 20), size = WidgetSizeClass.ROW, settings = split, rowSlots = 3)
+        assertTrue(withPhone.splitFellBack)
+        assertTrue(withPhone.cells.none { it is WidgetCell.Split })
         // With 2 slots: trio (2) alone fits; with a device too it cannot, so combined.
         val q = plan(phone(), buds(), dev("a", 20), size = WidgetSizeClass.ROW, settings = split, rowSlots = 2)
         assertTrue(q.splitFellBack)
@@ -235,12 +280,12 @@ class WidgetSlotsTest {
         assertTrue(q.cells.all { it !is WidgetCell.Split })
     }
 
-    @Test fun phoneAndSplitDroppedPhoneBeforeBudsFallBack() {
-        // WIDE: phone + split (2 slots) + 4 devices = 7 > 6: the phone goes before the buds are made combined.
+    @Test fun theBudsGoCombinedBeforeThePhoneIsDropped() {
+        // WIDE: phone + split (2 slots) + 4 devices = 7 > 6. Dropping the phone would show fewer devices than combined (all six): combined.
         val p = plan(phone(), buds(), *others(4).toTypedArray(), size = WidgetSizeClass.WIDE, settings = split)
-        assertTrue(p.phoneDropped)
-        assertFalse(p.splitFellBack)
-        assertEquals(5, p.cells.size)
+        assertTrue(p.splitFellBack)
+        assertTrue(p.phoneShown)
+        assertEquals(6, p.cells.size)
     }
 
     @Test fun smallWidgetSplitFillsTheWidgetOrFallsBack() {
