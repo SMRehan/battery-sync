@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Split earbuds as ONE device: a single container (an outline in the connection colour, or a filled pill) holding an optional header
-     (the connection chip and the device name), the buds icon where there is no header, and the L, C, R mini-cells (widget_mini) side by side.
-     The mini-cells are added into wp_minis; the order is physical, left to right, in every layout direction. -->
+<!-- Split earbuds as ONE device: one container (an outline in the connection colour) holding the L, C, R mini-cells (widget_mini) side by side up to its
+     top edge. Two badges sit over the tiles' top corners, as the chip does inside a single tile: the earbuds (wp_ebadge, top start) and the
+     connection chip (wp_chip, top end). The mini-cells are added into wp_minis; the order is physical, left to right, in every layout direction. -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/wp_root"
     android:layout_width="match_parent"
@@ -19,60 +19,6 @@
         android:padding="3dp">
 
         <LinearLayout
-            android:id="@+id/wp_head"
-            android:layout_width="match_parent"
-            android:layout_height="19dp"
-            android:gravity="center_vertical"
-            android:orientation="horizontal"
-            android:paddingStart="5dp"
-            android:paddingEnd="5dp"
-            android:visibility="gone">
-
-            <FrameLayout
-                android:id="@+id/wp_hchip"
-                android:layout_width="16dp"
-                android:layout_height="16dp"
-                android:layout_marginEnd="6dp"
-                android:visibility="gone">
-
-                <ImageView
-                    android:id="@+id/wp_hchip_bg"
-                    android:layout_width="match_parent"
-                    android:layout_height="match_parent"
-                    android:importantForAccessibility="no"
-                    android:src="@drawable/widget_badge_circle" />
-
-                <ImageView
-                    android:id="@+id/wp_hglyph"
-                    android:layout_width="10dp"
-                    android:layout_height="10dp"
-                    android:layout_gravity="center"
-                    android:importantForAccessibility="no" />
-            </FrameLayout>
-
-            <TextView
-                android:id="@+id/wp_name"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:ellipsize="end"
-                android:fontFamily="@font/widget_archivo_semibold"
-                android:includeFontPadding="false"
-                android:maxLines="1"
-                android:textSize="12sp" />
-
-            <ImageView
-                android:id="@+id/wp_name_img"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:adjustViewBounds="true"
-                android:importantForAccessibility="no"
-                android:scaleType="fitStart"
-                android:visibility="gone" />
-        </LinearLayout>
-
-        <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="0dp"
             android:layout_weight="1"
@@ -80,15 +26,6 @@
             android:orientation="horizontal"
             android:paddingStart="1dp"
             android:paddingEnd="1dp">
-
-            <ImageView
-                android:id="@+id/wp_icon"
-                android:layout_width="20dp"
-                android:layout_height="20dp"
-                android:layout_marginStart="4dp"
-                android:layout_marginEnd="4dp"
-                android:importantForAccessibility="no"
-                android:scaleType="fitCenter" />
 
             <LinearLayout
                 android:id="@+id/wp_minis"
@@ -109,12 +46,35 @@
         android:visibility="gone" />
 
     <FrameLayout
+        android:id="@+id/wp_ebadge"
+        android:layout_width="16dp"
+        android:layout_height="16dp"
+        android:layout_gravity="top|start"
+        android:layout_marginStart="4dp"
+        android:layout_marginTop="3dp">
+
+        <ImageView
+            android:id="@+id/wp_ebadge_bg"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:importantForAccessibility="no"
+            android:src="@drawable/widget_badge_circle" />
+
+        <ImageView
+            android:id="@+id/wp_eglyph"
+            android:layout_width="10dp"
+            android:layout_height="10dp"
+            android:layout_gravity="center"
+            android:importantForAccessibility="no" />
+    </FrameLayout>
+
+    <FrameLayout
         android:id="@+id/wp_chip"
         android:layout_width="16dp"
         android:layout_height="16dp"
         android:layout_gravity="top|end"
-        android:layout_marginTop="1dp"
-        android:layout_marginEnd="1dp"
+        android:layout_marginTop="3dp"
+        android:layout_marginEnd="4dp"
         android:visibility="gone">
 
         <ImageView

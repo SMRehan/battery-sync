@@ -124,6 +124,9 @@ jobs:
     env:
       # True on a merge (push) to main: the run that may publish a release.
       IS_RELEASE_RUN: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+      # Maven Central answers shared GitHub runners with 429 Too Many Requests at busy times. Gradle
+      # retries 429s, but by default only 3 attempts with a 1 s back-off; this waits 5 s, doubling, over 7.
+      GRADLE_NET_RETRY: -Dorg.gradle.internal.network.retry.max.attempts=7 -Dorg.gradle.internal.network.retry.initial.backOff=5000
     steps:
       - uses: actions/checkout@v4
         with:
@@ -156,7 +159,11 @@ jobs:
       - name: Accept Android SDK licences
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
 
+      # The dependency cache is saved from pull-request branches too (setup-gradle saves only from main by
+      # default), so a release branch that adds a library downloads it once instead of on every run.
       - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: false
 
       # The release key comes from repository secrets. Phone and watch must share it: Android
       # installs only updates signed alike, and the Wear Data Layer connects only apps signed alike.
@@ -177,14 +184,14 @@ jobs:
 
       # Shared logic, plus the phone's JVM tests (Home Assistant client against a fake server, manifest rules) in both flavours.
       - name: Tests
-        run: ./gradlew :shared:test :wear:testSideloadDebugUnitTest :phone:testSideloadDebugUnitTest :phone:testPlayDebugUnitTest --no-daemon
+        run: ./gradlew :shared:test :wear:testSideloadDebugUnitTest :phone:testSideloadDebugUnitTest :phone:testPlayDebugUnitTest --no-daemon $GRADLE_NET_RETRY
 
       - name: Phone and watch APKs (sideload)
         env:
           SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
           SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
           SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
-        run: ./gradlew :phone:assembleSideloadRelease :wear:assembleSideloadRelease --no-daemon -PupdateRepo=${{ github.repository }}
+        run: ./gradlew :phone:assembleSideloadRelease :wear:assembleSideloadRelease --no-daemon $GRADLE_NET_RETRY -PupdateRepo=${{ github.repository }}
 
       - name: Name the APKs
         run: |
