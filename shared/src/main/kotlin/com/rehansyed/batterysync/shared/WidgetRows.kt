@@ -109,7 +109,7 @@ object WidgetRows {
                     else if (deviceStripes) PartFill.CHARGING_STRIPES else PartFill.SOLID
             } == PartFill.CHARGING_STRIPES
             WidgetRow(
-                deviceId = c.deviceId, name = c.name, kind = c.kind, part = c.part, level = s.level,
+                deviceId = c.deviceId, name = WidgetLabel.of(c.name), kind = c.kind, part = c.part, level = s.level,
                 family = family, status = status,
                 full = full, plugged = display == ChargeDisplay.Kind.PLUGGED,
                 ageMs = DisplayRules.ageMs(s, nowMs), showsAge = DisplayRules.showsAge(s, nowMs),

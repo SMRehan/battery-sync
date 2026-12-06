@@ -127,7 +127,7 @@ class WidgetPreviewActivity : Activity() {
             else -> listOf(
                 s("phone", "Pixel 8", DeviceKind.PHONE, 58, pred = "15% at 23:40"),
                 s("watch", "Pixel Watch 2", DeviceKind.WATCH, 71),
-                s("buds", "Pixel Buds Pro 2", DeviceKind.EARBUDS, 58, left = 64, right = 58, case = 41),
+                s("buds", "Alex's Buds", DeviceKind.EARBUDS, 58, left = 64, right = 58, case = 41),
                 s("pad", "Controller", DeviceKind.CONTROLLER, 22, ChargeState.CHARGING),
                 s("hp", "Headphones", DeviceKind.HEADPHONES, 80, connected = false, ageMin = 180),
             )
