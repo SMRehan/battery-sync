@@ -759,7 +759,9 @@ internal object WidgetText {
     ): String {
         val reason = WidgetSecondLine.of(row, rank, units, now).text
         val text = if (reason == null) line(ctx, row, now) else listOfNotNull(reason, budsParts(ctx, row)).joinToString(" · ")
-        return WidgetSecondLine.description(row.name, row.level, text, WidgetSecondLine.sourceLabel(row.source))
+        // The combined tile can show the case (a low case): name it, so "Case 12%" is unambiguous.
+        val name = if (row.part == WidgetPart.CASE && !row.grouped) "${row.name} ${typeLabel(ctx, row).lowercase()}" else row.name
+        return WidgetSecondLine.description(name, row.level, text, WidgetSecondLine.sourceLabel(row.source))
     }
 
     /** A split earbuds slot: "Buds: Left 64%, Case 41% charging, Right 58%". */

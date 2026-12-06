@@ -315,10 +315,11 @@ class WidgetSlotsTest {
         assertEquals(listOf("pad", "watch", "buds*", "phone"), wide.shape())
     }
 
-    @Test fun aSingleReportingPartIsAnOrdinaryCellNotAMiniature() {
+    @Test fun aSingleReportingPartIsOneWholeEarbudsCellNotAMiniature() {
         val p = plan(buds(l = 60, r = null, c = null), size = WidgetSizeClass.WIDE, settings = split)
         val cell = p.cells.single() as WidgetCell.Single
-        assertEquals(WidgetPart.LEFT, cell.row.part)
+        assertEquals(WidgetPart.WHOLE, cell.row.part)
+        assertEquals(60, cell.row.level)
     }
 
     @Test fun combinedModeKeepsOneCellForTheBuds() {
@@ -413,19 +414,16 @@ class WidgetSlotsTest {
         assertEquals(listOf("d1", "old"), plan(phone(), stale, *others(1).toTypedArray(), size = WidgetSizeClass.SMALL).shape())
     }
 
-    @Test fun heroTilesUseEachPartsOwnState() {
-        // L charging 60, R full 100, case critical 8: the hero's tile is the case, red and LOW, not charging.
+    @Test fun heroShowsOneEarbudsTileAndAFlatCaseMakesItLow() {
+        // L charging 60, R full 100, case critical 8: the hero has ONE tile, the case (the most critical part), red and low.
         val b = buds(l = 60, r = 100, c = 8).copy(leftCharging = true, rightCharging = true, caseCharging = false)
         val p = plan(b, size = WidgetSizeClass.HERO)
-        val rows = p.cells.map { (it as WidgetCell.Single).row }
-        val case = rows.first()
-        assertEquals(WidgetPart.CASE, case.part)
-        assertEquals(WidgetStatus.LOW, case.status)
-        assertEquals(DisplayRules.Family.LOW, case.family)
-        assertEquals(StateBadge.LOW, StateBadges.of(case))
-        assertEquals(StateBadge.BOLT, StateBadges.of(rows.single { it.part == WidgetPart.LEFT }))
-        assertEquals(StateBadge.FULL, StateBadges.of(rows.single { it.part == WidgetPart.RIGHT }))
-        assertEquals(DevicePriority.Rank.LOW, (p.cells.first() as WidgetCell.Single).rank)
+        val row = (p.cells.single() as WidgetCell.Single).row
+        assertEquals(WidgetPart.CASE, row.part)
+        assertEquals(8, row.level)
+        assertEquals(DisplayRules.Family.LOW, row.family)
+        // The case's own flag is off: the low badge, not the buds' bolt.
+        assertEquals(StateBadge.LOW, StateBadges.of(row))
     }
 
     @Test fun nonReportingBudsPartsAreLeftOutAndTheRestShareTheSlot() {

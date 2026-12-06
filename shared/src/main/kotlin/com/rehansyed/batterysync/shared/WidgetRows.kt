@@ -100,7 +100,7 @@ object WidgetRows {
             val display = ChargeDisplay.of(s.level, charging, true, c.state.chargeState == ChargeState.FULL, plugged)
             val full = ChargeDisplay.plug(display)
             val deviceStripes = ChargingFill.shows(status == WidgetStatus.CHARGING, s.level) && !full
-            val stripes = if (c.grouped) c.partStripes else when (c.part) {
+            val stripes = if (c.grouped || c.wholeBuds) c.partStripes else when (c.part) {
                 WidgetPart.LEFT -> BudsPartFill.of(s.level, s.leftCharging, !DisplayRules.isStale(s, nowMs), deviceStripes)
                 WidgetPart.RIGHT -> BudsPartFill.of(s.level, s.rightCharging, !DisplayRules.isStale(s, nowMs), deviceStripes)
                 WidgetPart.CASE -> BudsPartFill.of(s.level, s.caseCharging, !DisplayRules.isStale(s, nowMs), deviceStripes)
@@ -156,23 +156,23 @@ object WidgetRows {
                 level?.let { ownPart(state, part, it, nowMs, grouped = true) }
             }
         }
-        val rows = mutableListOf<Candidate>()
-        when {
-            l != null && r != null -> {
-                // Each bud's own charging flag decides the merge: a charging bud next to one that is not stays its own row.
-                if (DisplayRules.mergeBuds(l, r, BudsPartFill.charging(state, BudPart.LEFT, nowMs), BudsPartFill.charging(state, BudPart.RIGHT, nowMs))) {
-                    rows += Candidate(state.copy(level = minOf(l, r)), WidgetPart.WHOLE, l, r, c)
-                } else {
-                    rows += ownPart(state, BudPart.LEFT, l, nowMs, grouped = false)
-                    rows += ownPart(state, BudPart.RIGHT, r, nowMs, grouped = false)
-                }
-            }
-            l != null -> rows += ownPart(state, BudPart.LEFT, l, nowMs, grouped = false)
-            r != null -> rows += ownPart(state, BudPart.RIGHT, r, nowMs, grouped = false)
-            state.level in 0..100 -> rows += Candidate(state, WidgetPart.WHOLE, null, null, c)
+        // Combined mode is always ONE tile, showing the most critical live part: a low part first (the lowest of them, a bud
+        // before the case on a tie), else the lowest bud. A case that is not low never displaces the buds.
+        val low = listOfNotNull(l?.let { BudPart.LEFT to it }, r?.let { BudPart.RIGHT to it }, c?.let { BudPart.CASE to it })
+            .filter { it.second <= lowLevel }
+        val critical = low.minByOrNull { it.second }
+        if (critical?.first == BudPart.CASE) {
+            val own = ownPart(state, BudPart.CASE, critical.second, nowMs, grouped = false)
+            return listOf(Candidate(own.state, WidgetPart.CASE, l, r, c, partCharging = own.partCharging, partStripes = own.partStripes))
         }
-        if (c != null && c <= lowLevel) rows += ownPart(state, BudPart.CASE, c, nowMs, grouped = false)
-        return rows
+        val bud = critical ?: listOfNotNull(l?.let { BudPart.LEFT to it }, r?.let { BudPart.RIGHT to it }).minByOrNull { it.second }
+        val device = state.level.takeIf { it in 0..100 }
+        val level = bud?.second ?: device ?: c ?: return emptyList()
+        // Charging is the shown bud's own flag (either bud's when both sit at the same level), live readings only.
+        val shownParts = if (bud == null) emptyList() else listOf(BudPart.LEFT to l, BudPart.RIGHT to r).filter { it.second == level }.map { it.first }
+        val budCharging = shownParts.any { BudsPartFill.charging(state, it, nowMs) }
+        val shown = state.copy(level = level, chargeState = if (budCharging) ChargeState.CHARGING else state.chargeState)
+        return listOf(Candidate(shown, WidgetPart.WHOLE, l, r, c, wholeBuds = true, partStripes = budCharging && level < 100))
     }
 
     /**
@@ -206,6 +206,8 @@ object WidgetRows {
         val grouped: Boolean = false,
         val partCharging: Boolean = false,
         val partStripes: Boolean = false,
+        /** The one combined earbuds tile (any bud reporting, or the device level). */
+        val wholeBuds: Boolean = false,
     ) {
         val deviceId: String get() = state.deviceId
         val name: String get() = state.name

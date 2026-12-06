@@ -93,25 +93,21 @@ class BudsPartFillTest {
         assertFalse(full.stripes)
     }
 
-    @Test fun widgetPartRowsStripeByTheirOwnFlag() {
-        // Levels 80 apart: left and right are separate rows; only the charging left one stripes.
-        val rows = WidgetRows.build(listOf(buds(l = 30, r = 90, c = 41, lc = true)), now)
+    @Test fun widgetCombinedTileStripesByTheShownBudsFlag() {
+        val one = WidgetRows.build(listOf(buds(l = 30, r = 90, c = 41, lc = true)), now).single()
+        assertEquals(WidgetPart.WHOLE, one.part)
+        assertTrue(one.stripes)
+        val other = WidgetRows.build(listOf(buds(l = 64, r = 58, rc = true)), now).single()
+        assertTrue(other.stripes)
+        // The higher bud charging does not stripe the tile showing the lower one.
+        assertFalse(WidgetRows.build(listOf(buds(l = 64, r = 58, lc = true)), now).single().stripes)
+        assertFalse(WidgetRows.build(listOf(buds(l = 64, r = 58)), now).single().stripes)
+    }
+
+    @Test fun splitWidgetPartRowsStripeByTheirOwnFlag() {
+        val rows = WidgetRows.build(listOf(buds(l = 30, r = 90, c = 41, lc = true)), now, earbuds = EarbudsMode.SPLIT)
         assertEquals(true, rows.first { it.part == WidgetPart.LEFT }.stripes)
         assertEquals(false, rows.first { it.part == WidgetPart.RIGHT }.stripes)
-    }
-
-    @Test fun aChargingBudNextToAnotherInRangeKeepsItsOwnWidgetRow() {
-        val rows = WidgetRows.build(listOf(buds(l = 64, r = 58, lc = true)), now)
-        assertEquals(listOf(WidgetPart.LEFT, WidgetPart.RIGHT), rows.map { it.part }.sortedBy { it.ordinal })
-        assertTrue(rows.first { it.part == WidgetPart.LEFT }.stripes)
-        assertFalse(rows.first { it.part == WidgetPart.RIGHT }.stripes)
-    }
-
-    @Test fun mergedWidgetRowStripesWhenBothChargeAndNeverWhenOnlyOneDoes() {
-        val both = WidgetRows.build(listOf(buds(l = 64, r = 58, lc = true, rc = true)), now).single()
-        assertEquals(WidgetPart.WHOLE, both.part)
-        assertTrue(both.stripes)
-        assertFalse(WidgetRows.build(listOf(buds(l = 64, r = 58)), now).single().stripes)
     }
 
     @Test fun widgetStaleBudNeverStripes() {
