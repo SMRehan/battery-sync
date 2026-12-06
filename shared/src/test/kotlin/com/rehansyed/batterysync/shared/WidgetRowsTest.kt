@@ -34,43 +34,57 @@ class WidgetRowsTest {
         assertEquals(DisplayRules.Family.STALE, rows.last().family)
     }
 
-    @Test fun lostBudWithAChargingFlagGetsNoRowAndNoCharging() {
-        // Left 100, right -1 with right_charging true, case 91: only the left bud is drawn, not the lost bud.
-        val buds = state("buds", "Buds", DeviceKind.EARBUDS, level = 91, left = 100, case = 91).copy(rightCharging = true, leftCharging = true)
-        val rows = WidgetRows.build(listOf(buds), now)
-        assertEquals(listOf(WidgetPart.LEFT), rows.map { it.part })
-        // The left bud is full on its charger by its own flag; the lost right bud has no row.
-        assertEquals(WidgetStatus.CHARGING, rows.single().status)
-        assertTrue(rows.single().full)
-        assertFalse(rows.single().stripes)
-        assertEquals(100, rows.single().level)
+    private fun buds(l: Int? = null, r: Int? = null, c: Int? = null, level: Int = 50) =
+        state("buds", "Buds", DeviceKind.EARBUDS, level = level, left = l, right = r, case = c)
+
+    @Test fun oneBudReportingIsStillOneWholeEarbudsTile() {
+        // Left 100, right lost (right_charging true), case 91: one tile at the reporting bud's level, no LEFT row, no bolt for the lost bud.
+        val row = WidgetRows.build(listOf(buds(l = 100, c = 91, level = 91).copy(rightCharging = true, leftCharging = true)), now).single()
+        assertEquals(WidgetPart.WHOLE, row.part)
+        assertEquals(100, row.level)
+        assertTrue(row.full)
+        assertFalse(row.stripes)
+        // A single bud reporting 40 with the device level 70: the bud's level wins over the device's.
+        val low = WidgetRows.build(listOf(buds(r = 40, level = 70)), now).single()
+        assertEquals(WidgetPart.WHOLE, low.part)
+        assertEquals(40, low.level)
+        // Nothing per-part: the device level.
+        assertEquals(70, WidgetRows.build(listOf(buds(level = 70)), now).single().level)
     }
 
-    @Test fun budsMergeToTheLowerLevelWithinTheGap() {
-        val rows = WidgetRows.build(
-            listOf(state("buds", "Buds", DeviceKind.EARBUDS, left = 64, right = 58, case = 41)), now,
-        )
-        assertEquals(1, rows.size)
-        assertEquals(58, rows[0].level)
-        assertEquals(WidgetPart.WHOLE, rows[0].part)
-        assertEquals(41, rows[0].case) // kept for the description, but no separate case row
+    @Test fun oneChargingBudStripesTheWholeTileAndTheOtherDoesNot() {
+        val one = WidgetRows.build(listOf(buds(l = 64, r = 58).copy(leftCharging = true)), now).single()
+        assertEquals(WidgetPart.WHOLE, one.part)
+        assertEquals(58, one.level)
+        assertTrue(one.stripes)
+        assertEquals(WidgetStatus.CHARGING, one.status)
+        val none = WidgetRows.build(listOf(buds(l = 64, r = 58)), now).single()
+        assertFalse(none.stripes)
+        assertEquals(WidgetStatus.NONE, none.status)
+        // Far apart levels are still one tile, at the lower level.
+        val apart = WidgetRows.build(listOf(buds(l = 100, r = 12, c = 80)), now).single()
+        assertEquals(12, apart.level)
+        assertEquals(WidgetPart.WHOLE, apart.part)
     }
 
-    @Test fun budsSplitWhenFarApart() {
-        val rows = WidgetRows.build(
-            listOf(state("buds", "Buds", DeviceKind.EARBUDS, left = 100, right = 12, case = 80)), now,
-        )
-        assertEquals(listOf(WidgetPart.RIGHT, WidgetPart.LEFT), rows.map { it.part }) // lowest first
-        assertEquals(listOf(12, 100), rows.map { it.level })
+    @Test fun budsAtTheSameLevelAreOneTile() {
+        val row = WidgetRows.build(listOf(buds(l = 60, r = 60, c = 55)), now).single()
+        assertEquals(WidgetPart.WHOLE, row.part)
+        assertEquals(60, row.level)
+        assertEquals(55, row.case) // kept for the description
     }
 
-    @Test fun caseShowsOnlyWhenLow() {
-        val ok = WidgetRows.build(listOf(state("buds", kind = DeviceKind.EARBUDS, left = 60, right = 60, case = 16)), now)
-        assertFalse(ok.any { it.part == WidgetPart.CASE })
-        val low = WidgetRows.build(listOf(state("buds", kind = DeviceKind.EARBUDS, left = 60, right = 60, case = 15)), now)
-        val case = low.single { it.part == WidgetPart.CASE }
-        assertEquals(15, case.level)
-        assertEquals(DisplayRules.Family.LOW, case.family)
+    @Test fun aLowCaseDrawsTheOneTileLowNotASecondTile() {
+        val ok = WidgetRows.build(listOf(buds(l = 60, r = 60, c = 16)), now).single()
+
+        assertFalse(ok.family == DisplayRules.Family.LOW)
+        val low = WidgetRows.build(listOf(buds(l = 60, r = 60, c = 15)), now)
+        assertEquals(1, low.size)
+        assertEquals(WidgetPart.WHOLE, low.single().part)
+        assertEquals(60, low.single().level)
+        assertEquals(15, low.single().case)
+        assertEquals(DisplayRules.Family.LOW, low.single().family)
+        assertEquals(StateBadge.LOW, StateBadges.of(low.single()))
     }
 
     @Test fun staleNeverDrawsCharging() {
@@ -114,7 +128,7 @@ class WidgetRowsTest {
         // L charging 60, R full 100, case critical 8 (not charging): the case is its own red LOW row, never charging.
         val buds = state("buds", "Buds", DeviceKind.EARBUDS, level = 60, left = 60, right = 100, case = 8)
             .copy(leftCharging = true, rightCharging = true, caseCharging = false, partsAtMs = now)
-        val rows = WidgetRows.build(listOf(buds), now).associateBy { it.part }
+        val rows = WidgetRows.build(listOf(buds), now, earbuds = EarbudsMode.SPLIT).associateBy { it.part }
         val case = rows.getValue(WidgetPart.CASE)
         assertEquals(WidgetStatus.LOW, case.status)
         assertEquals(DisplayRules.Family.LOW, case.family)
@@ -127,7 +141,7 @@ class WidgetRowsTest {
         assertTrue(right.full)
         assertFalse(right.stripes)
         // A case with no flag of its own and a device that is not charging stays plain too.
-        val noFlag = WidgetRows.build(listOf(buds.copy(caseCharging = null)), now).single { it.part == WidgetPart.CASE }
+        val noFlag = WidgetRows.build(listOf(buds.copy(caseCharging = null)), now, earbuds = EarbudsMode.SPLIT).single { it.part == WidgetPart.CASE }
         assertEquals(WidgetStatus.LOW, noFlag.status)
     }
 

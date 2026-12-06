@@ -94,7 +94,7 @@ class WidgetSplitTest {
     @Test fun aLevelOfMinusOneIsNotReported() {
         val s = buds(l = 64, c = 41).copy(rightLevel = -1, rightCharging = true)
         assertEquals(listOf(WidgetPart.LEFT, WidgetPart.CASE), build(s).map { it.part })
-        assertEquals(listOf(WidgetPart.LEFT), build(s, mode = EarbudsMode.COMBINED).map { it.part })
+        assertEquals(listOf(WidgetPart.WHOLE), build(s, mode = EarbudsMode.COMBINED).map { it.part })
     }
 
     @Test fun nothingReportingFromTheBudsDrawsTheDeviceLevelOnlyWhileItIsFresh() {
@@ -168,7 +168,7 @@ class WidgetSplitTest {
         val rows = build(buds(l = 64, c = 41), mode = EarbudsMode.COMBINED)
         assertEquals(1, rows.size)
         assertEquals(64, rows.single().level)
-        assertEquals(WidgetPart.LEFT, rows.single().part)
+        assertEquals(WidgetPart.WHOLE, rows.single().part)
         assertEquals(null, rows.single().right)
         // Both buds reporting still merge into the combined cell (the lower level) and carry the case for its description.
         val both = build(buds(l = 64, r = 58, c = 41), mode = EarbudsMode.COMBINED).single()
