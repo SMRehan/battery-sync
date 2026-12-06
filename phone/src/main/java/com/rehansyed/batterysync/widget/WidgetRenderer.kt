@@ -446,8 +446,8 @@ internal object WidgetRenderer {
         }
 
         /**
-         * Split earbuds as ONE device: a single container, an outline in the group's connection colour, around the L · C · R mini-cells. The header is
-         * one short row: the app's earbuds icon at the start, no text, and the connection chip at the top end as on the single tiles.
+         * Split earbuds as ONE device: a single container, an outline in the group's connection colour, filled to its top edge by the L · C · R mini-cells.
+         * Two badges sit over the tiles' top corners as the chip does in a single tile: the earbuds glyph (top start) and the connection chip (top end).
          */
         fun split(c: WidgetCell.Split): RemoteViews {
             val rv = RemoteViews(ctx.packageName, R.layout.widget_cell_split)
@@ -455,9 +455,10 @@ internal object WidgetRenderer {
             val roles = palette.roles(family)
             rv.setViewVisibility(R.id.wp_outline, View.VISIBLE)
             rv.setImageViewResource(R.id.wp_outline, outlineRes(family))
-            // No text: the app's earbuds icon at the start of the header and the connection chip at the group's top end, as on the single tiles.
-            rv.setImageViewResource(R.id.wp_icon, R.drawable.ic_bs_buds)
-            palette.set(rv, R.id.wp_icon, "setColorFilter", roles.content)
+            // Two badges over the tiles' top corners, the same disc as the connection chip: the earbuds glyph at the top start, the connection at the top end.
+            rv.setImageViewResource(R.id.wp_eglyph, R.drawable.ic_bs_buds)
+            palette.set(rv, R.id.wp_ebadge_bg, "setColorFilter", roles.statusBg)
+            palette.set(rv, R.id.wp_eglyph, "setColorFilter", roles.statusGlyph)
             WidgetSourceFit.chip(c.parts.first().source)?.let { chip ->
                 rv.setViewVisibility(R.id.wp_chip, View.VISIBLE)
                 rv.setImageViewResource(R.id.wp_corner, sourceRes(chip))

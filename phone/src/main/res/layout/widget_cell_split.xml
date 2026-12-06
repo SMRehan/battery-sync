@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Split earbuds as ONE device: a single container (an outline in the connection colour, or a filled pill) holding an optional header
-     (the earbuds icon at the start, no text; the connection chip over its end, placed as on the single tiles), and the L, C, R mini-cells (widget_mini) side by side.
-     The mini-cells are added into wp_minis; the order is physical, left to right, in every layout direction. -->
+<!-- Split earbuds as ONE device: one container (an outline in the connection colour) holding the L, C, R mini-cells (widget_mini) side by side up to its
+     top edge. Two badges sit over the tiles' top corners, as the chip does inside a single tile: the earbuds (wp_ebadge, top start) and the
+     connection chip (wp_chip, top end). The mini-cells are added into wp_minis; the order is physical, left to right, in every layout direction. -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/wp_root"
     android:layout_width="match_parent"
@@ -17,24 +17,6 @@
         android:importantForAccessibility="noHideDescendants"
         android:orientation="vertical"
         android:padding="3dp">
-
-        <!-- The header is as short as the corner chip: the earbuds icon at the start; the chip (wp_chip) sits over its end. -->
-        <LinearLayout
-            android:id="@+id/wp_head"
-            android:layout_width="match_parent"
-            android:layout_height="19dp"
-            android:gravity="center_vertical"
-            android:orientation="horizontal"
-            android:paddingStart="6dp"
-            android:paddingEnd="6dp">
-
-            <ImageView
-                android:id="@+id/wp_icon"
-                android:layout_width="16dp"
-                android:layout_height="16dp"
-                android:importantForAccessibility="no"
-                android:scaleType="fitCenter" />
-        </LinearLayout>
 
         <LinearLayout
             android:layout_width="match_parent"
@@ -62,6 +44,29 @@
         android:scaleType="fitXY"
         android:src="@drawable/widget_group_outline_direct"
         android:visibility="gone" />
+
+    <FrameLayout
+        android:id="@+id/wp_ebadge"
+        android:layout_width="16dp"
+        android:layout_height="16dp"
+        android:layout_gravity="top|start"
+        android:layout_marginStart="4dp"
+        android:layout_marginTop="3dp">
+
+        <ImageView
+            android:id="@+id/wp_ebadge_bg"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:importantForAccessibility="no"
+            android:src="@drawable/widget_badge_circle" />
+
+        <ImageView
+            android:id="@+id/wp_eglyph"
+            android:layout_width="10dp"
+            android:layout_height="10dp"
+            android:layout_gravity="center"
+            android:importantForAccessibility="no" />
+    </FrameLayout>
 
     <FrameLayout
         android:id="@+id/wp_chip"
