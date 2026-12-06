@@ -93,12 +93,14 @@ class BudsPartFillTest {
         assertFalse(full.stripes)
     }
 
-    @Test fun widgetCombinedTileStripesWhenEitherBudCharges() {
+    @Test fun widgetCombinedTileStripesByTheShownBudsFlag() {
         val one = WidgetRows.build(listOf(buds(l = 30, r = 90, c = 41, lc = true)), now).single()
         assertEquals(WidgetPart.WHOLE, one.part)
         assertTrue(one.stripes)
         val other = WidgetRows.build(listOf(buds(l = 64, r = 58, rc = true)), now).single()
         assertTrue(other.stripes)
+        // The higher bud charging does not stripe the tile showing the lower one.
+        assertFalse(WidgetRows.build(listOf(buds(l = 64, r = 58, lc = true)), now).single().stripes)
         assertFalse(WidgetRows.build(listOf(buds(l = 64, r = 58)), now).single().stripes)
     }
 

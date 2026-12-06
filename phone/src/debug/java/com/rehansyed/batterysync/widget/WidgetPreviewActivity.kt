@@ -128,7 +128,7 @@ class WidgetPreviewActivity : Activity() {
             )
             "buds-chg" -> listOf(
                 s("phone", "Pixel 8", DeviceKind.PHONE, 58), s("watch", "Pixel Watch 2", DeviceKind.WATCH, 71),
-                s("buds", "Alex's Buds", DeviceKind.EARBUDS, 58, left = 64, right = 58, case = 41).copy(leftCharging = true),
+                s("buds", "Alex's Buds", DeviceKind.EARBUDS, 58, left = 64, right = 58, case = 41).copy(rightCharging = true),
             )
             "buds-eq" -> listOf(
                 s("phone", "Pixel 8", DeviceKind.PHONE, 58), s("watch", "Pixel Watch 2", DeviceKind.WATCH, 71),
@@ -137,6 +137,14 @@ class WidgetPreviewActivity : Activity() {
             "buds-lowcase" -> listOf(
                 s("phone", "Pixel 8", DeviceKind.PHONE, 58), s("watch", "Pixel Watch 2", DeviceKind.WATCH, 71),
                 s("buds", "Alex's Buds", DeviceKind.EARBUDS, 72, left = 74, right = 72, case = 9),
+            )
+            "buds-casebelow" -> listOf(
+                s("phone", "Pixel 8", DeviceKind.PHONE, 58), s("watch", "Pixel Watch 2", DeviceKind.WATCH, 71),
+                s("buds", "Alex's Buds", DeviceKind.EARBUDS, 72, left = 74, right = 72, case = 30),
+            )
+            "buds-lowboth" -> listOf(
+                s("phone", "Pixel 8", DeviceKind.PHONE, 58), s("watch", "Pixel Watch 2", DeviceKind.WATCH, 71),
+                s("buds", "Alex's Buds", DeviceKind.EARBUDS, 14, left = 14, right = 40, case = 9),
             )
             "kinds" -> listOf(
                 s("phone", "Pixel 8", DeviceKind.PHONE, 58, pred = "15% at 23:40"),

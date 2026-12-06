@@ -415,18 +415,15 @@ class WidgetSlotsTest {
     }
 
     @Test fun heroShowsOneEarbudsTileAndAFlatCaseMakesItLow() {
-        // L charging 60, R full 100, case critical 8: the hero has ONE buds tile (lower bud, striped), drawn low for the case.
+        // L charging 60, R full 100, case critical 8: the hero has ONE tile, the case (the most critical part), red and low.
         val b = buds(l = 60, r = 100, c = 8).copy(leftCharging = true, rightCharging = true, caseCharging = false)
         val p = plan(b, size = WidgetSizeClass.HERO)
         val row = (p.cells.single() as WidgetCell.Single).row
-        assertEquals(WidgetPart.WHOLE, row.part)
-        assertEquals(60, row.level)
-        assertEquals(8, row.case)
+        assertEquals(WidgetPart.CASE, row.part)
+        assertEquals(8, row.level)
         assertEquals(DisplayRules.Family.LOW, row.family)
-        // A bud on the charger shows the bolt (charging wins over low, as everywhere); with nothing charging the low badge shows.
-        assertEquals(StateBadge.BOLT, StateBadges.of(row))
-        val idle = (plan(buds(l = 60, r = 70, c = 8), size = WidgetSizeClass.HERO).cells.single() as WidgetCell.Single).row
-        assertEquals(StateBadge.LOW, StateBadges.of(idle))
+        // The case's own flag is off: the low badge, not the buds' bolt.
+        assertEquals(StateBadge.LOW, StateBadges.of(row))
     }
 
     @Test fun nonReportingBudsPartsAreLeftOutAndTheRestShareTheSlot() {

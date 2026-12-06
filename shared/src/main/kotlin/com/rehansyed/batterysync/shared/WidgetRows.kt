@@ -74,7 +74,7 @@ object WidgetRows {
         val ordered = DisplayRules.order(candidates.map { it.state.copy(deviceId = it.rowId) }, nowMs)
         val rows = ordered.mapNotNull { s ->
             val c = synthetic[s.deviceId] ?: return@mapNotNull null
-            val family = if (c.caseLow && !DisplayRules.isStale(s, nowMs)) DisplayRules.Family.LOW else DisplayRules.family(s, nowMs, lowLevel)
+            val family = DisplayRules.family(s, nowMs, lowLevel)
             // A split part charges by its own flag (a bud in its case is not linked, yet its flag is live); other rows by the device.
             // Every part row (split or not) uses its OWN state: a low case is red even while a bud charges.
             val ownPart = c.part != WidgetPart.WHOLE
@@ -156,15 +156,23 @@ object WidgetRows {
                 level?.let { ownPart(state, part, it, nowMs, grouped = true) }
             }
         }
-        // Combined mode is always ONE earbuds tile: no separate left, right or case rows. It exists whenever any part reports or the device has a level.
+        // Combined mode is always ONE tile, showing the most critical live part: a low part first (the lowest of them, a bud
+        // before the case on a tie), else the lowest bud. A case that is not low never displaces the buds.
+        val low = listOfNotNull(l?.let { BudPart.LEFT to it }, r?.let { BudPart.RIGHT to it }, c?.let { BudPart.CASE to it })
+            .filter { it.second <= lowLevel }
+        val critical = low.minByOrNull { it.second }
+        if (critical?.first == BudPart.CASE) {
+            val own = ownPart(state, BudPart.CASE, critical.second, nowMs, grouped = false)
+            return listOf(Candidate(own.state, WidgetPart.CASE, l, r, c, partCharging = own.partCharging, partStripes = own.partStripes))
+        }
+        val bud = critical ?: listOfNotNull(l?.let { BudPart.LEFT to it }, r?.let { BudPart.RIGHT to it }).minByOrNull { it.second }
         val device = state.level.takeIf { it in 0..100 }
-        val level = listOfNotNull(l, r).minOrNull() ?: device ?: c ?: return emptyList()
-        // Charging stripes (and the bolt) when either bud charges on a live reading; the case's own state never makes the buds charge.
-        val budCharging = (BudsPartFill.charging(state, BudPart.LEFT, nowMs) || BudsPartFill.charging(state, BudPart.RIGHT, nowMs))
+        val level = bud?.second ?: device ?: c ?: return emptyList()
+        // Charging is the shown bud's own flag (either bud's when both sit at the same level), live readings only.
+        val shownParts = if (bud == null) emptyList() else listOf(BudPart.LEFT to l, BudPart.RIGHT to r).filter { it.second == level }.map { it.first }
+        val budCharging = shownParts.any { BudsPartFill.charging(state, it, nowMs) }
         val shown = state.copy(level = level, chargeState = if (budCharging) ChargeState.CHARGING else state.chargeState)
-        // A low case is shown on the tile itself (red, the low badge), not as a second tile.
-        val caseLow = c != null && c <= lowLevel
-        return listOf(Candidate(shown, WidgetPart.WHOLE, l, r, c, wholeBuds = true, partStripes = budCharging && level < 100, caseLow = caseLow))
+        return listOf(Candidate(shown, WidgetPart.WHOLE, l, r, c, wholeBuds = true, partStripes = budCharging && level < 100))
     }
 
     /**
@@ -200,8 +208,6 @@ object WidgetRows {
         val partStripes: Boolean = false,
         /** The one combined earbuds tile (any bud reporting, or the device level). */
         val wholeBuds: Boolean = false,
-        /** The case is at or below the low level: the tile is drawn low. */
-        val caseLow: Boolean = false,
     ) {
         val deviceId: String get() = state.deviceId
         val name: String get() = state.name

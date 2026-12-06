@@ -52,39 +52,60 @@ class WidgetRowsTest {
         assertEquals(70, WidgetRows.build(listOf(buds(level = 70)), now).single().level)
     }
 
-    @Test fun oneChargingBudStripesTheWholeTileAndTheOtherDoesNot() {
-        val one = WidgetRows.build(listOf(buds(l = 64, r = 58).copy(leftCharging = true)), now).single()
-        assertEquals(WidgetPart.WHOLE, one.part)
-        assertEquals(58, one.level)
-        assertTrue(one.stripes)
-        assertEquals(WidgetStatus.CHARGING, one.status)
-        val none = WidgetRows.build(listOf(buds(l = 64, r = 58)), now).single()
-        assertFalse(none.stripes)
-        assertEquals(WidgetStatus.NONE, none.status)
+    @Test fun theShownBudsOwnFlagDecidesChargingOnTheCombinedTile() {
+        // The lower bud (right, 58) is the one shown: its flag counts, the other bud's does not.
+        val lowerCharging = WidgetRows.build(listOf(buds(l = 64, r = 58).copy(rightCharging = true)), now).single()
+        assertEquals(WidgetPart.WHOLE, lowerCharging.part)
+        assertEquals(58, lowerCharging.level)
+        assertTrue(lowerCharging.stripes)
+        assertEquals(WidgetStatus.CHARGING, lowerCharging.status)
+        assertFalse(WidgetRows.build(listOf(buds(l = 64, r = 58).copy(leftCharging = true)), now).single().stripes)
+        assertFalse(WidgetRows.build(listOf(buds(l = 64, r = 58)), now).single().stripes)
         // Far apart levels are still one tile, at the lower level.
-        val apart = WidgetRows.build(listOf(buds(l = 100, r = 12, c = 80)), now).single()
-        assertEquals(12, apart.level)
+        val apart = WidgetRows.build(listOf(buds(l = 100, r = 40, c = 80)), now).single()
+        assertEquals(40, apart.level)
         assertEquals(WidgetPart.WHOLE, apart.part)
     }
 
     @Test fun budsAtTheSameLevelAreOneTile() {
-        val row = WidgetRows.build(listOf(buds(l = 60, r = 60, c = 55)), now).single()
+        val row = WidgetRows.build(listOf(buds(l = 60, r = 60, c = 55).copy(leftCharging = true)), now).single()
         assertEquals(WidgetPart.WHOLE, row.part)
         assertEquals(60, row.level)
         assertEquals(55, row.case) // kept for the description
+        assertTrue("either bud's flag counts at the same level", row.stripes)
     }
 
-    @Test fun aLowCaseDrawsTheOneTileLowNotASecondTile() {
-        val ok = WidgetRows.build(listOf(buds(l = 60, r = 60, c = 16)), now).single()
+    @Test fun aLowCaseBelowTheBudsIsTheShownPart() {
+        val rows = WidgetRows.build(listOf(buds(l = 60, r = 70, c = 12).copy(caseCharging = true, leftCharging = true)), now)
+        val row = rows.single()
+        assertEquals(WidgetPart.CASE, row.part)
+        assertEquals(12, row.level)
+        // The case's own flag: striped (charging), not the buds'.
+        assertTrue(row.stripes)
+        val idle = WidgetRows.build(listOf(buds(l = 60, r = 70, c = 12)), now).single()
+        assertEquals(WidgetPart.CASE, idle.part)
+        assertEquals(DisplayRules.Family.LOW, idle.family)
+        assertEquals(WidgetStatus.LOW, idle.status)
+        assertEquals(StateBadge.LOW, StateBadges.of(idle))
+        assertFalse(idle.stripes)
+    }
 
-        assertFalse(ok.family == DisplayRules.Family.LOW)
-        val low = WidgetRows.build(listOf(buds(l = 60, r = 60, c = 15)), now)
-        assertEquals(1, low.size)
-        assertEquals(WidgetPart.WHOLE, low.single().part)
-        assertEquals(60, low.single().level)
-        assertEquals(15, low.single().case)
-        assertEquals(DisplayRules.Family.LOW, low.single().family)
-        assertEquals(StateBadge.LOW, StateBadges.of(low.single()))
+    @Test fun aLowBudAndALowCaseShowTheLowerOne() {
+        assertEquals(WidgetPart.WHOLE, WidgetRows.build(listOf(buds(l = 8, r = 40, c = 12)), now).single().part)
+        assertEquals(8, WidgetRows.build(listOf(buds(l = 8, r = 40, c = 12)), now).single().level)
+        val case = WidgetRows.build(listOf(buds(l = 14, r = 40, c = 9)), now).single()
+        assertEquals(WidgetPart.CASE, case.part)
+        assertEquals(9, case.level)
+        // A tie goes to the buds.
+        assertEquals(WidgetPart.WHOLE, WidgetRows.build(listOf(buds(l = 10, r = 40, c = 10)), now).single().part)
+    }
+
+    @Test fun aCaseLowerThanTheBudsButNotLowNeverDisplacesThem() {
+        val row = WidgetRows.build(listOf(buds(l = 60, r = 70, c = 30)), now).single()
+        assertEquals(WidgetPart.WHOLE, row.part)
+        assertEquals(60, row.level)
+        assertEquals(30, row.case)
+        assertFalse(row.family == DisplayRules.Family.LOW)
     }
 
     @Test fun staleNeverDrawsCharging() {
